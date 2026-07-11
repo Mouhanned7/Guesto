@@ -1,0 +1,65 @@
+import 'dart:async';
+import 'package:flutter/material.dart';
+import 'package:app_serveur/theme/app_colors.dart';
+import 'package:app_serveur/theme/app_theme.dart';
+
+/// Brand splash → routes to login after a short beat.
+class SplashScreen extends StatefulWidget {
+  const SplashScreen({super.key});
+
+  @override
+  State<SplashScreen> createState() => _SplashScreenState();
+}
+
+class _SplashScreenState extends State<SplashScreen> {
+  Timer? _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    _timer = Timer(const Duration(milliseconds: 1600), () {
+      if (mounted) Navigator.pushReplacementNamed(context, '/login');
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: Container(
+        decoration: const BoxDecoration(gradient: AppColors.brandGradient),
+        child: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 92,
+                height: 92,
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.16),
+                  borderRadius: BorderRadius.circular(AppRadii.xl),
+                ),
+                child: const Icon(Icons.restaurant_menu, color: Colors.white, size: 46),
+              ),
+              const SizedBox(height: 22),
+              const Text('Guesto', style: TextStyle(fontSize: 34, fontWeight: FontWeight.w800, color: Colors.white)),
+              const SizedBox(height: 6),
+              Text('Espace serveur', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: Colors.white.withValues(alpha: 0.85))),
+              const SizedBox(height: 40),
+              SizedBox(
+                width: 26,
+                height: 26,
+                child: CircularProgressIndicator(strokeWidth: 2.4, color: Colors.white.withValues(alpha: 0.9)),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

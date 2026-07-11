@@ -1,0 +1,91 @@
+import Link from "next/link";
+import StatusBar from "@/components/device/StatusBar";
+import BottomNav from "@/components/navigation/BottomNav";
+import Icon from "@/components/ui/Icon";
+import { colors } from "@/lib/theme";
+import { price } from "@/lib/format";
+import { restaurant, currentUser } from "@/data/restaurant";
+import { IMG } from "@/data/images";
+
+const history = [
+  { name: "Hyderabadi Biryani", image: IMG.biryani, date: "Jun 20, 2026 · Dine-in", price: 15.0, pts: 50 },
+  { name: "Shrimp Noodles", image: IMG.shrimpNoodles, date: "Jun 14, 2026 · Takeaway", price: 6.5, pts: 20 },
+  { name: "Choco Lava Cake", image: IMG.chocoLava, date: "Jun 02, 2026 · Dine-in", price: 4.0, pts: 15 },
+];
+
+export default function ProfilePage() {
+  return (
+    <div style={{ position: "absolute", inset: 0, background: "linear-gradient(180deg,#FBDDD0 0%,#FCEAE2 17%,#F6F5F4 30%)" }}>
+      <StatusBar />
+
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "14px 24px 0" }}>
+        <div style={{ width: 44, height: 44, borderRadius: 13, background: "#fff", display: "flex", alignItems: "center", justifyContent: "center", boxShadow: "0 4px 12px rgba(0,0,0,.08)" }}>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={restaurant.logo} alt="Canari" style={{ width: 30, height: "auto" }} />
+        </div>
+        <span style={{ font: "700 19px var(--font)", color: colors.ink }}>Profile</span>
+        <div style={{ width: 44, height: 44, borderRadius: 13, background: "#fff", display: "flex", alignItems: "center", justifyContent: "center", boxShadow: "0 4px 12px rgba(0,0,0,.08)" }}>
+          <Icon name="settings" size={21} color="#222" strokeWidth={1.7} />
+        </div>
+      </div>
+
+      <div className="noscroll" style={{ position: "absolute", top: 96, left: 0, right: 0, bottom: 0, overflowY: "auto", padding: "0 0 96px" }}>
+        {/* identity */}
+        <div style={{ textAlign: "center", padding: "20px 24px 0" }}>
+          <div style={{ width: 96, height: 96, borderRadius: "50%", overflow: "hidden", margin: "0 auto", boxShadow: "0 0 0 4px #fff, 0 10px 24px rgba(0,0,0,.15)" }}>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={currentUser.avatar} alt={currentUser.name} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+          </div>
+          <div style={{ font: "700 20px var(--font)", color: colors.ink, marginTop: 14 }}>{currentUser.name}</div>
+          <div style={{ font: "400 13px var(--font)", color: colors.inkMute, marginTop: 2 }}>{currentUser.email}</div>
+          <button style={{ marginTop: 14, height: 40, padding: "0 28px", border: `1.5px solid ${colors.brand}`, borderRadius: 22, background: "#fff", color: colors.brand, font: "600 13px var(--font)" }}>
+            Edit Profile
+          </button>
+        </div>
+
+        <div style={{ padding: "18px 24px 0" }}>
+          {/* rewards */}
+          <Link href="/points" style={{ display: "block", background: "linear-gradient(120deg,#F4682E 0%,#FF9054 100%)", borderRadius: 22, padding: "18px 20px", color: "#fff", boxShadow: "0 12px 26px rgba(244,104,46,.30)", position: "relative", overflow: "hidden" }}>
+            <div style={{ position: "absolute", right: -26, top: -26, width: 120, height: 120, borderRadius: "50%", background: "rgba(255,255,255,.10)" }} />
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", position: "relative" }}>
+              <span style={{ font: "500 13px var(--font)", opacity: 0.92 }}>Canari Rewards</span>
+              <span style={{ font: "600 11px var(--font)", background: "rgba(255,255,255,.22)", padding: "5px 11px", borderRadius: 20 }}>Gold member</span>
+            </div>
+            <div style={{ font: "800 34px var(--font)", marginTop: 8, lineHeight: 1, position: "relative" }}>
+              {currentUser.points.toLocaleString("en-US")} <span style={{ font: "600 14px var(--font)", opacity: 0.9 }}>pts</span>
+            </div>
+            <div style={{ marginTop: 14, height: 8, borderRadius: 5, background: "rgba(255,255,255,.28)", overflow: "hidden", position: "relative" }}>
+              <div style={{ width: "72%", height: "100%", background: "#fff", borderRadius: 5 }} />
+            </div>
+            <div style={{ font: "400 12px var(--font)", marginTop: 9, opacity: 0.95, position: "relative" }}>120 pts to your next free dessert</div>
+          </Link>
+
+          {/* visit history */}
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", margin: "24px 0 14px" }}>
+            <span style={{ font: "700 17px var(--font)", color: colors.ink }}>Visit History</span>
+            <span style={{ font: "500 13px var(--font)", color: colors.brand }}>View All</span>
+          </div>
+
+          {history.map((h, i) => (
+            <div key={h.name} style={{ display: "flex", alignItems: "center", gap: 14, background: "#fff", borderRadius: 18, boxShadow: "0 6px 16px rgba(0,0,0,.06)", padding: 11, marginBottom: i < history.length - 1 ? 12 : 0 }}>
+              <div style={{ width: 52, height: 52, borderRadius: 14, overflow: "hidden", flex: "none" }}>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={h.image} alt={h.name} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+              </div>
+              <div style={{ flex: 1 }}>
+                <div style={{ font: "600 14px var(--font)", color: colors.ink }}>{h.name}</div>
+                <div style={{ font: "400 12px var(--font)", color: colors.inkMute, marginTop: 2 }}>{h.date}</div>
+              </div>
+              <div style={{ textAlign: "right" }}>
+                <div style={{ font: "700 13px var(--font)", color: colors.ink }}>{price(h.price)}</div>
+                <div style={{ font: "600 12px var(--font)", color: "#1F8A5B", marginTop: 2 }}>+{h.pts} pts</div>
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      <BottomNav />
+    </div>
+  );
+}
