@@ -55,20 +55,20 @@ class MockData {
 
   // ---- Orders across the 6-status lifecycle --------------------------------
   static final orders = <Order>[
+    // Commande maquette « incoming order » : Table 4 · 3 convives · #2208.
     Order(
-      id: 'o1', number: 142, tableLabel: 'T4', seatCount: 3,
+      id: 'o1', number: 2208, tableLabel: 'T4', seatCount: 3,
       status: OrderStatus.pendingConfirmation, paymentStatus: PaymentStatus.unpaid,
       placedAt: _ago(2), hot: true,
       participants: const [
-        Participant(name: 'Sophia', avatar: null),
-        Participant(name: 'Karim', avatar: null),
+        Participant(name: 'Omar', points: 1240),
+        Participant(name: 'Leïla', points: 560),
         Participant(name: 'Invité', isGuest: true),
       ],
       items: [
-        OrderItem(name: 'Hyderabadi Biryani', qty: 1, price: 12.00, image: Img.biryani, dinerName: 'Sophia'),
-        OrderItem(name: 'Mango Lassi', qty: 1, price: 4.50, image: Img.lassi, dinerName: 'Sophia'),
-        OrderItem(name: 'Butter Chicken', qty: 1, price: 14.00, image: Img.butterChicken, dinerName: 'Karim', note: 'Peu épicé'),
-        OrderItem(name: 'Veg Samosa', qty: 2, price: 3.00, image: Img.samosa, dinerName: 'Invité'),
+        OrderItem(name: 'Hyderabadi Biryani', qty: 2, price: 12.00, image: Img.biryani, dinerName: 'Omar', note: '+ Extra Raita · Spicy'),
+        OrderItem(name: 'Shrimp Noodles', qty: 1, price: 7.50, image: Img.noodles, dinerName: 'Leïla', note: '+ Boiled Egg'),
+        OrderItem(name: 'Crispy Papad', qty: 3, price: 1.00, image: Img.papad, dinerName: 'Invité', note: 'Side · pas de points cumulés'),
       ],
     ),
     Order(
@@ -188,27 +188,34 @@ class MockData {
     PointsEntry(label: 'Conversion en TND', sublabel: 'Virement Flouci', points: -500, timeAgo: 'il y a 3 j', type: PointsTxType.conversion),
   ];
 
-  // ---- Chat threads ---------------------------------------------------------
+  // ---- Chat threads (maquette « boîte de réception ») -----------------------
   static final threads = <ChatThread>[
     ChatThread(
-      id: 'c1', name: 'Sophia C.', avatar: Img.woman1, tableLabel: 'T4', lastMessage: 'Merci beaucoup ! 🙏', timeAgo: '2 min', unread: 1,
+      id: 'c1', name: 'Omar', avatar: Img.avatarOmar, tableLabel: 'T4', lastMessage: "Merci ! Et l'addition quand vous pouvez.", timeAgo: '10:34', unread: 2,
       messages: const [
-        ChatMessage(text: 'Bonjour, pourriez-vous ajouter un naan ?', fromMe: false, time: '20:41'),
-        ChatMessage(text: 'Bien sûr, je vous l’apporte tout de suite 😊', fromMe: true, time: '20:42'),
-        ChatMessage(text: 'Merci beaucoup ! 🙏', fromMe: false, time: '20:43'),
+        ChatMessage(text: "Bonjour, pouvez-vous ajouter du pain s'il vous plaît ?", fromMe: false, time: '10:32'),
+        ChatMessage(text: "Bien sûr ! Je vous l'apporte tout de suite 🍞", fromMe: true, time: '10:33 · Lu'),
+        ChatMessage(text: "Merci beaucoup ! Et l'addition quand vous pouvez.", fromMe: false, time: '10:34'),
+        ChatMessage(text: 'Je prépare ça. Bon appétit 😊', fromMe: true, time: '10:34 · Envoyé'),
       ],
     ),
     ChatThread(
-      id: 'c2', name: 'Table 9', avatar: Img.man2, tableLabel: 'T9', lastMessage: 'On souhaite payer séparément.', timeAgo: '15 min', unread: 0,
+      id: 'c2', name: 'Leïla', avatar: Img.avatarLeila, tableLabel: 'T2', lastMessage: 'Est-ce que le biryani est épicé ?', timeAgo: '10:21', unread: 1,
       messages: const [
-        ChatMessage(text: 'On souhaite payer séparément.', fromMe: false, time: '20:28'),
+        ChatMessage(text: 'Est-ce que le biryani est épicé ?', fromMe: false, time: '10:21'),
       ],
     ),
     ChatThread(
-      id: 'c3', name: 'Réservation Nadia', avatar: Img.woman2, tableLabel: 'T2', lastMessage: 'Une table pour 4 à 21h ?', timeAgo: '1 h', unread: 0,
+      id: 'c3', name: 'Yanis', avatar: Img.avatarYanis, tableLabel: 'T7', lastMessage: 'Parfait, merci beaucoup 👍', timeAgo: '09:58', unread: 0,
       messages: const [
-        ChatMessage(text: 'Bonsoir, une table pour 4 à 21h ?', fromMe: false, time: '19:30'),
-        ChatMessage(text: 'C’est noté, table réservée ✅', fromMe: true, time: '19:32'),
+        ChatMessage(text: 'Parfait, merci beaucoup 👍', fromMe: false, time: '09:58'),
+      ],
+    ),
+    ChatThread(
+      id: 'c4', name: 'Sara', avatar: Img.avatarSara, tableLabel: 'T1', lastMessage: 'Vous : Avec plaisir, à bientôt !', timeAgo: 'Hier', unread: 0,
+      messages: const [
+        ChatMessage(text: 'Merci pour tout !', fromMe: false, time: 'Hier'),
+        ChatMessage(text: 'Avec plaisir, à bientôt !', fromMe: true, time: 'Hier'),
       ],
     ),
   ];

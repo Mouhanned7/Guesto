@@ -1,8 +1,8 @@
 import { notFound } from "next/navigation";
 import ProductDetails from "@/components/menu/ProductDetails";
-import { getProduct } from "@/data/products";
-import { dishReviews } from "@/data/reviews";
-import { IMG } from "@/data/images";
+import { getProduct, getProductsByCategory } from "@/data/products";
+import { getDishReviews } from "@/data/reviews";
+import { getRestaurant, getCurrentUser } from "@/data/restaurant";
 
 export default async function ProductPage({
   params,
@@ -10,13 +10,30 @@ export default async function ProductPage({
   params: Promise<{ slug: string }>;
 }) {
   const { slug } = await params;
-  const product = getProduct(slug);
+  const [product, restaurant, currentUser] = await Promise.all([
+    getProduct(slug),
+    getRestaurant(),
+    getCurrentUser(),
+  ]);
   if (!product) notFound();
 
-  const similar = [
-    { name: "Veg Biryani", kitchen: "Eat Well", price: 5.5, image: IMG.vegBiryani },
-    { name: "Veg Dum Bir", kitchen: "Nair Nosh", price: 5.7, image: IMG.food3 },
-  ];
+  const [reviews, sameCategory] = await Promise.all([
+    getDishReviews(product.id),
+    getProductsByCategory(product.categorySlug),
+  ]);
 
-  return <ProductDetails product={product} reviews={dishReviews} similar={similar} />;
+  const similar = sameCategory
+    .filter((p) => p.id !== product.id)
+    .slice(0, 2)
+    .map((p) => ({ name: p.name, kitchen: restaurant.name, price: p.price, image: p.image }));
+
+  return (
+    <ProductDetails
+      product={product}
+      reviews={reviews}
+      similar={similar}
+      restaurant={{ name: restaurant.name, mode: restaurant.mode, table: restaurant.table }}
+      avatar={currentUser.avatar}
+    />
+  );
 }

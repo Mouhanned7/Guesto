@@ -1,22 +1,27 @@
 import type { Review } from "@/lib/types";
+import { createClient } from "@/lib/supabase/server";
+import { timeAgo } from "@/lib/format";
 import { IMG } from "./images";
 
-/** Dish reviews shown on the product details screen. */
-export const dishReviews: Review[] = [
-  {
-    id: "1",
-    author: "Leïla M.",
-    avatar: IMG.avatarAlt,
-    rating: 5,
-    text: "« Le meilleur biryani de la ville, riz parfaitement parfumé et bien épicé. »",
-    date: "il y a 2 jours",
-  },
-  {
-    id: "2",
-    author: "Yanis B.",
-    avatar: IMG.avatarMan,
-    rating: 4,
-    text: "« Portion généreuse et savoureuse. Je recommande avec le raita extra. »",
-    date: "il y a 5 jours",
-  },
-];
+/** Avis clients d'un plat (table `product_reviews`), du plus récent au plus ancien. */
+export async function getDishReviews(productId: string): Promise<Review[]> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("product_reviews")
+    .select("id, author_name, avatar_url, rating, comment, created_at")
+    .eq("product_id", productId)
+    .order("created_at", { ascending: false })
+    .limit(10);
+
+  if (error) throw new Error(`Chargement des avis impossible : ${error.message}`);
+
+  return (data ?? []).map((r) => ({
+    id: r.id,
+    author: r.author_name,
+    avatar: r.avatar_url ?? IMG.avatarAlt,
+    // Les étoiles sont rendues avec "★".repeat(rating) — entier requis.
+    rating: Math.round(Number(r.rating)),
+    text: r.comment ?? "",
+    date: timeAgo(r.created_at),
+  }));
+}

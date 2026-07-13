@@ -1,209 +1,213 @@
 import 'package:flutter/material.dart';
 import 'package:app_serveur/models/models.dart';
 import 'package:app_serveur/theme/app_colors.dart';
-import 'package:app_serveur/theme/app_theme.dart';
 import 'package:app_serveur/widgets/widgets.dart';
 
-/// One-to-one conversation with a client / table. Messages are kept in a local
-/// mutable list; sending appends to it (no backend).
-class ChatScreen extends StatefulWidget {
-  const ChatScreen({super.key, required this.thread});
+/// Conversation avec un client (maquette « messagerie client »).
+class ChatScreen extends StatelessWidget {
   final ChatThread thread;
+  const ChatScreen({super.key, required this.thread});
+
+  String get _tableName => 'Table ${thread.tableLabel.replaceFirst('T', '')}';
 
   @override
-  State<ChatScreen> createState() => _ChatScreenState();
-}
-
-class _ChatScreenState extends State<ChatScreen> {
-  late final List<ChatMessage> _messages = List.of(widget.thread.messages);
-  final TextEditingController _input = TextEditingController();
-  final ScrollController _scroll = ScrollController();
-
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _jumpToBottom());
-  }
-
-  @override
-  void dispose() {
-    _input.dispose();
-    _scroll.dispose();
-    super.dispose();
-  }
-
-  void _jumpToBottom({bool animate = false}) {
-    if (!_scroll.hasClients) return;
-    final target = _scroll.position.maxScrollExtent;
-    if (animate) {
-      _scroll.animateTo(target,
-          duration: const Duration(milliseconds: 250), curve: Curves.easeOut);
-    } else {
-      _scroll.jumpTo(target);
-    }
-  }
-
-  void _send() {
-    final text = _input.text.trim();
-    if (text.isEmpty) return;
-    setState(() {
-      _messages.add(ChatMessage(text: text, fromMe: true, time: 'maintenant'));
-    });
-    _input.clear();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _jumpToBottom(animate: true));
-  }
-
-  Widget _topBar(BuildContext context) {
-    final t = widget.thread;
-    return Container(
-      padding: EdgeInsets.fromLTRB(
-          20, MediaQuery.of(context).padding.top + 14, 20, 14),
-      decoration: const BoxDecoration(
-        color: AppColors.bg,
-        border: Border(bottom: BorderSide(color: AppColors.line)),
-      ),
-      child: Row(
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: Column(
         children: [
-          const AppBackButton(),
-          const SizedBox(width: 12),
-          Avatar(url: t.avatar, name: t.name, size: 40),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+          // ---- header sombre -----------------------------------------------
+          Container(
+            width: double.infinity,
+            padding: EdgeInsets.fromLTRB(24, MediaQuery.of(context).padding.top + 14, 24, 16),
+            decoration: const BoxDecoration(
+              color: AppColors.bgDeep,
+              borderRadius: BorderRadius.vertical(bottom: Radius.circular(26)),
+            ),
+            child: Row(
               children: [
-                Text(t.name,
-                    style: AppText.title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis),
-                const SizedBox(height: 1),
-                Text('Table ${t.tableLabel}', style: AppText.small),
+                InkWell(
+                  onTap: () => Navigator.of(context).maybePop(),
+                  child: const Icon(Icons.arrow_back_ios_new, size: 20, color: Colors.white),
+                ),
+                const SizedBox(width: 12),
+                AppImage(thread.avatar ?? '', width: 42, height: 42, radius: 14),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('${thread.name} · $_tableName',
+                          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: Colors.white)),
+                      const SizedBox(height: 2),
+                      Row(
+                        children: [
+                          Container(width: 7, height: 7, decoration: const BoxDecoration(shape: BoxShape.circle, color: AppColors.success)),
+                          const SizedBox(width: 5),
+                          const Text('En ligne', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: AppColors.success)),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
               ],
             ),
           ),
-          const SizedBox(width: 8),
-          const CircleIconButton(icon: Icons.info_outline),
+          // ---- fil de messages ---------------------------------------------
+          Expanded(
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(20, 18, 20, 12),
+              children: [
+                Center(
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                    decoration: BoxDecoration(color: const Color(0xFF272E37), borderRadius: BorderRadius.circular(11)),
+                    child: const Text("Aujourd'hui", style: TextStyle(fontSize: 11, fontWeight: FontWeight.w500, color: AppColors.textMuted)),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                for (final m in thread.messages) ...[_bubble(m), const SizedBox(height: 12)],
+              ],
+            ),
+          ),
+          // ---- réserver une table ------------------------------------------
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 12),
+              decoration: BoxDecoration(
+                color: AppColors.bgDeep,
+                borderRadius: BorderRadius.circular(18),
+                border: Border.all(color: AppColors.brand.withValues(alpha: 0.4)),
+              ),
+              child: Row(
+                children: [
+                  Container(
+                    width: 38,
+                    height: 38,
+                    decoration: BoxDecoration(color: AppColors.tint(AppColors.brand), borderRadius: BorderRadius.circular(12)),
+                    child: const Icon(Icons.calendar_today_outlined, size: 19, color: AppColors.brand),
+                  ),
+                  const SizedBox(width: 12),
+                  const Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('Réserver une table', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.textPrimary)),
+                        SizedBox(height: 1),
+                        Text('Pour ce client · ce soir', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w500, color: AppColors.textWarm)),
+                      ],
+                    ),
+                  ),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+                    decoration: BoxDecoration(color: AppColors.brand, borderRadius: BorderRadius.circular(14)),
+                    child: const Text('Réserver', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Colors.white)),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          // ---- réponses rapides --------------------------------------------
+          SizedBox(
+            height: 34,
+            child: ListView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              children: [
+                _quickReply("J'arrive 👍"),
+                const SizedBox(width: 8),
+                _quickReply('2 minutes'),
+                const SizedBox(width: 8),
+                _quickReply('Addition prête'),
+              ],
+            ),
+          ),
+          const SizedBox(height: 10),
+          // ---- barre de saisie ---------------------------------------------
+          Container(
+            padding: EdgeInsets.fromLTRB(18, 12, 18, MediaQuery.of(context).padding.bottom + 14),
+            decoration: const BoxDecoration(color: AppColors.surface),
+            child: Row(
+              children: [
+                Container(
+                  width: 42,
+                  height: 42,
+                  decoration: const BoxDecoration(shape: BoxShape.circle, color: AppColors.bg),
+                  child: const Icon(Icons.add, size: 20, color: AppColors.textMuted),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Container(
+                    height: 42,
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    alignment: Alignment.centerLeft,
+                    decoration: BoxDecoration(color: AppColors.bg, borderRadius: BorderRadius.circular(21)),
+                    child: const Text('Écrire un message…', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w400, color: AppColors.textHint)),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Container(
+                  width: 46,
+                  height: 46,
+                  decoration: const BoxDecoration(shape: BoxShape.circle, color: AppColors.brand),
+                  child: const Icon(Icons.send_rounded, size: 20, color: Colors.white),
+                ),
+              ],
+            ),
+          ),
         ],
       ),
     );
   }
 
   Widget _bubble(ChatMessage m) {
-    final mine = m.fromMe;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: Column(
-        crossAxisAlignment:
-            mine ? CrossAxisAlignment.end : CrossAxisAlignment.start,
-        children: [
-          Container(
-            constraints: BoxConstraints(
-              maxWidth: MediaQuery.of(context).size.width * 0.74,
-            ),
-            padding:
-                const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-            decoration: BoxDecoration(
-              gradient: mine ? AppColors.brandGradient : null,
-              color: mine ? null : AppColors.surface,
-              borderRadius: BorderRadius.only(
-                topLeft: const Radius.circular(16),
-                topRight: const Radius.circular(16),
-                bottomLeft: Radius.circular(mine ? 16 : 4),
-                bottomRight: Radius.circular(mine ? 4 : 16),
-              ),
-              border: mine ? null : Border.all(color: AppColors.line),
-            ),
-            child: Text(
-              m.text,
-              style: TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.w500,
-                height: 1.3,
-                color: mine ? Colors.white : AppColors.textPrimary,
-              ),
+    final fromMe = m.fromMe;
+    return Align(
+      alignment: fromMe ? Alignment.centerRight : Alignment.centerLeft,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 270),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+          decoration: BoxDecoration(
+            color: fromMe ? AppColors.brand : AppColors.surface,
+            borderRadius: BorderRadius.only(
+              topLeft: const Radius.circular(18),
+              topRight: const Radius.circular(18),
+              bottomLeft: Radius.circular(fromMe ? 18 : 5),
+              bottomRight: Radius.circular(fromMe ? 5 : 18),
             ),
           ),
-          const SizedBox(height: 4),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 4),
-            child: Text(m.time, style: AppText.tiny),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _inputBar() {
-    return SafeArea(
-      top: false,
-      child: Container(
-        padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
-        decoration: const BoxDecoration(
-          color: AppColors.bg,
-          border: Border(top: BorderSide(color: AppColors.line)),
-        ),
-        child: Row(
-          children: [
-            Expanded(
-              child: Container(
-                decoration: BoxDecoration(
-                  color: AppColors.surface,
-                  borderRadius: BorderRadius.circular(AppRadii.pill),
-                  border: Border.all(color: AppColors.line),
-                ),
-                child: TextField(
-                  controller: _input,
-                  minLines: 1,
-                  maxLines: 4,
-                  textInputAction: TextInputAction.send,
-                  onSubmitted: (_) => _send(),
-                  style: const TextStyle(
-                    fontSize: 14,
-                    color: AppColors.textPrimary,
-                  ),
-                  decoration: const InputDecoration(
-                    hintText: 'Votre message…',
-                    hintStyle:
-                        TextStyle(color: AppColors.textMuted, fontSize: 14),
-                    border: InputBorder.none,
-                    isDense: true,
-                    contentPadding: EdgeInsets.symmetric(
-                        horizontal: 16, vertical: 12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                m.text,
+                style: TextStyle(fontSize: 14, fontWeight: FontWeight.w400, height: 1.4, color: fromMe ? Colors.white : AppColors.textPrimary),
+              ),
+              const SizedBox(height: 4),
+              Align(
+                alignment: Alignment.centerRight,
+                child: Text(
+                  m.time,
+                  style: TextStyle(
+                    fontSize: 10,
+                    fontWeight: FontWeight.w500,
+                    color: fromMe ? Colors.white.withValues(alpha: 0.8) : AppColors.textHint,
                   ),
                 ),
               ),
-            ),
-            const SizedBox(width: 10),
-            CircleIconButton(
-              icon: Icons.send,
-              background: AppColors.brand,
-              iconColor: Colors.white,
-              onPressed: _send,
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
   }
 
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      resizeToAvoidBottomInset: true,
-      body: Column(
-        children: [
-          _topBar(context),
-          Expanded(
-            child: ListView.builder(
-              controller: _scroll,
-              padding: const EdgeInsets.fromLTRB(20, 16, 20, 12),
-              itemCount: _messages.length,
-              itemBuilder: (context, i) => _bubble(_messages[i]),
-            ),
-          ),
-          _inputBar(),
-        ],
-      ),
+  Widget _quickReply(String label) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+      decoration: BoxDecoration(color: AppColors.surface, borderRadius: BorderRadius.circular(18)),
+      child: Text(label, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: AppColors.textSecondary)),
     );
   }
 }

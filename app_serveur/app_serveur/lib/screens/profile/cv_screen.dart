@@ -1,235 +1,222 @@
 import 'package:flutter/material.dart';
-import 'package:app_serveur/models/models.dart';
-import 'package:app_serveur/data/mock_data.dart';
+import 'package:app_serveur/data/app_images.dart';
 import 'package:app_serveur/theme/app_colors.dart';
-import 'package:app_serveur/theme/app_theme.dart';
-import 'package:app_serveur/util/format.dart';
 import 'package:app_serveur/widgets/widgets.dart';
 
-/// The server's public "CV" — what restaurants see: stats, career, reviews.
+/// CV public du serveur (maquette « CV du serveur »).
 class CvScreen extends StatelessWidget {
   const CvScreen({super.key});
 
-  void _copied(BuildContext context) => ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Lien du CV copié')),
-      );
-
   @override
   Widget build(BuildContext context) {
-    final s = MockData.server;
-    final career = MockData.career;
-    final reviews = MockData.reviews;
-
     return Scaffold(
-      body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(20),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              ScreenHeader(
-                title: 'CV public',
-                subtitle: 'Ce que voient les restaurants',
-                actions: [
-                  CircleIconButton(icon: Icons.share_outlined, onPressed: () => _copied(context)),
-                ],
-              ),
-              const SizedBox(height: 20),
-              SurfaceCard(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Avatar(url: MockData.serverAvatar, name: s.name, size: 64),
-                        const SizedBox(width: 14),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(s.name, style: AppText.h2),
-                              const SizedBox(height: 8),
-                              Wrap(
-                                spacing: 8,
-                                runSpacing: 6,
-                                children: [
-                                  SoftBadge(label: s.srvCode, color: AppColors.brand, icon: Icons.badge),
-                                  const VerifiedChip(),
-                                ],
-                              ),
-                              const SizedBox(height: 10),
-                              Row(
-                                children: [
-                                  const Icon(Icons.star, size: 16, color: AppColors.star),
-                                  const SizedBox(width: 4),
-                                  Text(
-                                    rating(s.rating),
-                                    style: const TextStyle(
-                                        fontSize: 13.5, fontWeight: FontWeight.w700, color: AppColors.textPrimary),
-                                  ),
-                                  const SizedBox(width: 6),
-                                  Text('(${s.reviewCount} avis)', style: AppText.small),
-                                ],
-                              ),
+      body: SingleChildScrollView(
+        padding: const EdgeInsets.only(bottom: 24),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // ---- couverture + avatar ----------------------------------------
+            Stack(
+              clipBehavior: Clip.none,
+              children: [
+                SizedBox(
+                  height: 210,
+                  width: double.infinity,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      AppImage(Img.cvCover),
+                      Container(
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            colors: [
+                              AppColors.bg.withValues(alpha: 0.4),
+                              AppColors.bg.withValues(alpha: 0.95),
                             ],
                           ),
                         ),
+                      ),
+                      Positioned(
+                        top: MediaQuery.of(context).padding.top + 10,
+                        left: 24,
+                        child: InkWell(
+                          onTap: () => Navigator.of(context).maybePop(),
+                          child: const Icon(Icons.arrow_back_ios_new, size: 20, color: Colors.white),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Positioned(
+                  left: 24,
+                  bottom: -56,
+                  child: Container(
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(24),
+                      border: Border.all(color: AppColors.bg, width: 3),
+                    ),
+                    child: AppImage(Img.avatarSofiane, width: 86, height: 86, radius: 21),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 66),
+            // ---- nom + note --------------------------------------------------
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 24),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  const Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('Sofiane Rahmani', style: TextStyle(fontSize: 21, fontWeight: FontWeight.w700, color: Colors.white)),
+                        SizedBox(height: 2),
+                        Text('Serveur · SRV-4827', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: AppColors.textMuted)),
                       ],
                     ),
-                    const SizedBox(height: 14),
-                    Text(s.bio, style: AppText.body),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 18),
-              Row(
-                children: [
-                  Expanded(
-                    child: StatTile(icon: Icons.receipt_long, value: '${s.ordersServed}', label: 'Commandes'),
                   ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: StatTile(
-                        icon: Icons.star, value: rating(s.rating), label: 'Note moyenne', color: AppColors.star),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                    decoration: BoxDecoration(color: AppColors.surface, borderRadius: BorderRadius.circular(14)),
+                    child: Row(
+                      children: const [
+                        Icon(Icons.star, size: 15, color: AppColors.star),
+                        SizedBox(width: 5),
+                        Text('4.9', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: Colors.white)),
+                      ],
+                    ),
                   ),
                 ],
               ),
-              const SizedBox(height: 12),
-              Row(
+            ),
+            // ---- stats -------------------------------------------------------
+            Padding(
+              padding: const EdgeInsets.fromLTRB(24, 20, 24, 0),
+              child: Row(
                 children: [
-                  Expanded(
-                    child: StatTile(
-                        icon: Icons.workspace_premium,
-                        value: '${s.yearsExperience} ans',
-                        label: 'Expérience',
-                        color: AppColors.violet),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: StatTile(
-                        icon: Icons.reviews_outlined,
-                        value: '${s.reviewCount}',
-                        label: 'Avis',
-                        color: AppColors.info),
-                  ),
+                  _stat('210', 'Commandes'),
+                  const SizedBox(width: 10),
+                  _stat('3 ans', 'Expérience'),
+                  const SizedBox(width: 10),
+                  _stat('128', 'Avis'),
                 ],
               ),
-              const SizedBox(height: 24),
-              const SectionHeader('Parcours'),
-              for (int i = 0; i < career.length; i++) ...[
-                _careerRow(career[i]),
-                if (i != career.length - 1) const SizedBox(height: 10),
-              ],
-              const SizedBox(height: 24),
-              const SectionHeader('Avis clients'),
-              for (int i = 0; i < reviews.length; i++) ...[
-                _reviewCard(reviews[i]),
-                if (i != reviews.length - 1) const SizedBox(height: 12),
-              ],
-              const SizedBox(height: 22),
-              PrimaryButton(label: 'Partager mon CV', icon: Icons.share, onPressed: () => _copied(context)),
-            ],
-          ),
+            ),
+            // ---- expériences -------------------------------------------------
+            const Padding(
+              padding: EdgeInsets.fromLTRB(24, 22, 24, 12),
+              child: Text('Expériences', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: AppColors.textPrimary)),
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 24),
+              child: Column(
+                children: [
+                  _experience('C', 'Le Canari', '2024 — présent', 'Serveur · Paris 11e'),
+                  const SizedBox(height: 14),
+                  _experience('B', 'Bistrot Marso', '2022 — 2024', 'Serveur · Lyon'),
+                  const SizedBox(height: 14),
+                  _experience('O', 'Café Oria', '2021 — 2022', 'Commis de salle · Lyon'),
+                ],
+              ),
+            ),
+            // ---- avis reçus --------------------------------------------------
+            const Padding(
+              padding: EdgeInsets.fromLTRB(24, 22, 24, 12),
+              child: Text('Avis reçus', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: AppColors.textPrimary)),
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 24),
+              child: Column(
+                children: [
+                  _review(Img.avatarLeilaM, 'Leïla M.', 'Le Canari', '★★★★★', '« Souriant et rapide, un service impeccable. »'),
+                  const SizedBox(height: 11),
+                  _review(Img.avatarYanisB, 'Yanis B.', 'Le Canari', '★★★★☆', '« Très professionnel et attentionné. »'),
+                ],
+              ),
+            ),
+          ],
         ),
       ),
     );
   }
 
-  Widget _stars(double r, {double size = 14}) => Row(
-        mainAxisSize: MainAxisSize.min,
-        children: List.generate(
-          5,
-          (i) => Icon(i < r ? Icons.star : Icons.star_border, size: size, color: AppColors.star),
+  Widget _stat(String value, String label) {
+    return Expanded(
+      child: Container(
+        padding: const EdgeInsets.all(13),
+        decoration: BoxDecoration(color: AppColors.surface, borderRadius: BorderRadius.circular(16)),
+        child: Column(
+          children: [
+            Text(value, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: Colors.white)),
+            const SizedBox(height: 2),
+            Text(label, style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w500, color: AppColors.textMuted)),
+          ],
         ),
-      );
+      ),
+    );
+  }
 
-  Widget _careerRow(CareerEntry e) {
-    return SurfaceCard(
-      child: Row(
-        children: [
-          Container(
-            width: 44,
-            height: 44,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: Color(e.logoColor),
-              borderRadius: BorderRadius.circular(AppRadii.sm),
-            ),
-            child: Text(
-              e.restaurant.substring(0, 1),
-              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: Colors.white),
-            ),
-          ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(e.restaurant, style: AppText.title),
-                const SizedBox(height: 2),
-                Text(e.city, style: AppText.small),
-                const SizedBox(height: 2),
-                Text(e.period, style: AppText.tiny),
-              ],
-            ),
-          ),
-          const SizedBox(width: 10),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.end,
+  Widget _experience(String letter, String name, String period, String sub) {
+    return Row(
+      children: [
+        Container(
+          width: 44,
+          height: 44,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(color: AppColors.surface, borderRadius: BorderRadius.circular(13)),
+          child: Text(letter, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: AppColors.brand)),
+        ),
+        const SizedBox(width: 13),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Row(
-                mainAxisSize: MainAxisSize.min,
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const Icon(Icons.star, size: 14, color: AppColors.star),
-                  const SizedBox(width: 3),
-                  Text(
-                    rating(e.rating),
-                    style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: AppColors.textPrimary),
-                  ),
+                  Text(name, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: AppColors.textPrimary)),
+                  Text(period, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w500, color: AppColors.textFaint)),
                 ],
               ),
-              const SizedBox(height: 4),
-              Text('${e.orders} cmd', style: AppText.tiny),
+              const SizedBox(height: 2),
+              Text(sub, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: AppColors.textMuted)),
             ],
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 
-  Widget _reviewCard(Review r) {
-    return SurfaceCard(
+  Widget _review(String avatar, String name, String place, String stars, String quote) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 13),
+      decoration: BoxDecoration(color: AppColors.surface, borderRadius: BorderRadius.circular(16)),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              Avatar(url: r.avatar, name: r.author, size: 38),
-              const SizedBox(width: 12),
+              AppImage(avatar, width: 32, height: 32, radius: 16),
+              const SizedBox(width: 10),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      r.author,
-                      style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: AppColors.textPrimary),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(r.timeAgo, style: AppText.tiny),
+                    Text(name, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.textPrimary)),
+                    Text(place, style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w500, color: AppColors.textMuted)),
                   ],
                 ),
               ),
-              _stars(r.rating, size: 15),
+              Text(stars, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: AppColors.star)),
             ],
           ),
-          const SizedBox(height: 10),
-          Text(r.comment, style: AppText.body),
           const SizedBox(height: 8),
-          Text(
-            r.restaurant,
-            style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: AppColors.brand),
-          ),
+          Text(quote, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w400, height: 1.5, color: AppColors.textSecondary)),
         ],
       ),
     );

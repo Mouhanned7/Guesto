@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import '../theme/app_colors.dart';
 
-/// Network image with graceful loading + error fallback (works offline).
+/// Image (asset ou réseau) with graceful loading + error fallback.
 class AppImage extends StatelessWidget {
   final String url;
   final double? width;
@@ -20,17 +20,25 @@ class AppImage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final img = Image.network(
-      url,
-      width: width,
-      height: height,
-      fit: fit,
-      loadingBuilder: (c, child, progress) {
-        if (progress == null) return child;
-        return _placeholder(shimmer: true);
-      },
-      errorBuilder: (c, e, s) => _placeholder(),
-    );
+    final img = url.startsWith('http')
+        ? Image.network(
+            url,
+            width: width,
+            height: height,
+            fit: fit,
+            loadingBuilder: (c, child, progress) {
+              if (progress == null) return child;
+              return _placeholder(shimmer: true);
+            },
+            errorBuilder: (c, e, s) => _placeholder(),
+          )
+        : Image.asset(
+            url,
+            width: width,
+            height: height,
+            fit: fit,
+            errorBuilder: (c, e, s) => _placeholder(),
+          );
     return radius > 0 ? ClipRRect(borderRadius: BorderRadius.circular(radius), child: img) : img;
   }
 

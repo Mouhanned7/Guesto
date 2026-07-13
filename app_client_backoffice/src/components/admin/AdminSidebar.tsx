@@ -3,8 +3,9 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
-import { owner } from "@/data/admin";
 import { logout } from "@/lib/auth-actions";
+
+export type SidebarOwner = { name: string; role: string; avatar: string };
 
 const NAV: { href: string; label: string; icon: ReactNode; badge?: string }[] = [
   {
@@ -22,7 +23,6 @@ const NAV: { href: string; label: string; icon: ReactNode; badge?: string }[] = 
   {
     href: "/admin/commandes",
     label: "Commandes",
-    badge: "6",
     icon: (
       <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9">
         <path d="M5 3h14v18l-3-2-2 2-2-2-2 2-2-2-3 2z" />
@@ -88,7 +88,7 @@ function isActive(path: string, href: string): boolean {
   return href === "/admin" ? path === "/admin" : path.startsWith(href);
 }
 
-export default function AdminSidebar() {
+export default function AdminSidebar({ owner }: { owner: SidebarOwner }) {
   const path = usePathname();
 
   return (

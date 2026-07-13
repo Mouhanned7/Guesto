@@ -260,8 +260,10 @@ create table order_items (
 );
 
 -- Numéro séquentiel par restaurant, attribué quand la sélection est envoyée.
+-- SECURITY DEFINER : le trigger doit incrémenter restaurants.order_seq même
+-- quand c'est un client qui envoie sa sélection (RLS restaurants = owner only).
 create or replace function assign_order_number()
-returns trigger language plpgsql as $$
+returns trigger language plpgsql security definer set search_path = public as $$
 begin
   if new.order_number is null and new.status <> 'selection' then
     update restaurants set order_seq = order_seq + 1
@@ -313,8 +315,10 @@ create trigger orders_enforce_transition
   for each row execute function enforce_order_transition();
 
 -- total_amount maintenu automatiquement depuis order_items.
+-- SECURITY DEFINER : la mise à jour du total ne doit pas dépendre des droits
+-- RLS de celui qui modifie les items (client, serveur ou owner).
 create or replace function refresh_order_total()
-returns trigger language plpgsql as $$
+returns trigger language plpgsql security definer set search_path = public as $$
 declare oid uuid := coalesce(new.order_id, old.order_id);
 begin
   update orders set total_amount = coalesce(
@@ -611,8 +615,11 @@ create policy "orders : client crée sa sélection" on orders for insert
   with check (created_by = auth.uid() and status = 'selection');
 create policy "orders : membres lisent"           on orders for select
   using (is_order_member(id));
+-- WITH CHECK explicite : sans lui, Postgres réutilise USING sur la ligne
+-- modifiée et refuse le passage à 'cancelled' (annulation impossible).
 create policy "orders : client maj (envoi/annulation)" on orders for update
-  using (is_order_member(id) and status in ('selection', 'pending_confirmation'));
+  using (is_order_member(id) and status in ('selection', 'pending_confirmation'))
+  with check (is_order_member(id) and status in ('selection', 'pending_confirmation', 'cancelled'));
 create policy "orders : serveur du resto lit"     on orders for select
   using (is_active_server_of(restaurant_id));
 create policy "orders : serveur fait avancer"     on orders for update
@@ -692,34 +699,107 @@ create policy "notifs : marquer comme lu"        on notifications for update usi
 -- 14. REALTIME (websockets) — orders vers l'App Serveur & le back-office,
 --     chat et notifications vers toutes les apps.
 -- ---------------------------------------------------------------------------
-alter publication supabase_realtime add table orders;
-alter publication supabase_realtime add table order_items;
-alter publication supabase_realtime add table server_restaurant_links;
-alter publication supabase_realtime add table chat_messages;
-alter publication supabase_realtime add table notifications;
+do $$ begin
+  alter publication supabase_realtime add table orders;
+  alter publication supabase_realtime add table order_items;
+  alter publication supabase_realtime add table server_restaurant_links;
+  alter publication supabase_realtime add table chat_messages;
+  alter publication supabase_realtime add table notifications;
+exception when duplicate_object then
+  raise notice 'Tables déjà dans la publication Realtime — ignoré.';
+end $$;
 
 -- ---------------------------------------------------------------------------
 -- 15. STORAGE — buckets
 -- ---------------------------------------------------------------------------
-insert into storage.buckets (id, name, public) values
-  ('product-media',    'product-media',    true),   -- photos/vidéos produits
-  ('restaurant-media', 'restaurant-media', true),   -- logos, covers, thème
-  ('avatars',          'avatars',          true),
-  ('id-cards',         'id-cards',         false)   -- cartes d'identité serveurs (PRIVÉ)
-on conflict (id) do nothing;
+-- NB : les projets Supabase récents interdisent le SQL direct sur le Storage.
+-- Si ce bloc affiche un avertissement, créez les 4 buckets via
+-- Dashboard → Storage → New bucket ('id-cards' en PRIVÉ, les 3 autres publics).
+do $$ begin
+  insert into storage.buckets (id, name, public) values
+    ('product-media',    'product-media',    true),   -- photos/vidéos produits
+    ('restaurant-media', 'restaurant-media', true),   -- logos, covers, thème
+    ('avatars',          'avatars',          true),
+    ('id-cards',         'id-cards',         false)   -- cartes d'identité serveurs (PRIVÉ)
+  on conflict (id) do nothing;
+exception when others then
+  raise notice 'Storage non modifiable en SQL (%) — créez les buckets via Dashboard → Storage.', sqlerrm;
+end $$;
 
-create policy "media produits : lecture publique" on storage.objects for select
-  using (bucket_id in ('product-media', 'restaurant-media', 'avatars'));
-create policy "media produits : upload authentifié" on storage.objects for insert
-  with check (bucket_id in ('product-media', 'restaurant-media', 'avatars') and auth.uid() is not null);
-create policy "id-cards : serveur upload dans son dossier" on storage.objects for insert
-  with check (bucket_id = 'id-cards' and (storage.foldername(name))[1] = auth.uid()::text);
-create policy "id-cards : serveur lit son dossier" on storage.objects for select
-  using (bucket_id = 'id-cards' and (storage.foldername(name))[1] = auth.uid()::text);
+-- NB : sur les projets Supabase récents, le SQL Editor n'a pas le droit de
+-- créer des policies sur storage.objects ("must be owner of table objects").
+-- Ce bloc essaie, et vous indique quoi faire à la main si c'est refusé.
+do $$ begin
+  create policy "media produits : lecture publique" on storage.objects for select
+    using (bucket_id in ('product-media', 'restaurant-media', 'avatars'));
+  create policy "media produits : upload authentifié" on storage.objects for insert
+    with check (bucket_id in ('product-media', 'restaurant-media', 'avatars') and auth.uid() is not null);
+  create policy "id-cards : serveur upload dans son dossier" on storage.objects for insert
+    with check (bucket_id = 'id-cards' and (storage.foldername(name))[1] = auth.uid()::text);
+  create policy "id-cards : serveur lit son dossier" on storage.objects for select
+    using (bucket_id = 'id-cards' and (storage.foldername(name))[1] = auth.uid()::text);
+exception when insufficient_privilege then
+  raise notice 'Impossible de créer les policies storage ici — créez-les via Dashboard → Storage → Policies.';
+end $$;
 -- La vérification des cartes d'identité se fait via service_role (équipe Guesto).
 
 -- ---------------------------------------------------------------------------
--- 16. updated_at automatique
+-- 16. AVIS PAR PLAT (page produit de l'App Client)
+-- ---------------------------------------------------------------------------
+create table product_reviews (
+  id          uuid primary key default gen_random_uuid(),
+  product_id  uuid not null references products (id) on delete cascade,
+  client_id   uuid references profiles (id),
+  author_name text not null,                 -- snapshot (l'avis survit au compte)
+  avatar_url  text,
+  rating      numeric(2,1) not null check (rating between 1 and 5),
+  comment     text,
+  created_at  timestamptz not null default now()
+);
+
+create index idx_product_reviews_product on product_reviews (product_id);
+
+alter table product_reviews enable row level security;
+create policy "avis plats : lecture publique" on product_reviews for select using (true);
+create policy "avis plats : client authentifié écrit" on product_reviews for insert
+  with check (client_id = auth.uid());
+
+-- ---------------------------------------------------------------------------
+-- 17. VUES pour l'App Client & le back-office (agrégats prêts à consommer)
+-- ---------------------------------------------------------------------------
+
+-- Produits avec slug de catégorie + note moyenne + nb d'avis.
+create or replace view menu_products
+  with (security_invoker = on) as
+select p.*,
+       c.slug as category_slug,
+       round(coalesce(avg(pr.rating), 0), 1) as avg_rating,
+       count(pr.id) as review_count
+  from products p
+  left join categories c on c.id = p.category_id
+  left join product_reviews pr on pr.product_id = p.id
+ group by p.id, c.slug;
+
+-- Catégories avec nombre de produits disponibles.
+create or replace view menu_categories
+  with (security_invoker = on) as
+select c.*,
+       (select count(*) from products p
+         where p.category_id = c.id and p.is_available) as product_count
+  from categories c;
+
+-- Restaurant avec note moyenne + nb d'avis clients.
+create or replace view restaurant_summary
+  with (security_invoker = on) as
+select r.*,
+       round(coalesce(avg(rt.rating), 0), 1) as avg_rating,
+       count(rt.id) as review_count
+  from restaurants r
+  left join ratings rt on rt.restaurant_id = r.id and rt.target = 'restaurant'
+ group by r.id;
+
+-- ---------------------------------------------------------------------------
+-- 18. updated_at automatique
 -- ---------------------------------------------------------------------------
 create or replace function touch_updated_at()
 returns trigger language plpgsql as $$

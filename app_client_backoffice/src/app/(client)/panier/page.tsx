@@ -1,16 +1,26 @@
-import CartView, { type CartItem } from "@/components/cart/CartView";
-import { getProduct } from "@/data/products";
+import CartView from "@/components/cart/CartView";
+import { getCart } from "@/data/cart";
+import { getRestaurant, getCurrentUser } from "@/data/restaurant";
 
-const item = (slug: string, options: string, qty: number): CartItem => {
-  const p = getProduct(slug)!;
-  return { slug: p.slug, name: p.name, image: p.image, price: p.price, options, qty };
-};
+/**
+ * Panier réel : commande `selection` de la table (Supabase), éditable jusqu'à
+ * l'envoi au serveur (`pending_confirmation`). Vide tant que rien n'est ajouté.
+ */
+export default async function CartPage() {
+  const [cart, restaurant, currentUser] = await Promise.all([
+    getCart(),
+    getRestaurant(),
+    getCurrentUser(),
+  ]);
 
-const cartItems: CartItem[] = [
-  item("hyderabadi-biryani", "Small · Extra spicy", 2),
-  item("shrimp-noodles", "Full · No garlic", 1),
-];
-
-export default function CartPage() {
-  return <CartView items={cartItems} />;
+  return (
+    <CartView
+      orderId={cart?.orderId ?? null}
+      status={cart?.status ?? "selection"}
+      orderNumber={cart?.orderNumber ?? null}
+      items={cart?.lines ?? []}
+      logo={restaurant.logo}
+      avatar={currentUser.avatar}
+    />
+  );
 }

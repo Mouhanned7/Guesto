@@ -20,6 +20,7 @@ class AppColors {
   static const bgDeep = Color(0xFF080A0D); // headers, zones les plus sombres
   static const nav = Color(0xFF0B0E12); // bottom navigation
   static const surface = Color(0xFF171C23); // cards
+  static const surfaceOnDeep = Color(0xFF1B212A); // cards posées sur bgDeep
   static const surfaceAlt = Color(0xFF232A33); // raised / pressed
   static const surfaceHi = Color(0xFF2E3540); // chips, dividers on cards
 
@@ -31,7 +32,9 @@ class AppColors {
   static const textPrimary = Color(0xFFE6EAF0);
   static const textSecondary = Color(0xFFAEB6C0);
   static const textMuted = Color(0xFF9A9A9A);
+  static const textWarm = Color(0xFF8C857E); // libellés sur zones bgDeep
   static const textFaint = Color(0xFF6D665E);
+  static const textHint = Color(0xFF6B7480); // placeholders, heures
 
   // Status / semantic
   static const success = Color(0xFF5FCF8A);

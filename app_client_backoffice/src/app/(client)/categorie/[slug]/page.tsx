@@ -6,9 +6,9 @@ import DishCard from "@/components/menu/DishCard";
 import Icon from "@/components/ui/Icon";
 import { colors } from "@/lib/theme";
 import { getCategory } from "@/data/categories";
-import { products, productsByCategory } from "@/data/products";
+import { getProducts, getProductsByCategory } from "@/data/products";
 
-const FILTERS = ["All", "Spicy", "Veg", "Top"];
+const FILTERS = ["Tout", "Épicé", "Végé", "Top"];
 
 export default async function CategoryPage({
   params,
@@ -16,12 +16,14 @@ export default async function CategoryPage({
   params: Promise<{ slug: string }>;
 }) {
   const { slug } = await params;
-  const category = getCategory(slug);
+  const category = await getCategory(slug);
   if (!category) notFound();
 
-  let dishes = productsByCategory(slug);
+  let dishes = await getProductsByCategory(slug);
   if (dishes.length < 4) {
-    const extra = products.filter((p) => !dishes.includes(p));
+    const all = await getProducts();
+    const shown = new Set(dishes.map((d) => d.id));
+    const extra = all.filter((p) => !shown.has(p.id));
     dishes = [...dishes, ...extra].slice(0, 6);
   }
 
@@ -70,7 +72,7 @@ export default async function CategoryPage({
       </div>
 
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "18px 24px 0" }}>
-        <span style={{ font: "700 16px var(--font)", color: colors.ink }}>{dishes.length} dishes</span>
+        <span style={{ font: "700 16px var(--font)", color: colors.ink }}>{dishes.length} plats</span>
         <span style={{ display: "flex", alignItems: "center", gap: 5, font: "500 13px var(--font)", color: colors.inkMute }}>
           Sort
           <Icon name="chevronRight" size={15} color={colors.inkMute} strokeWidth={2} style={{ transform: "rotate(90deg)" }} />

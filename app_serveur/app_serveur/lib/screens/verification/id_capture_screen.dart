@@ -1,209 +1,182 @@
 import 'package:flutter/material.dart';
 import 'package:app_serveur/data/app_images.dart';
 import 'package:app_serveur/theme/app_colors.dart';
-import 'package:app_serveur/theme/app_theme.dart';
 import 'package:app_serveur/widgets/widgets.dart';
 
-/// Step 2 of onboarding — capture CIN (recto + verso) and a verification selfie.
-class IdCaptureScreen extends StatefulWidget {
+/// Vérification d'identité CIN (maquette « vérification d'identité »).
+class IdCaptureScreen extends StatelessWidget {
   const IdCaptureScreen({super.key});
-
-  @override
-  State<IdCaptureScreen> createState() => _IdCaptureScreenState();
-}
-
-class _IdCaptureScreenState extends State<IdCaptureScreen> {
-  bool _recto = false;
-  bool _verso = false;
-  bool _selfie = false;
-
-  bool get _allCaptured => _recto && _verso && _selfie;
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(20),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const ScreenHeader(
-                title: "Vérification d'identité",
-                subtitle: 'Étape 2 sur 3',
-              ),
-              const SizedBox(height: 22),
-              const Text(
-                "Pour valider votre profil serveur, photographiez votre carte "
-                "d'identité nationale (recto et verso), puis prenez un selfie "
-                'de vérification.',
-                style: TextStyle(
-                  fontSize: 13.5,
-                  fontWeight: FontWeight.w500,
-                  color: AppColors.textSecondary,
-                  height: 1.5,
-                ),
-              ),
-              const SizedBox(height: 22),
-              _CaptureCard(
-                title: "Carte d'identité — recto",
-                icon: Icons.badge_outlined,
-                captured: _recto,
-                isSelfie: false,
-                onTap: () => setState(() => _recto = !_recto),
-              ),
-              const SizedBox(height: 14),
-              _CaptureCard(
-                title: "Carte d'identité — verso",
-                icon: Icons.badge_outlined,
-                captured: _verso,
-                isSelfie: false,
-                onTap: () => setState(() => _verso = !_verso),
-              ),
-              const SizedBox(height: 14),
-              _CaptureCard(
-                title: 'Selfie de vérification',
-                icon: Icons.camera_alt_outlined,
-                captured: _selfie,
-                isSelfie: true,
-                onTap: () => setState(() => _selfie = !_selfie),
-              ),
-              const SizedBox(height: 22),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Icon(Icons.lock_outline,
-                      size: 16, color: AppColors.textMuted),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      "Vos documents sont chiffrés et visibles uniquement par "
-                      "l'équipe Guesto.",
-                      style: AppText.small,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 24),
-              PrimaryButton(
-                label: 'Envoyer pour vérification',
-                icon: Icons.check_circle_outline,
-                onPressed: _allCaptured
-                    ? () =>
-                        Navigator.pushNamed(context, '/verify-pending')
-                    : null,
-              ),
-              const SizedBox(height: 12),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// A single tappable document-capture card with captured / empty states.
-class _CaptureCard extends StatelessWidget {
-  final String title;
-  final IconData icon;
-  final bool captured;
-  final bool isSelfie;
-  final VoidCallback onTap;
-
-  const _CaptureCard({
-    required this.title,
-    required this.icon,
-    required this.captured,
-    required this.isSelfie,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return SurfaceCard(
-      onTap: onTap,
-      border: Border.all(
-        color: captured
-            ? AppColors.success.withValues(alpha: 0.55)
-            : AppColors.lineStrong,
-        width: 1.4,
-      ),
-      child: Row(
+      body: Column(
         children: [
-          _leading(),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+          DeepHeader(
+            title: 'Vérification d\'identité',
+            subtitle: 'Étape obligatoire avant d\'obtenir votre code',
+            bottom: Column(
               children: [
-                Text(title, style: AppText.title),
-                const SizedBox(height: 8),
-                if (captured)
-                  const SoftBadge(
-                    label: 'Capturée',
-                    color: AppColors.success,
-                    icon: Icons.check,
-                  )
-                else
-                  Row(
+                Row(
+                  children: [
+                    _step('1', AppColors.success, textColor: AppColors.bg),
+                    _line(AppColors.brand),
+                    _step('2', AppColors.brand),
+                    _line(AppColors.surfaceHi),
+                    _step('3', AppColors.surfaceAlt, textColor: AppColors.textFaint),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: const [
+                    Text('Infos', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w500, color: AppColors.success)),
+                    Text('Identité', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w500, color: AppColors.brand)),
+                    Text('Code', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w500, color: AppColors.textFaint)),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          Expanded(
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(24, 18, 24, 24),
+              children: [
+                const Text.rich(
+                  TextSpan(
+                    text: 'Photographiez votre CIN (recto et verso) et prenez un selfie. Nous vérifions que la photo correspond au numéro ',
+                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w400, height: 1.55, color: AppColors.textMuted),
+                    children: [
+                      TextSpan(text: 'AB 128 4471', style: TextStyle(fontWeight: FontWeight.w700, color: AppColors.textPrimary)),
+                      TextSpan(text: ' déclaré.'),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 16),
+                // ---- recto capturé -------------------------------------------
+                Container(
+                  padding: const EdgeInsets.all(11),
+                  decoration: BoxDecoration(
+                    color: AppColors.surface,
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: AppColors.success.withValues(alpha: 0.4)),
+                  ),
+                  child: Row(
+                    children: [
+                      AppImage(Img.cinRecto, width: 66, height: 48, radius: 10),
+                      const SizedBox(width: 13),
+                      const Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text('CIN — Recto', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.textPrimary)),
+                            SizedBox(height: 1),
+                            Text('Photo ajoutée', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w500, color: AppColors.success)),
+                          ],
+                        ),
+                      ),
+                      const Icon(Icons.check_circle_outline, size: 20, color: AppColors.success),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 11),
+                _captureCard(Icons.badge_outlined, 'CIN — Verso', 'Appuyez pour photographier'),
+                const SizedBox(height: 11),
+                _captureCard(Icons.person_outline, 'Selfie de vérification', 'Pour confirmer que c\'est bien vous'),
+                const SizedBox(height: 18),
+                // ---- note sécurité -------------------------------------------
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                  decoration: BoxDecoration(
+                    color: AppColors.info.withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(13),
+                  ),
+                  child: Row(
                     children: const [
-                      Icon(Icons.camera_alt_outlined,
-                          size: 15, color: AppColors.brand),
-                      SizedBox(width: 6),
-                      Text(
-                        'Prendre une photo',
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w600,
-                          color: AppColors.brand,
+                      Icon(Icons.shield_outlined, size: 18, color: Color(0xFF6BA0F5)),
+                      SizedBox(width: 9),
+                      Expanded(
+                        child: Text(
+                          'Vos documents sont chiffrés et utilisés uniquement pour la vérification d\'unicité.',
+                          style: TextStyle(fontSize: 11, fontWeight: FontWeight.w400, height: 1.45, color: AppColors.textSecondary),
                         ),
                       ),
                     ],
                   ),
+                ),
+                const SizedBox(height: 20),
+                Material(
+                  color: AppColors.brand,
+                  borderRadius: BorderRadius.circular(15),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(15),
+                    onTap: () => Navigator.pushNamed(context, '/verify-pending'),
+                    child: const SizedBox(
+                      height: 54,
+                      child: Center(
+                        child: Text('Vérifier & obtenir mon code',
+                            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: Colors.white)),
+                      ),
+                    ),
+                  ),
+                ),
               ],
             ),
           ),
-          if (captured)
-            const Text(
-              'Reprendre',
-              style: TextStyle(
-                fontSize: 12.5,
-                fontWeight: FontWeight.w600,
-                color: AppColors.brand,
-              ),
-            )
-          else
-            const Icon(Icons.chevron_right,
-                color: AppColors.textFaint, size: 22),
         ],
       ),
     );
   }
 
-  Widget _leading() {
-    if (!captured) {
-      return Container(
-        width: 54,
-        height: 54,
-        decoration: BoxDecoration(
-          color: AppColors.tint(AppColors.brand),
-          borderRadius: BorderRadius.circular(12),
-        ),
-        child: Icon(icon, color: AppColors.brand, size: 24),
-      );
-    }
-    if (isSelfie) {
-      return AppImage(Img.man1, width: 54, height: 54, radius: 12);
-    }
+  Widget _step(String n, Color bg, {Color textColor = Colors.white}) {
     return Container(
-      width: 54,
-      height: 54,
+      width: 24,
+      height: 24,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(shape: BoxShape.circle, color: bg),
+      child: Text(n, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: textColor)),
+    );
+  }
+
+  Widget _line(Color color) => Expanded(
+        child: Container(height: 2, margin: const EdgeInsets.symmetric(horizontal: 6), color: color),
+      );
+
+  Widget _captureCard(IconData icon, String title, String sub) {
+    return Container(
+      padding: const EdgeInsets.all(11),
       decoration: BoxDecoration(
-        color: AppColors.tint(AppColors.success),
-        borderRadius: BorderRadius.circular(12),
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppColors.surfaceHi),
       ),
-      child: const Icon(Icons.description,
-          color: AppColors.success, size: 24),
+      child: Row(
+        children: [
+          Container(
+            width: 66,
+            height: 48,
+            decoration: BoxDecoration(color: AppColors.bg, borderRadius: BorderRadius.circular(10)),
+            child: Icon(icon, size: 22, color: AppColors.textFaint),
+          ),
+          const SizedBox(width: 13),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.textPrimary)),
+                const SizedBox(height: 1),
+                Text(sub, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w500, color: AppColors.textMuted)),
+              ],
+            ),
+          ),
+          Container(
+            width: 34,
+            height: 34,
+            decoration: BoxDecoration(color: AppColors.brand, borderRadius: BorderRadius.circular(11)),
+            child: const Icon(Icons.photo_camera_outlined, size: 17, color: Colors.white),
+          ),
+        ],
+      ),
     );
   }
 }

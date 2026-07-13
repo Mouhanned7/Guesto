@@ -1,222 +1,93 @@
 import type { Product } from "@/lib/types";
+import { createClient } from "@/lib/supabase/server";
+import { getRestaurant } from "./restaurant";
 import { IMG } from "./images";
 
-export const products: Product[] = [
-  {
-    slug: "hyderabadi-biryani",
-    name: "Hyderabadi Biryani",
-    categorySlug: "biryani",
-    price: 7.5,
-    rating: 4.9,
-    reviewCount: 328,
-    image: IMG.biryani,
-    gallery: [IMG.biryani, IMG.curry, IMG.grill],
-    tagline: "Le plat signature du Canari",
-    description:
-      "Riz basmati parfumé au safran, mijoté avec du poulet mariné aux épices hyderabadi, oignons croustillants et menthe fraîche. Servi avec un raïta maison.",
-    ingredients: ["Riz basmati", "Poulet", "Safran", "Yaourt", "Oignons frits", "Menthe", "Épices garam masala"],
-    allergens: ["Lait", "Fruits à coque"],
-    popular: true,
-    kcal: 640,
-    timeMin: 25,
-    badge: "Populaire",
-  },
-  {
-    slug: "veg-biryani",
-    name: "Veg Biryani",
-    categorySlug: "biryani",
-    price: 5.5,
-    rating: 4.7,
-    reviewCount: 187,
-    image: IMG.vegBiryani,
-    description:
-      "Riz basmati aux légumes de saison, pois, carottes et épices douces. Une version végétarienne généreuse et parfumée.",
-    ingredients: ["Riz basmati", "Carottes", "Pois", "Haricots", "Épices", "Coriandre"],
-    allergens: ["Fruits à coque"],
-    popular: true,
-    kcal: 520,
-    timeMin: 22,
-  },
-  {
-    slug: "shrimp-noodles",
-    name: "Shrimp Noodles",
-    categorySlug: "noodles",
-    price: 6.5,
-    rating: 4.8,
-    reviewCount: 214,
-    image: IMG.shrimpNoodles,
-    description:
-      "Nouilles sautées au wok avec crevettes, légumes croquants et sauce soja douce-épicée.",
-    ingredients: ["Nouilles", "Crevettes", "Poivrons", "Sauce soja", "Gingembre", "Ciboule"],
-    allergens: ["Gluten", "Crustacés", "Soja"],
-    popular: true,
-    kcal: 580,
-    timeMin: 18,
-  },
-  {
-    slug: "choco-lava-cake",
-    name: "Choco Lava Cake",
-    categorySlug: "desserts",
-    price: 4.0,
-    rating: 4.9,
-    reviewCount: 402,
-    image: IMG.chocoLava,
-    description:
-      "Fondant au chocolat noir à cœur coulant, servi tiède avec une boule de glace vanille.",
-    ingredients: ["Chocolat noir", "Beurre", "Œufs", "Farine", "Sucre", "Glace vanille"],
-    allergens: ["Gluten", "Œufs", "Lait"],
-    popular: true,
-    kcal: 460,
-    timeMin: 12,
-  },
-  {
-    slug: "butter-chicken",
-    name: "Butter Chicken",
-    categorySlug: "curry",
-    price: 8.5,
-    rating: 4.8,
-    reviewCount: 256,
-    image: IMG.curry,
-    description: "Poulet mariné dans une sauce tomate crémeuse au beurre et épices douces.",
-    ingredients: ["Poulet", "Tomate", "Crème", "Beurre", "Épices"],
-    allergens: ["Lait"],
-    kcal: 610,
-    timeMin: 24,
-  },
-  {
-    slug: "margherita-pizza",
-    name: "Margherita Pizza",
-    categorySlug: "pizza",
-    price: 9.0,
-    rating: 4.6,
-    reviewCount: 143,
-    image: IMG.pizza,
-    description: "Pâte fine, sauce tomate San Marzano, mozzarella fondante et basilic frais.",
-    ingredients: ["Pâte", "Tomate", "Mozzarella", "Basilic", "Huile d'olive"],
-    allergens: ["Gluten", "Lait"],
-    kcal: 720,
-    timeMin: 16,
-  },
-  {
-    slug: "classic-burger",
-    name: "Classic Burger",
-    categorySlug: "burgers",
-    price: 6.0,
-    rating: 4.5,
-    reviewCount: 98,
-    image: IMG.burger,
-    description: "Steak haché juteux, cheddar, salade, tomate et sauce maison dans un pain brioché.",
-    ingredients: ["Bœuf", "Cheddar", "Salade", "Tomate", "Pain brioché"],
-    allergens: ["Gluten", "Lait", "Œufs"],
-    kcal: 690,
-    timeMin: 15,
-  },
-  {
-    slug: "salmon-sushi",
-    name: "Salmon Sushi Set",
-    categorySlug: "sushi",
-    price: 12.5,
-    rating: 4.7,
-    reviewCount: 176,
-    image: IMG.sushi,
-    description: "Assortiment de 8 pièces de sushi au saumon frais et avocat.",
-    ingredients: ["Riz vinaigré", "Saumon", "Avocat", "Nori", "Wasabi"],
-    allergens: ["Poisson", "Soja"],
-    kcal: 480,
-    timeMin: 20,
-  },
-  {
-    slug: "chicken-tacos",
-    name: "Chicken Tacos",
-    categorySlug: "tacos",
-    price: 5.7,
-    rating: 4.4,
-    reviewCount: 87,
-    image: IMG.tacos,
-    description: "Trois tacos de poulet grillé, guacamole, salsa fraîche et cheddar.",
-    ingredients: ["Tortilla", "Poulet", "Guacamole", "Salsa", "Cheddar"],
-    allergens: ["Gluten", "Lait"],
-    kcal: 540,
-    timeMin: 14,
-  },
-  {
-    slug: "garden-salad",
-    name: "Garden Salad",
-    categorySlug: "salads",
-    price: 4.5,
-    rating: 4.3,
-    reviewCount: 64,
-    image: IMG.food2,
-    description: "Salade croquante de saison, avocat, tomates cerises et vinaigrette citronnée.",
-    ingredients: ["Salade", "Avocat", "Tomates cerises", "Concombre", "Citron"],
-    allergens: [],
-    kcal: 260,
-    timeMin: 8,
-  },
-  {
-    slug: "mango-lassi",
-    name: "Mango Lassi",
-    categorySlug: "drinks",
-    price: 2.5,
-    rating: 4.8,
-    reviewCount: 132,
-    image: IMG.food3,
-    description: "Boisson crémeuse à la mangue et au yaourt, légèrement sucrée.",
-    ingredients: ["Mangue", "Yaourt", "Lait", "Miel"],
-    allergens: ["Lait"],
-    kcal: 220,
-    timeMin: 5,
-  },
-  {
-    slug: "gulab-jamun",
-    name: "Gulab Jamun",
-    categorySlug: "desserts",
-    price: 3.0,
-    rating: 4.6,
-    reviewCount: 121,
-    image: IMG.food1,
-    description: "Petites boules de lait frites, imbibées de sirop parfumé à la cardamome.",
-    ingredients: ["Lait en poudre", "Farine", "Sucre", "Cardamome", "Eau de rose"],
-    allergens: ["Gluten", "Lait"],
-    kcal: 380,
-    timeMin: 10,
-  },
-  {
-    slug: "lamb-grill",
-    name: "Lamb Grill Platter",
-    categorySlug: "grills",
-    price: 15.0,
-    rating: 4.7,
-    reviewCount: 143,
-    image: IMG.grill,
-    description: "Brochettes d'agneau grillées, riz safrané et légumes rôtis.",
-    ingredients: ["Agneau", "Riz", "Poivrons", "Oignons", "Épices"],
-    allergens: [],
-    kcal: 760,
-    timeMin: 28,
-  },
-  {
-    slug: "veg-samosa",
-    name: "Veg Samosa (x3)",
-    categorySlug: "snacks",
-    price: 2.0,
-    rating: 4.5,
-    reviewCount: 76,
-    image: IMG.food1,
-    description: "Trois samosas croustillants garnis de pommes de terre et petits pois épicés.",
-    ingredients: ["Pâte", "Pommes de terre", "Petits pois", "Épices"],
-    allergens: ["Gluten"],
-    kcal: 300,
-    timeMin: 12,
-  },
-];
+/** Ligne de la vue `menu_products` (produits + slug catégorie + note agrégée). */
+type MenuProductRow = {
+  id: string;
+  slug: string;
+  name: string;
+  tagline: string | null;
+  description: string | null;
+  price: number | string;
+  image_url: string | null;
+  gallery: string[] | null;
+  video_url: string | null;
+  ingredients: string[] | null;
+  allergens: string[] | null;
+  kcal: number | null;
+  time_min: number | null;
+  badge: string | null;
+  popular: boolean;
+  category_slug: string | null;
+  avg_rating: number | string | null;
+  review_count: number | string | null;
+};
 
-export const getProduct = (slug: string): Product | undefined =>
-  products.find((p) => p.slug === slug);
+const SELECT =
+  "id, slug, name, tagline, description, price, image_url, gallery, video_url, ingredients, allergens, kcal, time_min, badge, popular, category_slug, avg_rating, review_count";
 
-export const popularProducts = products.filter((p) => p.popular);
+const toProduct = (row: MenuProductRow): Product => ({
+  id: row.id,
+  slug: row.slug,
+  name: row.name,
+  categorySlug: row.category_slug ?? "",
+  price: Number(row.price),
+  rating: Number(row.avg_rating) || 4.5,
+  reviewCount: Number(row.review_count) || 0,
+  image: row.image_url ?? IMG.food1,
+  gallery: row.gallery?.length ? row.gallery : undefined,
+  video: row.video_url ?? undefined,
+  description: row.description ?? "",
+  ingredients: row.ingredients ?? [],
+  allergens: row.allergens ?? [],
+  popular: row.popular || undefined,
+  kcal: row.kcal ?? undefined,
+  timeMin: row.time_min ?? undefined,
+  badge: row.badge ?? undefined,
+  tagline: row.tagline ?? undefined,
+});
 
-export const productsByCategory = (slug: string): Product[] => {
+async function query() {
+  const supabase = await createClient();
+  const restaurant = await getRestaurant();
+  return supabase
+    .from("menu_products")
+    .select(SELECT)
+    .eq("restaurant_id", restaurant.id)
+    .eq("is_available", true)
+    .order("sort_order");
+}
+
+/** Tous les produits disponibles du restaurant. */
+export async function getProducts(): Promise<Product[]> {
+  const { data, error } = await query();
+  if (error) throw new Error(`Chargement des produits impossible : ${error.message}`);
+  return (data ?? []).map(toProduct);
+}
+
+export async function getProduct(slug: string): Promise<Product | undefined> {
+  const supabase = await createClient();
+  const restaurant = await getRestaurant();
+  const { data, error } = await supabase
+    .from("menu_products")
+    .select(SELECT)
+    .eq("restaurant_id", restaurant.id)
+    .eq("slug", slug)
+    .maybeSingle();
+  if (error) throw new Error(`Chargement du produit impossible : ${error.message}`);
+  return data ? toProduct(data) : undefined;
+}
+
+export async function getPopularProducts(): Promise<Product[]> {
+  const products = await getProducts();
+  return products.filter((p) => p.popular);
+}
+
+/** Produits d'une catégorie ; complète avec d'autres plats si elle est peu fournie. */
+export async function getProductsByCategory(slug: string): Promise<Product[]> {
+  const products = await getProducts();
   const list = products.filter((p) => p.categorySlug === slug);
   return list.length ? list : products.slice(0, 6);
-};
+}

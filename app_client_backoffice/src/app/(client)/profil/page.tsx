@@ -4,16 +4,16 @@ import BottomNav from "@/components/navigation/BottomNav";
 import Icon from "@/components/ui/Icon";
 import { colors } from "@/lib/theme";
 import { price } from "@/lib/format";
-import { restaurant, currentUser } from "@/data/restaurant";
-import { IMG } from "@/data/images";
+import { getRestaurant, getCurrentUser } from "@/data/restaurant";
+import { getVisitHistory } from "@/data/loyalty";
 
-const history = [
-  { name: "Hyderabadi Biryani", image: IMG.biryani, date: "Jun 20, 2026 · Dine-in", price: 15.0, pts: 50 },
-  { name: "Shrimp Noodles", image: IMG.shrimpNoodles, date: "Jun 14, 2026 · Takeaway", price: 6.5, pts: 20 },
-  { name: "Choco Lava Cake", image: IMG.chocoLava, date: "Jun 02, 2026 · Dine-in", price: 4.0, pts: 15 },
-];
+export default async function ProfilePage() {
+  const [restaurant, currentUser, history] = await Promise.all([
+    getRestaurant(),
+    getCurrentUser(),
+    getVisitHistory(),
+  ]);
 
-export default function ProfilePage() {
   return (
     <div style={{ position: "absolute", inset: 0, background: "linear-gradient(180deg,#FBDDD0 0%,#FCEAE2 17%,#F6F5F4 30%)" }}>
       <StatusBar />
@@ -21,9 +21,9 @@ export default function ProfilePage() {
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "14px 24px 0" }}>
         <div style={{ width: 44, height: 44, borderRadius: 13, background: "#fff", display: "flex", alignItems: "center", justifyContent: "center", boxShadow: "0 4px 12px rgba(0,0,0,.08)" }}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={restaurant.logo} alt="Canari" style={{ width: 30, height: "auto" }} />
+          <img src={restaurant.logo} alt={restaurant.name} style={{ width: 30, height: "auto" }} />
         </div>
-        <span style={{ font: "700 19px var(--font)", color: colors.ink }}>Profile</span>
+        <span style={{ font: "700 19px var(--font)", color: colors.ink }}>Profil</span>
         <div style={{ width: 44, height: 44, borderRadius: 13, background: "#fff", display: "flex", alignItems: "center", justifyContent: "center", boxShadow: "0 4px 12px rgba(0,0,0,.08)" }}>
           <Icon name="settings" size={21} color="#222" strokeWidth={1.7} />
         </div>
@@ -52,7 +52,7 @@ export default function ProfilePage() {
               <span style={{ font: "600 11px var(--font)", background: "rgba(255,255,255,.22)", padding: "5px 11px", borderRadius: 20 }}>Gold member</span>
             </div>
             <div style={{ font: "800 34px var(--font)", marginTop: 8, lineHeight: 1, position: "relative" }}>
-              {currentUser.points.toLocaleString("en-US")} <span style={{ font: "600 14px var(--font)", opacity: 0.9 }}>pts</span>
+              {currentUser.points.toLocaleString("fr-FR")} <span style={{ font: "600 14px var(--font)", opacity: 0.9 }}>pts</span>
             </div>
             <div style={{ marginTop: 14, height: 8, borderRadius: 5, background: "rgba(255,255,255,.28)", overflow: "hidden", position: "relative" }}>
               <div style={{ width: "72%", height: "100%", background: "#fff", borderRadius: 5 }} />
@@ -62,12 +62,19 @@ export default function ProfilePage() {
 
           {/* visit history */}
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", margin: "24px 0 14px" }}>
-            <span style={{ font: "700 17px var(--font)", color: colors.ink }}>Visit History</span>
-            <span style={{ font: "500 13px var(--font)", color: colors.brand }}>View All</span>
+            <span style={{ font: "700 17px var(--font)", color: colors.ink }}>Historique des visites</span>
+            <span style={{ font: "500 13px var(--font)", color: colors.brand }}>Voir tout</span>
           </div>
 
+          {history.length === 0 && (
+            <div style={{ background: "#fff", borderRadius: 18, boxShadow: "0 6px 16px rgba(0,0,0,.06)", padding: 18, font: "500 13px var(--font)", color: colors.inkMute, textAlign: "center" }}>
+              {currentUser.isGuest
+                ? "Connectez-vous avec Google pour retrouver vos visites et vos points."
+                : "Aucune visite pour le moment — votre première commande apparaîtra ici."}
+            </div>
+          )}
           {history.map((h, i) => (
-            <div key={h.name} style={{ display: "flex", alignItems: "center", gap: 14, background: "#fff", borderRadius: 18, boxShadow: "0 6px 16px rgba(0,0,0,.06)", padding: 11, marginBottom: i < history.length - 1 ? 12 : 0 }}>
+            <div key={h.orderId} style={{ display: "flex", alignItems: "center", gap: 14, background: "#fff", borderRadius: 18, boxShadow: "0 6px 16px rgba(0,0,0,.06)", padding: 11, marginBottom: i < history.length - 1 ? 12 : 0 }}>
               <div style={{ width: 52, height: 52, borderRadius: 14, overflow: "hidden", flex: "none" }}>
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img src={h.image} alt={h.name} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
@@ -77,7 +84,7 @@ export default function ProfilePage() {
                 <div style={{ font: "400 12px var(--font)", color: colors.inkMute, marginTop: 2 }}>{h.date}</div>
               </div>
               <div style={{ textAlign: "right" }}>
-                <div style={{ font: "700 13px var(--font)", color: colors.ink }}>{price(h.price)}</div>
+                <div style={{ font: "700 13px var(--font)", color: colors.ink }}>{price(h.total)}</div>
                 <div style={{ font: "600 12px var(--font)", color: "#1F8A5B", marginTop: 2 }}>+{h.pts} pts</div>
               </div>
             </div>

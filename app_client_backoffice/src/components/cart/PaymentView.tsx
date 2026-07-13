@@ -7,7 +7,6 @@ import { price } from "@/lib/format";
 import StatusBar from "@/components/device/StatusBar";
 import BackButton from "@/components/navigation/BackButton";
 import Icon from "@/components/ui/Icon";
-import { restaurant } from "@/data/restaurant";
 
 type Method = { id: string; title: string; sub: string; iconBg: string; icon: ReactNode };
 
@@ -48,9 +47,11 @@ const METHODS: Method[] = [
 export default function PaymentView({
   total = 23.5,
   itemCount = 2,
+  table = "T2",
 }: {
   total?: number;
   itemCount?: number;
+  table?: string;
 }) {
   const router = useRouter();
   const [selected, setSelected] = useState("cash");
@@ -74,7 +75,7 @@ export default function PaymentView({
         </div>
         <div style={{ textAlign: "right" }}>
           <div style={{ font: "400 12px var(--font)", color: colors.inkMute }}>{itemCount} items</div>
-          <div style={{ font: "600 13px var(--font)", color: colors.ink, marginTop: 2 }}>Table {restaurant.table}</div>
+          <div style={{ font: "600 13px var(--font)", color: colors.ink, marginTop: 2 }}>Table {table.replace(/^T/, "")}</div>
         </div>
       </div>
 

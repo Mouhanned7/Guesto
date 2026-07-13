@@ -1,21 +1,6 @@
+import RealtimeRefresher from "@/components/admin/RealtimeRefresher";
+import { getAdminTables } from "@/data/admin";
 import { colors } from "@/lib/theme";
-
-type T = { label: string; status: "free" | "occupied" | "awaiting"; who?: string; info?: string };
-
-const TABLES: T[] = [
-  { label: "T1", status: "occupied", who: "Ali · 4 pers.", info: "$28.00 · #2204" },
-  { label: "T2", status: "occupied", who: "Sara · 2 pers.", info: "$21.00 · #2207" },
-  { label: "T3", status: "free" },
-  { label: "T4", status: "awaiting", who: "Omar · 6 pers.", info: "$34.50 · à encaisser" },
-  { label: "T5", status: "free" },
-  { label: "T6", status: "occupied", who: "Groupe · 5 pers.", info: "$62.00 · #2206" },
-  { label: "T7", status: "free" },
-  { label: "T8", status: "occupied", who: "Rami · 3 pers.", info: "$19.50 · #2209" },
-  { label: "T9", status: "awaiting", who: "Inès · 4 pers.", info: "$41.00 · à encaisser" },
-  { label: "T10", status: "free" },
-  { label: "T11", status: "occupied", who: "Yanis · 2 pers.", info: "$24.00 · #2210" },
-  { label: "T12", status: "free" },
-];
 
 const QrIcon = () => (
   <svg width="26" height="26" viewBox="0 0 24 24" fill="#1A1520">
@@ -23,13 +8,19 @@ const QrIcon = () => (
   </svg>
 );
 
-export default function TablesPage() {
+export default async function TablesPage() {
+  const tables = await getAdminTables();
+  const occupied = tables.filter((t) => t.status !== "free").length;
+
   return (
     <div>
+      <RealtimeRefresher table="orders" />
       <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between" }}>
         <div>
           <div style={{ font: "700 24px var(--font)", color: "#1A1520" }}>Tables</div>
-          <div style={{ font: "500 13px var(--font)", color: "#9A9299", marginTop: 3 }}>12 tables · 7 occupées</div>
+          <div style={{ font: "500 13px var(--font)", color: "#9A9299", marginTop: 3 }}>
+            {tables.length} tables · {occupied} occupée{occupied > 1 ? "s" : ""}
+          </div>
         </div>
         <button style={{ display: "flex", alignItems: "center", gap: 9, padding: "0 18px", height: 44, borderRadius: 13, background: colors.brand, color: "#fff", font: "700 13px var(--font)", boxShadow: "0 10px 22px rgba(244,104,46,.3)" }}>
           <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2.4"><path d="M12 5v14M5 12h14" /></svg>
@@ -45,12 +36,12 @@ export default function TablesPage() {
       </div>
 
       <div style={{ display: "grid", gridTemplateColumns: "repeat(4,1fr)", gap: 18 }}>
-        {TABLES.map((t) => {
+        {tables.map((t) => {
           if (t.status === "free") {
             return (
-              <div key={t.label} style={{ background: "#fff", borderRadius: 18, padding: 20, height: 150, position: "relative", boxShadow: "0 8px 22px rgba(23,19,28,.05)", border: "1.5px solid #E7F6EC" }}>
+              <div key={t.id} style={{ background: "#fff", borderRadius: 18, padding: 20, height: 150, position: "relative", boxShadow: "0 8px 22px rgba(23,19,28,.05)", border: "1.5px solid #E7F6EC" }}>
                 <div style={{ font: "800 26px var(--font)", color: "#1A1520" }}>{t.label}</div>
-                <div style={{ font: "500 12px var(--font)", color: colors.success, marginTop: 2 }}>Libre</div>
+                <div style={{ font: "500 12px var(--font)", color: colors.success, marginTop: 2 }}>Libre · {t.seats} places</div>
                 <div style={{ position: "absolute", top: 16, right: 16, width: 46, height: 46, borderRadius: 10, background: "#F5F3F1", display: "flex", alignItems: "center", justifyContent: "center" }}>
                   <QrIcon />
                 </div>
@@ -62,7 +53,7 @@ export default function TablesPage() {
           const shadow = t.status === "occupied" ? "0 10px 24px rgba(244,104,46,.28)" : "0 10px 24px rgba(199,132,30,.24)";
           const badge = t.status === "occupied" ? "Occupée" : "Paiement";
           return (
-            <div key={t.label} style={{ background: bg, borderRadius: 18, padding: 20, height: 150, position: "relative", boxShadow: shadow }}>
+            <div key={t.id} style={{ background: bg, borderRadius: 18, padding: 20, height: 150, position: "relative", boxShadow: shadow }}>
               <div style={{ font: "800 26px var(--font)", color: "#fff" }}>{t.label}</div>
               <div style={{ font: "500 12px var(--font)", color: "rgba(255,255,255,.88)", marginTop: 2 }}>{t.who}</div>
               <div style={{ position: "absolute", bottom: 18, left: 20, font: "600 12px var(--font)", color: "#fff" }}>{t.info}</div>

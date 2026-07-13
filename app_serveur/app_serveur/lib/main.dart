@@ -9,11 +9,9 @@ import 'screens/auth/signup_screen.dart';
 import 'screens/verification/id_capture_screen.dart';
 import 'screens/verification/verification_pending_screen.dart';
 import 'screens/invitations/invitations_screen.dart';
-import 'screens/notifications/notifications_screen.dart';
 import 'screens/orders/server_menu_screen.dart';
 import 'screens/orders/history_screen.dart';
-import 'screens/points/points_screen.dart';
-import 'screens/messages/messages_screen.dart';
+import 'screens/profile/cv_screen.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -42,17 +40,19 @@ class GuestoServeurApp extends StatelessWidget {
         '/verify': (_) => const IdCaptureScreen(),
         '/verify-pending': (_) => const VerificationPendingScreen(),
         // Primary tabs — resolve to the shell so the bottom nav is always present.
+        // Maquette : Tables / Messages / Points / Alertes / Stats.
         '/home': (_) => const MainShell(initialIndex: 0),
-        '/orders': (_) => const MainShell(initialIndex: 1),
-        '/tables': (_) => const MainShell(initialIndex: 2),
-        '/profile': (_) => const MainShell(initialIndex: 3),
+        '/tables': (_) => const MainShell(initialIndex: 0),
+        '/messages': (_) => const MainShell(initialIndex: 1),
+        '/points': (_) => const MainShell(initialIndex: 2),
+        '/notifications': (_) => const MainShell(initialIndex: 3),
+        '/stats': (_) => const MainShell(initialIndex: 4),
         // Back-buttoned detail / secondary screens.
         '/invitations': (_) => const InvitationsScreen(),
-        '/notifications': (_) => const NotificationsScreen(),
         '/server-menu': (_) => const ServerMenuScreen(),
         '/history': (_) => const HistoryScreen(),
-        '/points': (_) => const PointsScreen(),
-        '/messages': (_) => const MessagesScreen(),
+        '/orders': (_) => const HistoryScreen(),
+        '/profile': (_) => const CvScreen(),
       },
     );
   }

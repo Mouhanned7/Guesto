@@ -1,7 +1,7 @@
 import StatusBar from "@/components/device/StatusBar";
 import BackButton from "@/components/navigation/BackButton";
 import { colors } from "@/lib/theme";
-import { restaurant } from "@/data/restaurant";
+import { getRestaurant } from "@/data/restaurant";
 
 type Bubble = { from: "them" | "me"; text: string; time: string };
 
@@ -12,7 +12,8 @@ const messages: Bubble[] = [
   { from: "me", text: "Perfect, thank you!", time: "10:34" },
 ];
 
-export default function MessagesPage() {
+export default async function MessagesPage() {
+  const restaurant = await getRestaurant();
   return (
     <div style={{ position: "absolute", inset: 0, background: "#F6F5F4" }}>
       {/* white header band */}
@@ -24,10 +25,10 @@ export default function MessagesPage() {
           <BackButton size={40} />
           <div style={{ width: 44, height: 44, borderRadius: "50%", background: "#1f1f1f", display: "flex", alignItems: "center", justifyContent: "center", flex: "none" }}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={restaurant.logo} alt="Canari" style={{ width: 30, height: "auto" }} />
+            <img src={restaurant.logo} alt={restaurant.name} style={{ width: 30, height: "auto" }} />
           </div>
           <div style={{ flex: 1 }}>
-            <div style={{ font: "700 16px var(--font)", color: colors.ink }}>{restaurant.name === "LE CANARI" ? "Le Canari" : restaurant.name}</div>
+            <div style={{ font: "700 16px var(--font)", color: colors.ink }}>{restaurant.name}</div>
             <div style={{ display: "flex", alignItems: "center", gap: 5, marginTop: 1 }}>
               <span style={{ width: 7, height: 7, borderRadius: "50%", background: "#1F8A5B" }} />
               <span style={{ font: "400 12px var(--font)", color: "#1F8A5B" }}>Online now</span>

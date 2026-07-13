@@ -1,23 +1,31 @@
 import { redirect } from "next/navigation";
 import AdminSidebar from "@/components/admin/AdminSidebar";
-import { owner } from "@/data/admin";
-import { getSession } from "@/lib/session";
+import { getOwner } from "@/data/admin";
+import { getOwnerSession } from "@/lib/session";
 
 /** Desktop back-office shell: dark sidebar + light content with a top header. */
 export default async function PanelLayout({ children }: { children: React.ReactNode }) {
-  // Defense in depth: the proxy already gates /admin/*, but re-verify at render.
-  if (!(await getSession())) redirect("/admin/login");
+  // Defense in depth: the proxy already gates /admin/*, but re-verify at render
+  // (session valide ET rôle owner).
+  if (!(await getOwnerSession())) redirect("/admin/login");
+
+  const owner = await getOwner();
+  const today = new Date().toLocaleDateString("fr-FR", {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+  });
 
   return (
     <div style={{ display: "flex", height: "100dvh", background: "#F5F3F1", overflow: "hidden", fontFamily: "var(--font)" }}>
-      <AdminSidebar />
+      <AdminSidebar owner={{ name: owner.name, role: owner.role, avatar: owner.avatar }} />
 
       <div style={{ flex: 1, display: "flex", flexDirection: "column", minWidth: 0 }}>
         {/* header */}
         <div style={{ height: 76, background: "#fff", borderBottom: "1px solid #ECE8E4", display: "flex", alignItems: "center", justifyContent: "space-between", padding: "0 32px", flex: "none" }}>
           <div>
-            <div style={{ font: "700 20px var(--font)", color: "#1A1520" }}>Le Canari</div>
-            <div style={{ font: "500 12px var(--font)", color: "#9A9299" }}>Vendredi 10 juillet · 10:40</div>
+            <div style={{ font: "700 20px var(--font)", color: "#1A1520" }}>{owner.restaurantName}</div>
+            <div style={{ font: "500 12px var(--font)", color: "#9A9299", textTransform: "capitalize" }}>{today}</div>
           </div>
           <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
             <div style={{ width: 260, height: 42, background: "#F5F3F1", borderRadius: 12, display: "flex", alignItems: "center", gap: 10, padding: "0 14px" }}>

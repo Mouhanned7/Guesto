@@ -1,24 +1,31 @@
 import type { ReactNode } from "react";
 import { colors } from "@/lib/theme";
 import { price } from "@/lib/format";
-import { salesWeek, liveOrders, perServer } from "@/data/admin";
-import { IMG } from "@/data/images";
+import { getOwner, getDashboardStats } from "@/data/admin";
 
 const card: React.CSSProperties = { background: "#fff", borderRadius: 18, boxShadow: "0 8px 24px rgba(23,19,28,.05)" };
 
-export default function DashboardPage() {
-  const live = liveOrders.slice(0, 3);
+export default async function DashboardPage() {
+  const [owner, stats] = await Promise.all([getOwner(), getDashboardStats()]);
+  const live = stats.liveOrders.slice(0, 3);
+
+  const split = stats.paymentSplit;
+  const pct = (n: number) => (split.total ? Math.round((n / split.total) * 100) : 0);
+  const paidPct = pct(split.paid);
+  const partialPct = pct(split.partial);
+  const unpaidPct = Math.max(0, 100 - paidPct - partialPct);
+
   return (
     <div>
-      <div style={{ font: "700 24px var(--font)", color: "#1A1520" }}>Bonjour Karim 👋</div>
+      <div style={{ font: "700 24px var(--font)", color: "#1A1520" }}>Bonjour {owner.firstName} 👋</div>
       <div style={{ font: "500 13px var(--font)", color: "#9A9299", marginTop: 3 }}>Voici l&apos;activité de votre restaurant aujourd&apos;hui.</div>
 
       {/* KPI row */}
       <div style={{ display: "grid", gridTemplateColumns: "repeat(4,1fr)", gap: 18, marginTop: 22 }}>
-        <Kpi label="CA du jour" value="$1,240" sub="▲ 12% vs hier" subColor={colors.success} iconBg="rgba(244,104,46,.12)" icon={<DollarIcon color={colors.brand} />} />
-        <Kpi label="Commandes" value="48" sub="6 en cours" iconBg="rgba(66,133,244,.12)" icon={<ReceiptIcon color={colors.info} />} />
-        <Kpi label="Note moyenne" value="4.8" sub="126 avis" iconBg="rgba(251,192,45,.16)" icon={<svg width="17" height="17" viewBox="0 0 24 24" fill={colors.star}><path d="M12 2l3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1z" /></svg>} />
-        <Kpi label="Top produit" value="Biryani" valueSize={20} sub="86 vendus" iconImg={IMG.biryani} />
+        <Kpi label="CA du jour" value={price(stats.caToday)} sub={`${split.paid} commande${split.paid > 1 ? "s" : ""} encaissée${split.paid > 1 ? "s" : ""}`} subColor={colors.success} iconBg="rgba(244,104,46,.12)" icon={<DollarIcon color={colors.brand} />} />
+        <Kpi label="Commandes" value={String(stats.ordersToday)} sub={`${stats.inProgress} en cours`} iconBg="rgba(66,133,244,.12)" icon={<ReceiptIcon color={colors.info} />} />
+        <Kpi label="Note moyenne" value={stats.avgRating ? stats.avgRating.toFixed(1) : "—"} sub={`${stats.reviewCount} avis`} iconBg="rgba(251,192,45,.16)" icon={<svg width="17" height="17" viewBox="0 0 24 24" fill={colors.star}><path d="M12 2l3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1z" /></svg>} />
+        <Kpi label="Top produit" value={stats.topProduct?.name ?? "—"} valueSize={20} sub={stats.topProduct ? `${stats.topProduct.sold} vendus` : "aucune vente"} iconImg={stats.topProduct?.image} />
       </div>
 
       {/* chart + live orders */}
@@ -32,8 +39,8 @@ export default function DashboardPage() {
             </div>
           </div>
           <div style={{ display: "flex", alignItems: "flex-end", gap: 16, height: 190, marginTop: 22, padding: "0 4px" }}>
-            {salesWeek.map((b) => (
-              <div key={b.day} style={{ flex: 1, display: "flex", flexDirection: "column", alignItems: "center", gap: 8 }}>
+            {stats.salesWeek.map((b, i) => (
+              <div key={`${b.day}-${i}`} style={{ flex: 1, display: "flex", flexDirection: "column", alignItems: "center", gap: 8 }} title={price(b.total)}>
                 <div style={{ width: "100%", height: b.h, background: b.hot ? colors.brand : "#F0DED4", borderRadius: 8 }} />
                 <span style={{ font: "500 11px var(--font)", color: "#B0A8AE" }}>{b.day}</span>
               </div>
@@ -47,8 +54,13 @@ export default function DashboardPage() {
             <span style={{ font: "600 12px var(--font)", color: colors.brand }}>Voir tout</span>
           </div>
           <div style={{ display: "flex", flexDirection: "column", gap: 11, marginTop: 16 }}>
+            {live.length === 0 && (
+              <div style={{ font: "500 13px var(--font)", color: "#9A9299", padding: "18px 0", textAlign: "center" }}>
+                Aucune commande pour le moment.
+              </div>
+            )}
             {live.map((o) => (
-              <div key={o.number} style={{ display: "flex", alignItems: "center", gap: 12, padding: 11, borderRadius: 13, background: o.hot ? "#FCF1EB" : "#F5F3F1" }}>
+              <div key={o.id} style={{ display: "flex", alignItems: "center", gap: 12, padding: 11, borderRadius: 13, background: o.hot ? "#FCF1EB" : "#F5F3F1" }}>
                 <div style={{ width: 38, height: 38, borderRadius: 11, background: o.hot ? colors.brand : "#E7DFD9", color: o.hot ? "#fff" : "#5C5560", display: "flex", alignItems: "center", justifyContent: "center", font: "700 13px var(--font)" }}>{o.table}</div>
                 <div style={{ flex: 1 }}>
                   <div style={{ font: "600 13px var(--font)", color: "#1A1520" }}>{o.customer} · #{o.number}</div>
@@ -70,7 +82,12 @@ export default function DashboardPage() {
             <span style={{ font: "500 12px var(--font)", color: "#9A9299" }}>Aujourd&apos;hui</span>
           </div>
           <div style={{ display: "flex", flexDirection: "column", gap: 13, marginTop: 16 }}>
-            {perServer.map((s) => (
+            {stats.perServer.length === 0 && (
+              <div style={{ font: "500 13px var(--font)", color: "#9A9299", padding: "12px 0" }}>
+                Aucune commande servie aujourd&apos;hui.
+              </div>
+            )}
+            {stats.perServer.map((s) => (
               <div key={s.name} style={{ display: "flex", alignItems: "center", gap: 12 }}>
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img src={s.avatar} alt={s.name} style={{ width: 32, height: 32, borderRadius: 9, objectFit: "cover" }} />
@@ -88,25 +105,25 @@ export default function DashboardPage() {
         <div style={{ ...card, padding: 22 }}>
           <span style={{ font: "700 16px var(--font)", color: "#1A1520" }}>Répartition paiements</span>
           <div style={{ display: "flex", alignItems: "center", gap: 18, marginTop: 18 }}>
-            <div style={{ width: 104, height: 104, borderRadius: "50%", flex: "none", background: "conic-gradient(#1F9D5B 0 62%, #C7841E 62% 84%, #F4682E 84% 100%)", display: "flex", alignItems: "center", justifyContent: "center" }}>
+            <div style={{ width: 104, height: 104, borderRadius: "50%", flex: "none", background: split.total ? `conic-gradient(#1F9D5B 0 ${paidPct}%, #C7841E ${paidPct}% ${paidPct + partialPct}%, #F4682E ${paidPct + partialPct}% 100%)` : "#F0ECE8", display: "flex", alignItems: "center", justifyContent: "center" }}>
               <div style={{ width: 66, height: 66, borderRadius: "50%", background: "#fff", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center" }}>
-                <span style={{ font: "800 18px var(--font)", color: "#1A1520" }}>48</span>
+                <span style={{ font: "800 18px var(--font)", color: "#1A1520" }}>{split.total}</span>
                 <span style={{ font: "500 9px var(--font)", color: "#9A9299" }}>total</span>
               </div>
             </div>
             <div style={{ display: "flex", flexDirection: "column", gap: 10, flex: 1 }}>
-              <Legend color={colors.success} label="Payées" value="62%" />
-              <Legend color={colors.amber} label="Partielles" value="22%" />
-              <Legend color={colors.brand} label="Non payées" value="16%" />
+              <Legend color={colors.success} label="Payées" value={`${paidPct}%`} />
+              <Legend color={colors.amber} label="Partielles" value={`${partialPct}%`} />
+              <Legend color={colors.brand} label="Non payées" value={`${unpaidPct}%`} />
             </div>
           </div>
         </div>
 
         {/* secondary KPIs */}
         <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-          <MiniKpi value="14 min" label="Temps de service moyen" iconBg="rgba(66,133,244,.12)" icon={<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke={colors.info} strokeWidth="1.9"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg>} />
-          <MiniKpi value="$25.80" label="Panier moyen" iconBg="rgba(31,157,91,.12)" icon={<DollarIcon color={colors.success} />} />
-          <MiniKpi value="2 480 pts" label="Points distribués aujourd'hui" iconBg="rgba(138,79,190,.12)" icon={<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke={colors.violet} strokeWidth="1.9"><path d="M12 2l3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1z" /></svg>} />
+          <MiniKpi value={stats.avgServiceMin != null ? `${stats.avgServiceMin} min` : "—"} label="Temps de service moyen" iconBg="rgba(66,133,244,.12)" icon={<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke={colors.info} strokeWidth="1.9"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg>} />
+          <MiniKpi value={price(stats.avgBasket)} label="Panier moyen" iconBg="rgba(31,157,91,.12)" icon={<DollarIcon color={colors.success} />} />
+          <MiniKpi value={`${stats.pointsToday.toLocaleString("fr-FR")} pts`} label="Points distribués aujourd'hui" iconBg="rgba(138,79,190,.12)" icon={<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke={colors.violet} strokeWidth="1.9"><path d="M12 2l3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1z" /></svg>} />
         </div>
       </div>
     </div>

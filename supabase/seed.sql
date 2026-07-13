@@ -183,6 +183,28 @@ insert into products (id, restaurant_id, category_id, slug, name, tagline, descr
    'tiramisu', 'Tiramisu maison', null, 'Mascarpone, café, cacao — la touche sucrée de la corniche.',
    8.000, 'https://images.unsplash.com/photo-1551024601-bec78aea704b?w=800', '{mascarpone,café,cacao,biscuit}', '{lait,œuf,gluten}', 450, 10, null, false);
 
+-- Galeries multi-photos + vidéo de démo (visionneuse plein écran de l'app client).
+update products set
+  gallery = array[
+    'https://images.unsplash.com/photo-1596797038530-2c107229654b?w=800',
+    'https://images.unsplash.com/photo-1631452180519-c014fe946bc7?w=800',
+    'https://images.unsplash.com/photo-1599043513900-ed6fe01d3833?w=800'
+  ],
+  video_url = 'https://storage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4'
+where id = '10000000-0000-4000-8000-000000000104'; -- Couscous à l'agneau
+
+update products set gallery = array[
+    'https://images.unsplash.com/photo-1432139555190-58524dae6a55?w=800',
+    'https://images.unsplash.com/photo-1633945274405-b6c8069047b0?w=800'
+  ]
+where id = '10000000-0000-4000-8000-000000000108'; -- Grillade mixte
+
+update products set gallery = array[
+    'https://images.unsplash.com/photo-1579584425555-c3ce17fd4351?w=800',
+    'https://images.unsplash.com/photo-1563379091339-03b21ab4a4f8?w=800'
+  ]
+where id = '10000000-0000-4000-8000-000000000203'; -- Loup grillé
+
 -- ---------------------------------------------------------------------------
 -- 5. SERVEURS & LIENS D'ÉQUIPE
 -- ---------------------------------------------------------------------------
@@ -365,6 +387,25 @@ insert into rewards (restaurant_id, name, cost, image_url) values
   ('d0000000-0000-4000-8000-000000000001', 'Réduction 5 TND',        500, null),
   ('d0000000-0000-4000-8000-000000000002', 'Salade de poulpe offerte', 1200, 'https://images.unsplash.com/photo-1512621776951-a57141f2eefd?w=600'),
   (null,                                    'Pack Guesto -10 %',     1500, null);
+
+-- ---------------------------------------------------------------------------
+-- 9 bis. AVIS PAR PLAT (page produit App Client)
+-- ---------------------------------------------------------------------------
+insert into product_reviews (product_id, client_id, author_name, avatar_url, rating, comment, created_at) values
+  ('10000000-0000-4000-8000-000000000104', 'c0000000-0000-4000-8000-000000000001', 'Nour M.',
+   'https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=200', 5.0,
+   '« Le meilleur couscous de Tunis, l''agneau fond en bouche. »', now() - interval '2 days'),
+  ('10000000-0000-4000-8000-000000000104', 'c0000000-0000-4000-8000-000000000002', 'Ahmed Z.',
+   'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=200', 4.5,
+   '« Portion généreuse, bouillon parfumé. Je recommande. »', now() - interval '5 days'),
+  ('10000000-0000-4000-8000-000000000101', 'c0000000-0000-4000-8000-000000000003', 'Leïla H.',
+   null, 5.0, '« Brik croustillant à souhait, œuf parfaitement coulant. »', now() - interval '3 days'),
+  ('10000000-0000-4000-8000-000000000105', 'c0000000-0000-4000-8000-000000000002', 'Ahmed Z.',
+   'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=200', 4.0,
+   '« Bien relevée, comme à la maison. »', now() - interval '1 week'),
+  ('10000000-0000-4000-8000-000000000202', 'c0000000-0000-4000-8000-000000000001', 'Nour M.',
+   'https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=200', 4.5,
+   '« Fruits de mer ultra frais, sauce délicieuse. »', now() - interval '10 days');
 
 -- ---------------------------------------------------------------------------
 -- 10. CHAT & NOTIFICATIONS

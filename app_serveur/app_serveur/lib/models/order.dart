@@ -95,7 +95,8 @@ class Participant {
   final String name;
   final String? avatar;
   final bool isGuest;
-  const Participant({required this.name, this.avatar, this.isGuest = false});
+  final int? points; // solde fidélité affiché sur la commande (compte lié)
+  const Participant({required this.name, this.avatar, this.isGuest = false, this.points});
 }
 
 class Order {

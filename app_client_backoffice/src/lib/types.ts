@@ -1,4 +1,5 @@
 export interface Category {
+  id: string;
   slug: string;
   name: string;
   emoji: string;
@@ -16,6 +17,7 @@ export interface Review {
 }
 
 export interface Product {
+  id: string;
   slug: string;
   name: string;
   categorySlug: string;
@@ -24,6 +26,7 @@ export interface Product {
   reviewCount: number;
   image: string;
   gallery?: string[];
+  video?: string;
   description: string;
   ingredients: string[];
   allergens: string[];

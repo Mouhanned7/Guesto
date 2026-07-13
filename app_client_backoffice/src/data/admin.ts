@@ -1,11 +1,150 @@
+import { createClient } from "@/lib/supabase/server";
+import { timeAgo, timeOfDay } from "@/lib/format";
 import { IMG } from "./images";
 
-export const owner = {
-  name: "Karim B.",
-  firstName: "Karim",
-  role: "Propriétaire",
-  avatar: IMG.avatarMan,
-} as const;
+/**
+ * Couche de données du back-office : tout est filtré par le restaurant du
+ * propriétaire connecté (RLS + requêtes scoping par restaurant_id).
+ */
+
+// ---------------------------------------------------------------------------
+// Contexte owner (profil + restaurant)
+// ---------------------------------------------------------------------------
+
+export interface OwnerInfo {
+  id: string;
+  name: string;
+  firstName: string;
+  role: string;
+  avatar: string;
+  restaurantId: string;
+  restaurantName: string;
+}
+
+export async function getOwner(): Promise<OwnerInfo> {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) throw new Error("Aucune session propriétaire.");
+
+  const [{ data: profile }, { data: restaurant }] = await Promise.all([
+    supabase.from("profiles").select("full_name, avatar_url").eq("id", user.id).single(),
+    supabase.from("restaurants").select("id, name").eq("owner_id", user.id).limit(1).single(),
+  ]);
+  if (!restaurant) throw new Error("Aucun restaurant associé à ce compte.");
+
+  const name = profile?.full_name ?? user.email ?? "Propriétaire";
+  return {
+    id: user.id,
+    name,
+    firstName: name.split(" ")[0],
+    role: "Propriétaire",
+    avatar: profile?.avatar_url ?? IMG.avatarMan,
+    restaurantId: restaurant.id,
+    restaurantName: restaurant.name,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Commandes
+// ---------------------------------------------------------------------------
+
+export type OrderStatus =
+  | "en attente"
+  | "confirmée"
+  | "en préparation"
+  | "servie"
+  | "payée"
+  | "annulée";
+export type PaymentStatus = "payée" | "partielle" | "non payée";
+
+const STATUS_FR: Record<string, OrderStatus> = {
+  pending_confirmation: "en attente",
+  confirmed: "confirmée",
+  preparing: "en préparation",
+  served: "servie",
+  paid: "payée",
+  cancelled: "annulée",
+};
+const PAYMENT_FR: Record<string, PaymentStatus> = {
+  paid: "payée",
+  partial: "partielle",
+  unpaid: "non payée",
+};
+
+export interface AdminOrder {
+  id: string;
+  table: string;
+  customer: string;
+  number: number;
+  ago: string;
+  time: string;
+  total: number;
+  status: OrderStatus;
+  server: string;
+  serverAvatar: string;
+  payment: PaymentStatus;
+  hot?: boolean;
+}
+
+type OrderRow = {
+  id: string;
+  order_number: number | null;
+  status: string;
+  payment_status: string;
+  total_amount: number | string;
+  created_at: string;
+  submitted_at: string | null;
+  tables: { label: string } | null;
+  servers: { profiles: { full_name: string | null; avatar_url: string | null } | null } | null;
+  order_participants: { display_name: string; is_guest: boolean }[];
+};
+
+export async function getLiveOrders(limit = 25): Promise<AdminOrder[]> {
+  const supabase = await createClient();
+  const owner = await getOwner();
+
+  const { data, error } = await supabase
+    .from("orders")
+    .select(
+      `id, order_number, status, payment_status, total_amount, created_at, submitted_at,
+       tables ( label ),
+       servers ( profiles ( full_name, avatar_url ) ),
+       order_participants ( display_name, is_guest )`,
+    )
+    .eq("restaurant_id", owner.restaurantId)
+    .neq("status", "selection")
+    .order("created_at", { ascending: false })
+    .limit(limit);
+
+  if (error) throw new Error(`Chargement des commandes impossible : ${error.message}`);
+
+  return ((data ?? []) as unknown as OrderRow[]).map((o) => {
+    const namedDiner = o.order_participants.find((p) => !p.is_guest) ?? o.order_participants[0];
+    const submitted = o.submitted_at ?? o.created_at;
+    return {
+      id: o.id,
+      table: o.tables?.label ?? "—",
+      customer: namedDiner?.display_name ?? "Invité",
+      number: o.order_number ?? 0,
+      ago: timeAgo(submitted),
+      time: timeOfDay(submitted),
+      total: Number(o.total_amount),
+      status: STATUS_FR[o.status] ?? "en attente",
+      server: o.servers?.profiles?.full_name?.split(" ")[0] ?? "—",
+      serverAvatar: o.servers?.profiles?.avatar_url ?? IMG.avatarMan,
+      payment: PAYMENT_FR[o.payment_status] ?? "non payée",
+      hot:
+        o.status === "pending_confirmation" &&
+        Date.now() - new Date(submitted).getTime() < 5 * 60 * 1000,
+    };
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Équipe de serveurs
+// ---------------------------------------------------------------------------
 
 export interface AdminServer {
   id: string;
@@ -15,90 +154,421 @@ export interface AdminServer {
   orders: number;
   avatar: string;
   tables: string[];
-  status: "actif" | "pause";
+  status: "actif" | "invitation envoyée";
 }
 
-export const adminServers: AdminServer[] = [
-  { id: "sofiane", name: "Sofiane", code: "SRV-4827", rating: 4.9, orders: 18, avatar: IMG.avatarMan, tables: ["T1", "T4", "T9"], status: "actif" },
-  { id: "nadia", name: "Nadia", code: "SRV-3391", rating: 4.8, orders: 13, avatar: IMG.avatarWoman, tables: ["T2", "T5"], status: "actif" },
-  { id: "yasmine", name: "Yasmine", code: "SRV-7712", rating: 4.7, orders: 10, avatar: IMG.avatarAlt, tables: ["T3", "T7"], status: "actif" },
-  { id: "mehdi", name: "Mehdi", code: "SRV-5028", rating: 4.6, orders: 7, avatar: IMG.avatarMan, tables: ["T6"], status: "pause" },
-  { id: "ines", name: "Inès", code: "SRV-8890", rating: 4.9, orders: 12, avatar: IMG.avatarWoman, tables: ["T8", "T10"], status: "actif" },
-];
+type LinkRow = {
+  status: string;
+  assigned_tables: string[];
+  servers: {
+    id: string;
+    unique_server_id: string;
+    profiles: { full_name: string | null; avatar_url: string | null } | null;
+  } | null;
+};
 
-export type OrderStatus = "confirmée" | "en préparation" | "servie" | "payée";
-export type PaymentStatus = "payée" | "partielle" | "non payée";
+export async function getAdminServers(): Promise<AdminServer[]> {
+  const supabase = await createClient();
+  const owner = await getOwner();
 
-export interface AdminOrder {
-  table: string;
-  customer: string;
-  number: number;
-  ago: string;
-  total: number;
-  status: OrderStatus;
-  server: string;
-  payment: PaymentStatus;
-  hot?: boolean;
+  const [linksRes, tablesRes, ratingsRes, ordersRes] = await Promise.all([
+    supabase
+      .from("server_restaurant_links")
+      .select(
+        "status, assigned_tables, servers ( id, unique_server_id, profiles ( full_name, avatar_url ) )",
+      )
+      .eq("restaurant_id", owner.restaurantId)
+      .in("status", ["active", "pending"]),
+    supabase.from("tables").select("id, label").eq("restaurant_id", owner.restaurantId),
+    supabase
+      .from("ratings")
+      .select("server_id, rating")
+      .eq("restaurant_id", owner.restaurantId)
+      .eq("target", "server"),
+    supabase
+      .from("orders")
+      .select("server_id")
+      .eq("restaurant_id", owner.restaurantId)
+      .neq("status", "selection")
+      .not("server_id", "is", null),
+  ]);
+
+  if (linksRes.error)
+    throw new Error(`Chargement de l'équipe impossible : ${linksRes.error.message}`);
+
+  const tableLabel = new Map((tablesRes.data ?? []).map((t) => [t.id, t.label]));
+
+  const ratingsByServer = new Map<string, number[]>();
+  for (const r of ratingsRes.data ?? []) {
+    if (!r.server_id) continue;
+    const list = ratingsByServer.get(r.server_id) ?? [];
+    list.push(Number(r.rating));
+    ratingsByServer.set(r.server_id, list);
+  }
+
+  const ordersByServer = new Map<string, number>();
+  for (const o of ordersRes.data ?? []) {
+    if (!o.server_id) continue;
+    ordersByServer.set(o.server_id, (ordersByServer.get(o.server_id) ?? 0) + 1);
+  }
+
+  return ((linksRes.data ?? []) as unknown as LinkRow[])
+    .filter((l) => l.servers)
+    .map((l) => {
+      const s = l.servers!;
+      const ratings = ratingsByServer.get(s.id) ?? [];
+      return {
+        id: s.id,
+        name: s.profiles?.full_name ?? "Serveur",
+        code: s.unique_server_id,
+        rating: ratings.length
+          ? ratings.reduce((sum, r) => sum + r, 0) / ratings.length
+          : 0,
+        orders: ordersByServer.get(s.id) ?? 0,
+        avatar: s.profiles?.avatar_url ?? IMG.avatarMan,
+        tables: l.assigned_tables.map((id) => tableLabel.get(id) ?? "?").sort(),
+        status: l.status === "active" ? ("actif" as const) : ("invitation envoyée" as const),
+      };
+    });
 }
 
-export const liveOrders: AdminOrder[] = [
-  { table: "T4", customer: "Omar", number: 2208, ago: "il y a 2 min", total: 34.5, status: "en préparation", server: "Sofiane", payment: "non payée", hot: true },
-  { table: "T2", customer: "Leïla", number: 2207, ago: "il y a 9 min", total: 21.0, status: "confirmée", server: "Nadia", payment: "partielle" },
-  { table: "T7", customer: "Yanis", number: 2206, ago: "il y a 15 min", total: 48.2, status: "servie", server: "Yasmine", payment: "payée" },
-  { table: "T1", customer: "Rami", number: 2205, ago: "il y a 22 min", total: 17.5, status: "payée", server: "Sofiane", payment: "payée" },
-  { table: "T5", customer: "Sarra", number: 2204, ago: "il y a 28 min", total: 29.0, status: "en préparation", server: "Nadia", payment: "non payée" },
-  { table: "T9", customer: "Mehdi", number: 2203, ago: "il y a 34 min", total: 52.4, status: "servie", server: "Mehdi", payment: "partielle" },
-];
-
-export const salesWeek = [
-  { day: "Lun", h: 96 },
-  { day: "Mar", h: 128 },
-  { day: "Mer", h: 110 },
-  { day: "Jeu", h: 160, hot: true },
-  { day: "Ven", h: 138 },
-  { day: "Sam", h: 180, hot: true },
-  { day: "Dim", h: 150 },
-];
-
-export const perServer = [
-  { name: "Sofiane", orders: 18, pct: 100, avatar: IMG.avatarMan, warn: false },
-  { name: "Nadia", orders: 13, pct: 72, avatar: IMG.avatarWoman, warn: false },
-  { name: "Yasmine", orders: 10, pct: 55, avatar: IMG.avatarAlt, warn: true },
-  { name: "Mehdi", orders: 7, pct: 39, avatar: IMG.avatarMan, warn: true },
-];
+// ---------------------------------------------------------------------------
+// Tables (plan de salle)
+// ---------------------------------------------------------------------------
 
 export type TableStatus = "free" | "occupied" | "awaiting";
 export interface AdminTable {
+  id: string;
   label: string;
-  status: TableStatus;
   seats: number;
-  server?: string;
+  status: TableStatus;
+  who?: string;
+  info?: string;
+  qrToken: string;
 }
 
-export const adminTables: AdminTable[] = [
-  { label: "T1", status: "occupied", seats: 4, server: "Sofiane" },
-  { label: "T2", status: "occupied", seats: 2, server: "Nadia" },
-  { label: "T3", status: "free", seats: 4 },
-  { label: "T4", status: "occupied", seats: 4, server: "Sofiane" },
-  { label: "T5", status: "awaiting", seats: 6, server: "Nadia" },
-  { label: "T6", status: "free", seats: 2 },
-  { label: "T7", status: "occupied", seats: 4, server: "Yasmine" },
-  { label: "T8", status: "free", seats: 8 },
-  { label: "T9", status: "awaiting", seats: 4, server: "Sofiane" },
-  { label: "T10", status: "free", seats: 2 },
-  { label: "T11", status: "occupied", seats: 4, server: "Inès" },
-  { label: "T12", status: "free", seats: 4 },
-];
+export async function getAdminTables(): Promise<AdminTable[]> {
+  const supabase = await createClient();
+  const owner = await getOwner();
+
+  const [tablesRes, ordersRes] = await Promise.all([
+    supabase
+      .from("tables")
+      .select("id, label, seats, qr_token")
+      .eq("restaurant_id", owner.restaurantId)
+      .eq("is_active", true)
+      .order("label"),
+    supabase
+      .from("orders")
+      .select(
+        "table_id, order_number, status, total_amount, guest_count, order_participants ( display_name, is_guest )",
+      )
+      .eq("restaurant_id", owner.restaurantId)
+      .in("status", ["pending_confirmation", "confirmed", "preparing", "served"]),
+  ]);
+
+  if (tablesRes.error)
+    throw new Error(`Chargement des tables impossible : ${tablesRes.error.message}`);
+
+  type ActiveOrder = {
+    table_id: string;
+    order_number: number | null;
+    status: string;
+    total_amount: number | string;
+    guest_count: number;
+    order_participants: { display_name: string; is_guest: boolean }[];
+  };
+  const byTable = new Map<string, ActiveOrder>();
+  for (const o of (ordersRes.data ?? []) as unknown as ActiveOrder[]) byTable.set(o.table_id, o);
+
+  return (tablesRes.data ?? []).map((t) => {
+    const order = byTable.get(t.id);
+    if (!order) return { id: t.id, label: t.label, seats: t.seats, status: "free" as const, qrToken: t.qr_token };
+    const diner = order.order_participants.find((p) => !p.is_guest) ?? order.order_participants[0];
+    const total = Number(order.total_amount);
+    return {
+      id: t.id,
+      label: t.label,
+      seats: t.seats,
+      status: order.status === "served" ? ("awaiting" as const) : ("occupied" as const),
+      who: `${diner?.display_name ?? "Invité"} · ${order.guest_count} pers.`,
+      info:
+        order.status === "served"
+          ? `${total.toLocaleString("fr-FR")} DT · à encaisser`
+          : `${total.toLocaleString("fr-FR")} DT · #${order.order_number ?? "—"}`,
+      qrToken: t.qr_token,
+    };
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Dashboard (KPIs, ventes 7 jours, commandes par serveur, paiements)
+// ---------------------------------------------------------------------------
+
+export interface DashboardStats {
+  caToday: number;
+  ordersToday: number;
+  inProgress: number;
+  avgRating: number;
+  reviewCount: number;
+  topProduct: { name: string; sold: number; image: string } | null;
+  salesWeek: { day: string; total: number; h: number; hot?: boolean }[];
+  perServer: { name: string; orders: number; pct: number; avatar: string; warn: boolean }[];
+  paymentSplit: { paid: number; partial: number; unpaid: number; total: number };
+  avgBasket: number;
+  avgServiceMin: number | null;
+  pointsToday: number;
+  liveOrders: AdminOrder[];
+}
+
+const DAY_LABELS = ["Dim", "Lun", "Mar", "Mer", "Jeu", "Ven", "Sam"];
+
+export async function getDashboardStats(): Promise<DashboardStats> {
+  const supabase = await createClient();
+  const owner = await getOwner();
+
+  const startOfToday = new Date();
+  startOfToday.setHours(0, 0, 0, 0);
+  const weekAgo = new Date(startOfToday.getTime() - 6 * 24 * 3600 * 1000);
+
+  type StatOrder = {
+    status: string;
+    payment_status: string;
+    total_amount: number | string;
+    created_at: string;
+    confirmed_at: string | null;
+    served_at: string | null;
+    servers: { profiles: { full_name: string | null; avatar_url: string | null } | null } | null;
+    order_items: { product_name: string; qty: number; image_url: string | null }[];
+  };
+
+  const [ordersRes, summaryRes, pointsRes, live] = await Promise.all([
+    supabase
+      .from("orders")
+      .select(
+        `status, payment_status, total_amount, created_at, confirmed_at, served_at,
+         servers ( profiles ( full_name, avatar_url ) ),
+         order_items ( product_name, qty, image_url )`,
+      )
+      .eq("restaurant_id", owner.restaurantId)
+      .neq("status", "selection")
+      .gte("created_at", weekAgo.toISOString()),
+    supabase
+      .from("restaurant_summary")
+      .select("avg_rating, review_count")
+      .eq("id", owner.restaurantId)
+      .single(),
+    supabase
+      .from("points_transactions")
+      .select("points")
+      .eq("restaurant_id", owner.restaurantId)
+      .gt("points", 0)
+      .gte("created_at", startOfToday.toISOString()),
+    getLiveOrders(5),
+  ]);
+
+  if (ordersRes.error)
+    throw new Error(`Chargement du dashboard impossible : ${ordersRes.error.message}`);
+
+  const orders = (ordersRes.data ?? []) as unknown as StatOrder[];
+  const today = orders.filter((o) => new Date(o.created_at) >= startOfToday);
+
+  // KPIs du jour
+  const paidToday = today.filter((o) => o.status === "paid");
+  const caToday = paidToday.reduce((s, o) => s + Number(o.total_amount), 0);
+  const inProgress = today.filter((o) =>
+    ["pending_confirmation", "confirmed", "preparing", "served"].includes(o.status),
+  ).length;
+
+  // Top produit (7 jours)
+  const soldByProduct = new Map<string, { sold: number; image: string }>();
+  for (const o of orders)
+    for (const item of o.order_items) {
+      const cur = soldByProduct.get(item.product_name) ?? { sold: 0, image: item.image_url ?? IMG.food1 };
+      cur.sold += item.qty;
+      soldByProduct.set(item.product_name, cur);
+    }
+  const top = [...soldByProduct.entries()].sort((a, b) => b[1].sold - a[1].sold)[0];
+
+  // Ventes par jour (7 derniers jours, barres normalisées à 180px)
+  const totals = new Map<string, number>();
+  for (let i = 0; i < 7; i++) {
+    const d = new Date(weekAgo.getTime() + i * 24 * 3600 * 1000);
+    totals.set(d.toDateString(), 0);
+  }
+  for (const o of orders) {
+    if (o.status !== "paid") continue;
+    const key = new Date(o.created_at).toDateString();
+    if (totals.has(key)) totals.set(key, (totals.get(key) ?? 0) + Number(o.total_amount));
+  }
+  const max = Math.max(...totals.values(), 1);
+  const sorted = [...totals.values()].sort((a, b) => b - a);
+  const hotThreshold = sorted[1] ?? sorted[0];
+  const salesWeek = [...totals.entries()].map(([key, total]) => ({
+    day: DAY_LABELS[new Date(key).getDay()],
+    total,
+    h: Math.max(14, Math.round((total / max) * 180)),
+    hot: total > 0 && total >= hotThreshold,
+  }));
+
+  // Commandes du jour par serveur
+  const byServer = new Map<string, { orders: number; avatar: string }>();
+  for (const o of today) {
+    const name = o.servers?.profiles?.full_name;
+    if (!name) continue;
+    const cur = byServer.get(name) ?? {
+      orders: 0,
+      avatar: o.servers?.profiles?.avatar_url ?? IMG.avatarMan,
+    };
+    cur.orders += 1;
+    byServer.set(name, cur);
+  }
+  const maxOrders = Math.max(...[...byServer.values()].map((s) => s.orders), 1);
+  const perServer = [...byServer.entries()]
+    .sort((a, b) => b[1].orders - a[1].orders)
+    .map(([name, s]) => ({
+      name: name.split(" ")[0],
+      orders: s.orders,
+      pct: Math.round((s.orders / maxOrders) * 100),
+      avatar: s.avatar,
+      warn: s.orders / maxOrders < 0.5,
+    }));
+
+  // Répartition des paiements (jour)
+  const paymentSplit = {
+    paid: today.filter((o) => o.payment_status === "paid").length,
+    partial: today.filter((o) => o.payment_status === "partial").length,
+    unpaid: today.filter((o) => o.payment_status === "unpaid").length,
+    total: today.length,
+  };
+
+  // Temps de service moyen (confirmée → servie)
+  const served = orders.filter((o) => o.confirmed_at && o.served_at);
+  const avgServiceMin = served.length
+    ? Math.round(
+        served.reduce(
+          (s, o) =>
+            s + (new Date(o.served_at!).getTime() - new Date(o.confirmed_at!).getTime()) / 60000,
+          0,
+        ) / served.length,
+      )
+    : null;
+
+  return {
+    caToday,
+    ordersToday: today.length,
+    inProgress,
+    avgRating: Number(summaryRes.data?.avg_rating) || 0,
+    reviewCount: Number(summaryRes.data?.review_count) || 0,
+    topProduct: top ? { name: top[0], sold: top[1].sold, image: top[1].image } : null,
+    salesWeek,
+    perServer,
+    paymentSplit,
+    avgBasket: paidToday.length ? caToday / paidToday.length : 0,
+    avgServiceMin,
+    pointsToday: (pointsRes.data ?? []).reduce((s, p) => s + p.points, 0),
+    liveOrders: live,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Menu (CRUD côté owner — inclut les produits indisponibles)
+// ---------------------------------------------------------------------------
+
+export interface AdminCategory {
+  id: string;
+  name: string;
+  count: number;
+}
+
+export interface AdminProduct {
+  id: string;
+  slug: string;
+  name: string;
+  price: number;
+  image: string;
+  available: boolean;
+  categoryId: string | null;
+}
+
+export async function getAdminMenu(): Promise<{
+  categories: AdminCategory[];
+  products: AdminProduct[];
+}> {
+  const supabase = await createClient();
+  const owner = await getOwner();
+
+  const [catsRes, prodsRes] = await Promise.all([
+    supabase
+      .from("categories")
+      .select("id, name, sort_order")
+      .eq("restaurant_id", owner.restaurantId)
+      .order("sort_order"),
+    supabase
+      .from("products")
+      .select("id, slug, name, price, image_url, is_available, category_id, sort_order")
+      .eq("restaurant_id", owner.restaurantId)
+      .order("sort_order"),
+  ]);
+
+  if (catsRes.error || prodsRes.error)
+    throw new Error(
+      `Chargement du menu impossible : ${(catsRes.error ?? prodsRes.error)!.message}`,
+    );
+
+  const products = (prodsRes.data ?? []).map((p) => ({
+    id: p.id,
+    slug: p.slug,
+    name: p.name,
+    price: Number(p.price),
+    image: p.image_url ?? IMG.food1,
+    available: p.is_available,
+    categoryId: p.category_id,
+  }));
+
+  const categories = (catsRes.data ?? []).map((c) => ({
+    id: c.id,
+    name: c.name,
+    count: products.filter((p) => p.categoryId === c.id).length,
+  }));
+
+  return { categories, products };
+}
+
+// ---------------------------------------------------------------------------
+// Abonnement
+// ---------------------------------------------------------------------------
 
 export const plans = [
-  { name: "Starter", price: 79, features: ["1 restaurant", "Menu illimité", "Commandes temps réel", "3 serveurs"], current: false },
-  { name: "Pro", price: 149, features: ["Tout Starter", "Serveurs illimités", "Analytics avancés", "Personnalisation du thème"], current: true },
-  { name: "Premium", price: 299, features: ["Tout Pro", "Multi-restaurants", "API & intégrations", "Support prioritaire"], current: false },
+  { name: "Starter", price: 79, features: ["1 restaurant", "Menu illimité", "Commandes temps réel", "3 serveurs"] },
+  { name: "Pro", price: 149, features: ["Tout Starter", "Serveurs illimités", "Analytics avancés", "Personnalisation du thème"] },
+  { name: "Premium", price: 299, features: ["Tout Pro", "Multi-restaurants", "API & intégrations", "Support prioritaire"] },
 ];
 
-export const invoices = [
-  { number: "INV-2026-07", date: "01 juil. 2026", amount: 149, status: "Payée" },
-  { number: "INV-2026-06", date: "01 juin 2026", amount: 149, status: "Payée" },
-  { number: "INV-2026-05", date: "01 mai 2026", amount: 149, status: "Payée" },
-  { number: "INV-2026-04", date: "01 avr. 2026", amount: 79, status: "Payée" },
-];
+export interface SubscriptionInfo {
+  plan: string;
+  status: string;
+  price: number;
+  periodEnd: string;
+}
+
+export async function getSubscription(): Promise<SubscriptionInfo | null> {
+  const supabase = await createClient();
+  const owner = await getOwner();
+  const { data } = await supabase
+    .from("subscriptions")
+    .select("plan, status, price_tnd, current_period_end")
+    .eq("restaurant_id", owner.restaurantId)
+    .maybeSingle();
+  if (!data) return null;
+  return {
+    plan: data.plan.charAt(0).toUpperCase() + data.plan.slice(1),
+    status: data.status,
+    price: Number(data.price_tnd),
+    periodEnd: new Date(data.current_period_end).toLocaleDateString("fr-FR", {
+      day: "2-digit",
+      month: "long",
+      year: "numeric",
+    }),
+  };
+}

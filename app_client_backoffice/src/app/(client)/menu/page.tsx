@@ -8,12 +8,19 @@ import DishCard from "@/components/menu/DishCard";
 import CategoryTile from "@/components/menu/CategoryTile";
 import OfferBanner from "@/components/menu/OfferBanner";
 import { gradients, colors } from "@/lib/theme";
-import { restaurant, currentUser } from "@/data/restaurant";
-import { categories } from "@/data/categories";
-import { popularProducts } from "@/data/products";
-import { IMG } from "@/data/images";
+import { getRestaurant, getCurrentUser } from "@/data/restaurant";
+import { getCategories } from "@/data/categories";
+import { getPopularProducts } from "@/data/products";
 
-export default function MenuHomePage() {
+export default async function MenuHomePage() {
+  const [restaurant, currentUser, categories, popularProducts] = await Promise.all([
+    getRestaurant(),
+    getCurrentUser(),
+    getCategories(),
+    getPopularProducts(),
+  ]);
+  const offer = popularProducts[0];
+
   return (
     <div style={{ position: "absolute", inset: 0, background: "#fff", display: "flex", flexDirection: "column" }}>
       <div className="noscroll" style={{ flex: 1, overflowY: "auto", position: "relative" }}>
@@ -47,7 +54,7 @@ export default function MenuHomePage() {
               }}
             >
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={restaurant.logo} alt="Canari" style={{ width: 30, height: "auto" }} />
+              <img src={restaurant.logo} alt={restaurant.name} style={{ width: 30, height: "auto" }} />
             </div>
             <div style={{ flex: 1, textAlign: "center", lineHeight: 1.3 }}>
               <div style={{ font: "600 20px var(--font)", color: "#222" }}>{restaurant.name}</div>
@@ -85,21 +92,27 @@ export default function MenuHomePage() {
           </div>
 
           {/* special offers */}
-          <SectionHeader title="Special offers" />
-          <OfferBanner
-            percent="30%"
-            title={
-              <>
-                Off on
-                <br />
-                Shrimp Noodles
-              </>
-            }
-            image={IMG.shrimpNoodles}
-          />
+          <SectionHeader title="Offres spéciales" />
+          {offer && (
+            <OfferBanner
+              percent="30%"
+              title={
+                <>
+                  de remise sur
+                  <br />
+                  {offer.name}
+                </>
+              }
+              image={offer.image}
+            />
+          )}
 
           {/* popular food */}
-          <SectionHeader title="Popular Food" action="View All ›" href="/categorie/biryani" />
+          <SectionHeader
+            title="Les plus populaires"
+            action="Voir tout ›"
+            href={`/categorie/${categories[0]?.slug ?? ""}`}
+          />
           <div style={{ display: "flex", gap: 16, padding: "16px 24px 4px", overflowX: "auto" }} className="noscroll">
             {popularProducts.map((p) => (
               <DishCard key={p.slug} product={p} width={168} height={210} fixed />

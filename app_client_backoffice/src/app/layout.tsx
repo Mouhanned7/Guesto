@@ -10,15 +10,23 @@ const poppins = Poppins({
 });
 
 export const metadata: Metadata = {
-  title: "Guesto · Canari",
-  description:
-    "Commande à table — application client Guesto (maquette Hambriento)",
+  title: "Guesto",
+  description: "Commande à table — scannez le QR, consultez le menu, commandez.",
+  manifest: "/manifest.webmanifest",
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: "black-translucent",
+    title: "Guesto",
+  },
 };
 
 export const viewport: Viewport = {
   themeColor: "#F4682E",
   width: "device-width",
   initialScale: 1,
+  maximumScale: 1,
+  userScalable: false,
+  viewportFit: "cover",
 };
 
 export default function RootLayout({

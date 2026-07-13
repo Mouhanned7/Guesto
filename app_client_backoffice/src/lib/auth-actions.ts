@@ -1,40 +1,42 @@
 "use server";
 
-import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import {
-  SESSION_COOKIE,
-  SESSION_MAX_AGE,
-  verifyCredentials,
-  createSessionToken,
-} from "@/lib/auth";
+import { createClient } from "@/lib/supabase/server";
 
 export type LoginState = { error?: string };
 
-/** Validate the owner credentials and open a session cookie, then enter the panel. */
+/**
+ * Connexion propriétaire via Supabase Auth. Seuls les profils `owner`
+ * entrent dans le back-office — un client ou un serveur est refusé.
+ */
 export async function login(_prev: LoginState, formData: FormData): Promise<LoginState> {
-  const email = String(formData.get("email") ?? "");
+  const email = String(formData.get("email") ?? "").trim();
   const password = String(formData.get("password") ?? "");
 
-  if (!verifyCredentials(email, password)) {
+  const supabase = await createClient();
+  const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+
+  if (error || !data.user) {
     return { error: "Email ou mot de passe incorrect." };
   }
 
-  const store = await cookies();
-  store.set(SESSION_COOKIE, createSessionToken(email.trim().toLowerCase()), {
-    httpOnly: true,
-    sameSite: "lax",
-    secure: process.env.NODE_ENV === "production",
-    path: "/",
-    maxAge: SESSION_MAX_AGE,
-  });
+  const { data: profile } = await supabase
+    .from("profiles")
+    .select("role")
+    .eq("id", data.user.id)
+    .single();
+
+  if (profile?.role !== "owner") {
+    await supabase.auth.signOut();
+    return { error: "Ce compte n'est pas un compte propriétaire." };
+  }
 
   redirect("/admin");
 }
 
-/** Clear the session and return to the login screen. */
+/** Déconnexion et retour à l'écran de connexion. */
 export async function logout(): Promise<void> {
-  const store = await cookies();
-  store.delete(SESSION_COOKIE);
+  const supabase = await createClient();
+  await supabase.auth.signOut();
   redirect("/admin/login");
 }

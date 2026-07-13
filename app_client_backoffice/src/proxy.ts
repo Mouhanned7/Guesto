@@ -1,35 +1,62 @@
-import { NextResponse } from "next/server";
-import type { NextRequest } from "next/server";
-import { SESSION_COOKIE, verifySessionToken } from "@/lib/auth";
+import { createServerClient } from "@supabase/ssr";
+import { NextResponse, type NextRequest } from "next/server";
 
 /**
- * Route gate for the back-office. Runs before render (Next 16 renamed
- * `middleware` → `proxy`, Node.js runtime by default).
+ * Garde de route + rafraîchissement de session Supabase (Next 16 : `proxy`
+ * remplace `middleware`, runtime Node.js par défaut).
  *
- * - Unauthenticated + protected `/admin/*`  → redirect to `/admin/login`
- * - Authenticated + `/admin/login`          → redirect to `/admin`
+ * - Rafraîchit le token Supabase sur toutes les routes applicatives.
+ * - `/admin/*` sans session → redirection `/admin/login`.
+ * - `/admin/login` avec session → redirection `/admin`.
  *
- * The panel layout re-checks the session as defense-in-depth, per the Next.js
- * guidance that a proxy matcher alone shouldn't be the only guard.
+ * Le layout du panel re-vérifie la session ET le rôle owner (défense en
+ * profondeur) — le proxy seul ne suffit pas.
  */
 export const config = {
-  matcher: ["/admin", "/admin/:path*"],
+  matcher: ["/((?!_next/static|_next/image|favicon.ico|images/|assets/).*)"],
 };
 
-export function proxy(request: NextRequest): NextResponse {
+export async function proxy(request: NextRequest): Promise<NextResponse> {
+  let supabaseResponse = NextResponse.next({ request });
+
+  const supabase = createServerClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+    {
+      cookies: {
+        getAll() {
+          return request.cookies.getAll();
+        },
+        setAll(cookiesToSet) {
+          cookiesToSet.forEach(({ name, value }) => request.cookies.set(name, value));
+          supabaseResponse = NextResponse.next({ request });
+          cookiesToSet.forEach(({ name, value, options }) =>
+            supabaseResponse.cookies.set(name, value, options),
+          );
+        },
+      },
+    },
+  );
+
+  // IMPORTANT : pas de code entre createServerClient et getUser — le refresh
+  // du token se joue ici.
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
   const { pathname } = request.nextUrl;
-  const authed = !!verifySessionToken(request.cookies.get(SESSION_COOKIE)?.value);
+  const isAdminRoute = pathname === "/admin" || pathname.startsWith("/admin/");
   const isLoginRoute = pathname === "/admin/login";
 
-  if (isLoginRoute) {
-    return authed
-      ? NextResponse.redirect(new URL("/admin", request.url))
-      : NextResponse.next();
-  }
+  const redirectTo = (path: string) => {
+    const response = NextResponse.redirect(new URL(path, request.url));
+    // Conserver les cookies de session posés pendant ce passage.
+    supabaseResponse.cookies.getAll().forEach((c) => response.cookies.set(c));
+    return response;
+  };
 
-  if (!authed) {
-    return NextResponse.redirect(new URL("/admin/login", request.url));
-  }
+  if (isLoginRoute && user) return redirectTo("/admin");
+  if (isAdminRoute && !isLoginRoute && !user) return redirectTo("/admin/login");
 
-  return NextResponse.next();
+  return supabaseResponse;
 }
