@@ -1,0 +1,173 @@
+import Link from "next/link";
+import StatusBar from "@/components/device/StatusBar";
+import HomeIndicator from "@/components/device/HomeIndicator";
+import AutoAdvance from "@/components/navigation/AutoAdvance";
+import Icon from "@/components/ui/Icon";
+import { ASSET, IMG } from "@/data/images";
+
+/**
+ * Bulles positionnées en % de la zone disponible : l'écran s'adapte à toutes
+ * les tailles de téléphone, le texte reste toujours sous les bulles.
+ */
+const circles = [
+  { left: "5%", top: "10%", w: "26%", bg: "#d9a06a", img: IMG.curry, anim: "floatB 5.6s ease-in-out infinite" },
+  { left: "27%", top: "27%", w: "40%", bg: "#c8763c", img: IMG.biryani, anim: "floatA 7s ease-in-out infinite" },
+  { right: "4%", top: "14%", w: "26%", bg: "#7a4a2b", img: IMG.grill, anim: "floatC 6.4s ease-in-out -1s infinite" },
+  { left: "5%", bottom: "20%", w: "16%", bg: "#9c6a3c", img: IMG.noodles, anim: "floatC 4.8s ease-in-out infinite" },
+  { left: "26%", bottom: "2%", w: "26%", bg: "#7fae54", img: IMG.tacos, anim: "floatB 5.4s ease-in-out -2s infinite" },
+  { right: "3%", bottom: "9%", w: "33%", bg: "#5a3a22", img: IMG.shrimpNoodles, anim: "floatA 6.8s ease-in-out -1.5s infinite" },
+] as const;
+
+export default function WelcomePage() {
+  return (
+    <AutoAdvance href="/menu" delayMs={5000}>
+    <div
+      style={{
+        position: "absolute",
+        inset: 0,
+        background: "#15100c",
+        overflow: "hidden",
+        display: "flex",
+        flexDirection: "column",
+      }}
+    >
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src={IMG.hero}
+        alt=""
+        style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover" }}
+      />
+      <div
+        style={{
+          position: "absolute",
+          inset: 0,
+          background:
+            "linear-gradient(180deg, rgba(20,12,8,.55) 0%, rgba(20,12,8,.30) 35%, rgba(20,12,8,.55) 70%, rgba(15,9,6,.88) 100%)",
+        }}
+      />
+
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src={ASSET.logo}
+        alt="Canari"
+        style={{
+          position: "absolute",
+          left: "50%",
+          top: 46,
+          transform: "translateX(-50%)",
+          width: 98,
+          height: "auto",
+          zIndex: 6,
+          filter: "drop-shadow(0 6px 18px rgba(0,0,0,.55))",
+        }}
+      />
+
+      <div style={{ position: "relative", zIndex: 5 }}>
+        <StatusBar time="10:40" color="#fff" />
+      </div>
+
+      {/* scattered floating food circles — fill the space above the text */}
+      <div style={{ position: "relative", flex: 1, minHeight: 0, zIndex: 4 }}>
+        {circles.map((c, i) => (
+          <div
+            key={i}
+            style={{
+              position: "absolute",
+              left: "left" in c ? c.left : undefined,
+              right: "right" in c ? c.right : undefined,
+              top: "top" in c ? c.top : undefined,
+              bottom: "bottom" in c ? c.bottom : undefined,
+              width: c.w,
+              aspectRatio: "1",
+              borderRadius: "50%",
+              background: c.bg,
+              overflow: "hidden",
+              boxShadow: "0 0 0 4px #fff, 0 20px 34px rgba(0,0,0,.5), 0 0 38px rgba(150,120,255,.28)",
+              animation: c.anim,
+              willChange: "transform",
+            }}
+          >
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={c.img} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+          </div>
+        ))}
+      </div>
+
+      {/* text + buttons — in normal flow, always below the circles */}
+      <div style={{ position: "relative", zIndex: 6, padding: "18px 30px 40px" }}>
+        <h1
+          style={{
+            margin: "0 0 20px",
+            textAlign: "center",
+            font: "800 34px/1.12 var(--font)",
+            color: "#F4682E",
+            textShadow: "0 2px 20px rgba(0,0,0,.45)",
+          }}
+        >
+          Welcome to
+          <br />
+          CANARI !
+        </h1>
+
+        <div style={{ display: "flex", flexDirection: "column", alignItems: "stretch", gap: 14 }}>
+          <Link
+            href="/menu"
+            style={{
+              display: "grid",
+              justifyItems: "center",
+              color: "#fff",
+              animation: "menuScale 2s ease-in-out infinite",
+            }}
+          >
+            <span style={{ font: "700 18px var(--font)", letterSpacing: "2.4px" }}>
+              &lt;&lt;&lt; View Menu &gt;&gt;&gt;
+            </span>
+          </Link>
+
+          <Link
+            href="/inscription"
+            style={{
+              position: "relative",
+              overflow: "hidden",
+              height: 60,
+              borderRadius: 30,
+              background: "rgba(255,255,255,.10)",
+              backdropFilter: "blur(6px)",
+              border: "1.5px solid rgba(255,255,255,.30)",
+              display: "flex",
+              alignItems: "center",
+              gap: 12,
+              padding: "0 18px",
+              textAlign: "left",
+            }}
+          >
+            <span
+              style={{
+                width: 38,
+                height: 38,
+                borderRadius: "50%",
+                background: "#F4682E",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                flex: "0 0 auto",
+                animation: "menuPulse 1.6s ease-in-out infinite",
+              }}
+            >
+              <Icon name="gift" size={20} color="#fff" strokeWidth={2} />
+            </span>
+            <span style={{ display: "flex", flexDirection: "column", lineHeight: 1.25 }}>
+              <span style={{ font: "700 15px var(--font)", color: "#fff" }}>Create an account</span>
+              <span style={{ font: "500 11.5px var(--font)", color: "rgba(255,255,255,.75)" }}>
+                Win more discounts &amp; coupons
+              </span>
+            </span>
+          </Link>
+        </div>
+      </div>
+
+      <HomeIndicator color="rgba(255,255,255,.85)" />
+    </div>
+    </AutoAdvance>
+  );
+}

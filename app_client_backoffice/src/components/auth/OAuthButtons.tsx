@@ -1,0 +1,72 @@
+"use client";
+
+import { useState } from "react";
+import { createClient } from "@/lib/supabase/client";
+import Icon from "@/components/ui/Icon";
+
+/**
+ * Connexion Google via Supabase OAuth.
+ * Redirige vers Google, qui revient sur /auth/callback ; la session est
+ * alors posée en cookies et le trigger `handle_new_user` crée le profil
+ * au premier passage. `next` = destination après connexion.
+ *
+ * (Apple pourra être réactivé ici quand le compte Apple Developer sera
+ * disponible — provider "apple" dans signInWithOAuth, rien d'autre.)
+ */
+export default function OAuthButtons({ next = "/menu" }: { next?: string }) {
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const signIn = async () => {
+    if (pending) return;
+    setPending(true);
+    setError(null);
+
+    const supabase = createClient();
+    const { error } = await supabase.auth.signInWithOAuth({
+      provider: "google",
+      options: {
+        redirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(next)}`,
+      },
+    });
+
+    // En cas de succès le navigateur part chez Google — on ne revient ici
+    // qu'en cas d'échec immédiat (provider désactivé, réseau…).
+    if (error) {
+      setError("Connexion Google indisponible pour le moment.");
+      setPending(false);
+    }
+  };
+
+  return (
+    <div>
+      <button
+        type="button"
+        onClick={signIn}
+        disabled={pending}
+        style={{
+          width: "100%",
+          height: 50,
+          borderRadius: 15,
+          background: "#fff",
+          boxShadow: "0 4px 14px rgba(0,0,0,.05)",
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          gap: 10,
+          font: "600 14px var(--font)",
+          color: "#444",
+          opacity: pending ? 0.7 : 1,
+        }}
+      >
+        <Icon name="google" size={19} />
+        {pending ? "Redirection vers Google…" : "Continuer avec Google"}
+      </button>
+      {error && (
+        <p style={{ margin: "10px 0 0", textAlign: "center", font: "500 12px var(--font)", color: "var(--danger)" }}>
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}

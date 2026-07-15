@@ -1,0 +1,28 @@
+# Dépendances
+node_modules/
+.pnp
+.pnp.*
+
+# Builds Next.js
+.next/
+out/
+build/
+*.tsbuildinfo
+next-env.d.ts
+
+# Flutter / Android (app_serveur)
+.dart_tool/
+.gradle/
+**/build/
+.flutter-plugins
+.flutter-plugins-dependencies
+
+# Secrets locaux (jamais commités — les valeurs publiques sont dans .env)
+.env.local
+.env*.local
+
+# Divers
+.DS_Store
+*.pem
+*-debug.log*
+.vercel

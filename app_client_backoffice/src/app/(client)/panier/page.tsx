@@ -1,0 +1,26 @@
+import CartView from "@/components/cart/CartView";
+import { getCart } from "@/data/cart";
+import { getRestaurant, getCurrentUser } from "@/data/restaurant";
+
+/**
+ * Panier réel : commande `selection` de la table (Supabase), éditable jusqu'à
+ * l'envoi au serveur (`pending_confirmation`). Vide tant que rien n'est ajouté.
+ */
+export default async function CartPage() {
+  const [cart, restaurant, currentUser] = await Promise.all([
+    getCart(),
+    getRestaurant(),
+    getCurrentUser(),
+  ]);
+
+  return (
+    <CartView
+      orderId={cart?.orderId ?? null}
+      status={cart?.status ?? "selection"}
+      orderNumber={cart?.orderNumber ?? null}
+      items={cart?.lines ?? []}
+      logo={restaurant.logo}
+      avatar={currentUser.avatar}
+    />
+  );
+}

@@ -1,0 +1,93 @@
+import type { Product } from "@/lib/types";
+import { createClient } from "@/lib/supabase/server";
+import { getRestaurant } from "./restaurant";
+import { IMG } from "./images";
+
+/** Ligne de la vue `menu_products` (produits + slug catégorie + note agrégée). */
+type MenuProductRow = {
+  id: string;
+  slug: string;
+  name: string;
+  tagline: string | null;
+  description: string | null;
+  price: number | string;
+  image_url: string | null;
+  gallery: string[] | null;
+  video_url: string | null;
+  ingredients: string[] | null;
+  allergens: string[] | null;
+  kcal: number | null;
+  time_min: number | null;
+  badge: string | null;
+  popular: boolean;
+  category_slug: string | null;
+  avg_rating: number | string | null;
+  review_count: number | string | null;
+};
+
+const SELECT =
+  "id, slug, name, tagline, description, price, image_url, gallery, video_url, ingredients, allergens, kcal, time_min, badge, popular, category_slug, avg_rating, review_count";
+
+const toProduct = (row: MenuProductRow): Product => ({
+  id: row.id,
+  slug: row.slug,
+  name: row.name,
+  categorySlug: row.category_slug ?? "",
+  price: Number(row.price),
+  rating: Number(row.avg_rating) || 4.5,
+  reviewCount: Number(row.review_count) || 0,
+  image: row.image_url ?? IMG.food1,
+  gallery: row.gallery?.length ? row.gallery : undefined,
+  video: row.video_url ?? undefined,
+  description: row.description ?? "",
+  ingredients: row.ingredients ?? [],
+  allergens: row.allergens ?? [],
+  popular: row.popular || undefined,
+  kcal: row.kcal ?? undefined,
+  timeMin: row.time_min ?? undefined,
+  badge: row.badge ?? undefined,
+  tagline: row.tagline ?? undefined,
+});
+
+async function query() {
+  const supabase = await createClient();
+  const restaurant = await getRestaurant();
+  return supabase
+    .from("menu_products")
+    .select(SELECT)
+    .eq("restaurant_id", restaurant.id)
+    .eq("is_available", true)
+    .order("sort_order");
+}
+
+/** Tous les produits disponibles du restaurant. */
+export async function getProducts(): Promise<Product[]> {
+  const { data, error } = await query();
+  if (error) throw new Error(`Chargement des produits impossible : ${error.message}`);
+  return (data ?? []).map(toProduct);
+}
+
+export async function getProduct(slug: string): Promise<Product | undefined> {
+  const supabase = await createClient();
+  const restaurant = await getRestaurant();
+  const { data, error } = await supabase
+    .from("menu_products")
+    .select(SELECT)
+    .eq("restaurant_id", restaurant.id)
+    .eq("slug", slug)
+    .maybeSingle();
+  if (error) throw new Error(`Chargement du produit impossible : ${error.message}`);
+  return data ? toProduct(data) : undefined;
+}
+
+export async function getPopularProducts(): Promise<Product[]> {
+  const products = await getProducts();
+  return products.filter((p) => p.popular);
+}
+
+/** Produits d'une catégorie ; complète avec d'autres plats si elle est peu fournie. */
+export async function getProductsByCategory(slug: string): Promise<Product[]> {
+  const products = await getProducts();
+  const list = products.filter((p) => p.categorySlug === slug);
+  return list.length ? list : products.slice(0, 6);
+}
