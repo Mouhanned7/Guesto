@@ -1,0 +1,127 @@
+import Link from "next/link";
+import { getAllServers, isBackofficeSchemaReady } from "@/data/superadmin";
+import { reviewServerIdentity } from "@/lib/superadmin-actions";
+import { colors } from "@/lib/theme";
+
+const ACCENT = "#8A4FBE";
+
+const STATUS_FR: Record<string, { label: string; bg: string; fg: string }> = {
+  pending: { label: "En attente", bg: "#FDF0E3", fg: "#C7841E" },
+  verified: { label: "Vérifiée", bg: "#E7F6EC", fg: "#1F9D5B" },
+  rejected: { label: "Refusée", bg: "#FDECEC", fg: "#D64545" },
+};
+
+export default async function SuperServersPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
+}) {
+  const params = await searchParams;
+  const filter = typeof params.statut === "string" ? params.statut : "";
+
+  // Patch SQL absent : le layout affiche l'écran d'installation.
+  if (!(await isBackofficeSchemaReady())) return null;
+
+  const servers = await getAllServers();
+  const pending = servers.filter((s) => s.verificationStatus === "pending").length;
+  const shown = filter ? servers.filter((s) => s.verificationStatus === filter) : servers;
+
+  const chip = (active: boolean): React.CSSProperties => ({
+    padding: "9px 15px",
+    borderRadius: 12,
+    background: active ? "#17131C" : "#fff",
+    color: active ? "#fff" : "#5C5560",
+    font: "600 12px var(--font)",
+    boxShadow: active ? "none" : "0 4px 12px rgba(23,19,28,.05)",
+  });
+
+  return (
+    <div>
+      <div style={{ font: "700 24px var(--font)", color: "#1A1520" }}>Serveurs de la plateforme</div>
+      <div style={{ font: "500 13px var(--font)", color: "#9A9299", marginTop: 3 }}>
+        {servers.length} inscrit{servers.length > 1 ? "s" : ""} · {pending} identité{pending > 1 ? "s" : ""} à vérifier
+      </div>
+
+      {/* filtres */}
+      <div style={{ display: "flex", gap: 10, marginTop: 22 }}>
+        <Link href="/superadmin/serveurs" style={chip(!filter)}>Tous</Link>
+        <Link href="/superadmin/serveurs?statut=pending" style={chip(filter === "pending")}>En attente{pending ? ` · ${pending}` : ""}</Link>
+        <Link href="/superadmin/serveurs?statut=verified" style={chip(filter === "verified")}>Vérifiés</Link>
+        <Link href="/superadmin/serveurs?statut=rejected" style={chip(filter === "rejected")}>Refusés</Link>
+      </div>
+
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(2,1fr)", gap: 18, marginTop: 20 }}>
+        {shown.map((s) => {
+          const st = STATUS_FR[s.verificationStatus] ?? STATUS_FR.pending;
+          return (
+            <div key={s.id} style={{ background: "#fff", borderRadius: 18, padding: 22, boxShadow: "0 8px 24px rgba(23,19,28,.05)" }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img loading="lazy" decoding="async" src={s.avatar} alt={s.name} style={{ width: 54, height: 54, borderRadius: 15, objectFit: "cover" }} />
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ font: "700 15px var(--font)", color: "#1A1520" }}>{s.name}</div>
+                  <div style={{ font: "500 12px var(--font)", color: "#9A9299", marginTop: 2 }}>
+                    {s.code} · {s.email}
+                  </div>
+                  <div style={{ font: "500 11px var(--font)", color: "#9A9299", marginTop: 2 }}>
+                    {s.years} an{s.years > 1 ? "s" : ""} d&apos;expérience · inscrit le {s.createdAt}
+                  </div>
+                </div>
+                <span style={{ padding: "5px 12px", borderRadius: 11, background: st.bg, color: st.fg, font: "600 11px var(--font)", flex: "none" }}>{st.label}</span>
+              </div>
+
+              <div style={{ marginTop: 14, paddingTop: 14, borderTop: "1px solid #F0ECE8", display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+                <span style={{ font: "500 11px var(--font)", color: "#9A9299" }}>ÉQUIPES :</span>
+                {s.activeTeams.length === 0 && <span style={{ font: "500 12px var(--font)", color: "#9A9299" }}>aucune</span>}
+                {s.activeTeams.map((t) => (
+                  <span key={t} style={{ padding: "4px 10px", borderRadius: 9, background: "#F5EEF9", color: ACCENT, font: "600 11px var(--font)" }}>{t}</span>
+                ))}
+                <div style={{ flex: 1 }} />
+                {s.idCardUrl ? (
+                  <a href={s.idCardUrl} target="_blank" rel="noreferrer" style={{ font: "600 12px var(--font)", color: ACCENT }}>
+                    Voir la pièce d&apos;identité ↗
+                  </a>
+                ) : (
+                  <span style={{ font: "500 11px var(--font)", color: "#B0A8AE" }}>Pièce d&apos;identité non accessible</span>
+                )}
+              </div>
+
+              {s.verificationStatus === "pending" && (
+                <div style={{ display: "flex", gap: 10, marginTop: 14 }}>
+                  <form action={reviewServerIdentity} style={{ flex: 1, display: "flex" }}>
+                    <input type="hidden" name="id" value={s.id} />
+                    <input type="hidden" name="decision" value="verified" />
+                    <button type="submit" style={{ flex: 1, height: 42, borderRadius: 12, border: "none", cursor: "pointer", background: colors.success, color: "#fff", font: "700 13px var(--font)" }}>
+                      Approuver l&apos;identité
+                    </button>
+                  </form>
+                  <form action={reviewServerIdentity} style={{ flex: 1, display: "flex" }}>
+                    <input type="hidden" name="id" value={s.id} />
+                    <input type="hidden" name="decision" value="rejected" />
+                    <button type="submit" style={{ flex: 1, height: 42, borderRadius: 12, border: `1px solid ${colors.danger}44`, cursor: "pointer", background: "#fff", color: colors.danger, font: "600 13px var(--font)" }}>
+                      Refuser
+                    </button>
+                  </form>
+                </div>
+              )}
+              {s.verificationStatus === "rejected" && (
+                <form action={reviewServerIdentity} style={{ marginTop: 14 }}>
+                  <input type="hidden" name="id" value={s.id} />
+                  <input type="hidden" name="decision" value="verified" />
+                  <button type="submit" style={{ width: "100%", height: 42, borderRadius: 12, border: "1px solid #E4DFDA", cursor: "pointer", background: "#fff", color: "#5C5560", font: "600 13px var(--font)" }}>
+                    Ré-examiner et approuver
+                  </button>
+                </form>
+              )}
+            </div>
+          );
+        })}
+        {shown.length === 0 && (
+          <div style={{ padding: "28px 20px", borderRadius: 15, background: "#fff", font: "500 13px var(--font)", color: "#9A9299", textAlign: "center", gridColumn: "1 / -1" }}>
+            Aucun serveur dans cette catégorie.
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

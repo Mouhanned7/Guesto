@@ -1,0 +1,204 @@
+"use client";
+
+import { useActionState, useEffect, useState } from "react";
+import { colors } from "@/lib/theme";
+import { saveTheme, type ActionState } from "@/lib/admin-actions";
+import type { RestaurantTheme } from "@/data/admin";
+
+const inputStyle: React.CSSProperties = {
+  width: "100%",
+  height: 48,
+  border: "1px solid #E4DFDA",
+  borderRadius: 13,
+  padding: "0 14px",
+  font: "500 14px var(--font)",
+  color: "#1A1520",
+  outline: "none",
+  boxSizing: "border-box",
+  background: "#fff",
+};
+
+const card: React.CSSProperties = { background: "#fff", borderRadius: 18, padding: 22, boxShadow: "0 8px 24px rgba(23,19,28,.05)" };
+const PRIMARY = ["#F4682E", "#2A6FDB", "#1F8A5B", "#8A4FBE"];
+const SECONDARY = ["#F8964F", "#15100C", "#FBC02D", "#E7DFD9"];
+const FONTS = [
+  { name: "Poppins", css: "var(--font)", hint: "Actuelle" },
+  { name: "Playfair", css: "Georgia, serif", hint: "Serif élégant" },
+  { name: "Mono", css: "'Courier New', monospace", hint: "Moderne" },
+];
+
+function Swatches({
+  list,
+  value,
+  onPick,
+}: {
+  list: string[];
+  value: string;
+  onPick: (c: string) => void;
+}) {
+  return (
+    <div style={{ display: "flex", gap: 9 }}>
+      {list.map((c) => (
+        <button
+          key={c}
+          type="button"
+          onClick={() => onPick(c)}
+          aria-label={`Choisir ${c}`}
+          style={{ width: 30, height: 30, borderRadius: 9, border: "none", cursor: "pointer", background: c, boxShadow: value.toUpperCase() === c.toUpperCase() ? `0 0 0 2px #fff, 0 0 0 4px ${c}` : "none" }}
+        />
+      ))}
+    </div>
+  );
+}
+
+/**
+ * Personnalisation de l'app client : nom du restaurant, couleurs, police,
+ * logo — persistée dans restaurants (name, theme jsonb, accent_color,
+ * logo_url). L'aperçu affiche la véritable app client (/menu) dans un cadre
+ * téléphone, rechargée à chaque publication.
+ */
+export default function ThemeEditor({ initial }: { initial: RestaurantTheme }) {
+  const [primary, setPrimary] = useState(initial.primary);
+  const [secondary, setSecondary] = useState(initial.secondary);
+  const [font, setFont] = useState(initial.font);
+  const [logoPreview, setLogoPreview] = useState<string>(initial.logoUrl);
+  const [state, formAction, pending] = useActionState<ActionState, FormData>(saveTheme, {});
+  // Recharge l'app client de l'aperçu après chaque publication réussie.
+  const [previewKey, setPreviewKey] = useState(0);
+
+  useEffect(() => {
+    if (state.success) setPreviewKey((k) => k + 1);
+  }, [state]);
+
+  const initialLetter = (initial.restaurantName || "G").charAt(0).toUpperCase();
+
+  return (
+    <form action={formAction}>
+      <input type="hidden" name="primary" value={primary} />
+      <input type="hidden" name="secondary" value={secondary} />
+      <input type="hidden" name="font" value={font} />
+
+      <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between" }}>
+        <div>
+          <div style={{ font: "700 24px var(--font)", color: "#1A1520" }}>Personnalisation</div>
+          <div style={{ font: "500 13px var(--font)", color: "#9A9299", marginTop: 3 }}>Apparence de l&apos;app client</div>
+        </div>
+        <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+          {state.success && <span style={{ font: "600 12px var(--font)", color: colors.success }}>{state.success}</span>}
+          {state.error && <span role="alert" style={{ font: "600 12px var(--font)", color: colors.danger }}>{state.error}</span>}
+          <button type="submit" disabled={pending} style={{ padding: "0 22px", height: 44, borderRadius: 13, border: "none", cursor: pending ? "default" : "pointer", background: colors.brand, color: "#fff", font: "700 13px var(--font)", boxShadow: "0 10px 22px rgba(244,104,46,.3)", opacity: pending ? 0.75 : 1 }}>
+            {pending ? "Publication…" : "Publier le thème"}
+          </button>
+        </div>
+      </div>
+
+      <div style={{ display: "grid", gridTemplateColumns: "1.15fr 1fr", gap: 28, marginTop: 24 }}>
+        {/* controls */}
+        <div style={{ display: "flex", flexDirection: "column", gap: 18 }}>
+          <div style={card}>
+            <div style={{ font: "700 15px var(--font)", color: "#1A1520", marginBottom: 14 }}>Restaurant</div>
+            <label htmlFor="resto-name" style={{ display: "block", font: "600 12px var(--font)", color: "#5C5560", marginBottom: 7 }}>
+              Nom affiché dans l&apos;app client et sur le menu
+            </label>
+            <input
+              id="resto-name"
+              name="name"
+              required
+              defaultValue={initial.restaurantName}
+              placeholder="Le Petit Tunis"
+              style={inputStyle}
+            />
+          </div>
+
+          <div style={card}>
+            <div style={{ font: "700 15px var(--font)", color: "#1A1520", marginBottom: 16 }}>Couleurs</div>
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 14 }}>
+              <span style={{ font: "500 13px var(--font)", color: "#5C5560" }}>Couleur primaire</span>
+              <Swatches list={PRIMARY} value={primary} onPick={setPrimary} />
+            </div>
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+              <span style={{ font: "500 13px var(--font)", color: "#5C5560" }}>Couleur secondaire</span>
+              <Swatches list={SECONDARY} value={secondary} onPick={setSecondary} />
+            </div>
+          </div>
+
+          <div style={card}>
+            <div style={{ font: "700 15px var(--font)", color: "#1A1520", marginBottom: 14 }}>Logo</div>
+            <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
+              <div style={{ width: 72, height: 72, borderRadius: 18, background: "#15100C", display: "flex", alignItems: "center", justifyContent: "center", overflow: "hidden" }}>
+                {logoPreview ? (
+                  /* eslint-disable-next-line @next/next/no-img-element */
+                  <img src={logoPreview} alt="Logo" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+                ) : (
+                  <span style={{ font: "800 22px var(--font)", color: primary }}>{initialLetter}</span>
+                )}
+              </div>
+              <label style={{ flex: 1, height: 72, border: "2px dashed #D8D1CB", borderRadius: 16, display: "flex", alignItems: "center", justifyContent: "center", gap: 9, cursor: "pointer" }}>
+                <input
+                  type="file"
+                  name="logoFile"
+                  accept="image/*"
+                  style={{ display: "none" }}
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    if (f) setLogoPreview(URL.createObjectURL(f));
+                  }}
+                />
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#9A9299" strokeWidth="1.9"><path d="M12 15V3M8 7l4-4 4 4" /><path d="M4 15v4a2 2 0 002 2h12a2 2 0 002-2v-4" /></svg>
+                <span style={{ font: "600 13px var(--font)", color: "#9A9299" }}>Remplacer le logo</span>
+              </label>
+            </div>
+          </div>
+
+          <div style={card}>
+            <div style={{ font: "700 15px var(--font)", color: "#1A1520", marginBottom: 14 }}>Police</div>
+            <div style={{ display: "flex", gap: 11 }}>
+              {FONTS.map((f) => {
+                const active = f.name === font;
+                return (
+                  <button
+                    key={f.name}
+                    type="button"
+                    onClick={() => setFont(f.name)}
+                    style={{ flex: 1, padding: 14, borderRadius: 13, cursor: "pointer", textAlign: "left", border: active ? `2px solid ${primary}` : "1px solid #E4DFDA", background: active ? "#FCF6F2" : "#fff" }}
+                  >
+                    <div style={{ font: `700 18px ${f.css}`, color: "#1A1520" }}>{f.name}</div>
+                    <div style={{ font: "500 11px var(--font)", color: "#9A9299", marginTop: 2 }}>{active ? "Sélectionnée" : f.hint}</div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+
+        {/* aperçu : la véritable app client dans un cadre téléphone */}
+        <div style={{ background: "#EDE8E3", borderRadius: 22, padding: 26, display: "flex", flexDirection: "column", alignItems: "center" }}>
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", alignSelf: "stretch", marginBottom: 16 }}>
+            <span style={{ font: "600 12px var(--font)", color: "#9A9299" }}>APERÇU · APP CLIENT RÉELLE</span>
+            <button
+              type="button"
+              onClick={() => setPreviewKey((k) => k + 1)}
+              title="Recharger l'aperçu"
+              style={{ display: "flex", alignItems: "center", gap: 6, padding: "6px 12px", borderRadius: 10, border: "none", cursor: "pointer", background: "#fff", color: "#5C5560", font: "600 11px var(--font)" }}
+            >
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4"><path d="M21 12a9 9 0 11-2.6-6.4M21 4v5h-5" /></svg>
+              Recharger
+            </button>
+          </div>
+          <div style={{ width: 254, height: 524, background: "#fff", borderRadius: 34, boxShadow: "0 20px 50px rgba(23,19,28,.22)", border: "7px solid #17131C", overflow: "hidden", position: "relative" }}>
+            <iframe
+              key={previewKey}
+              src="/menu"
+              title="Aperçu de l'app client"
+              style={{ width: 390, height: 800, border: "none", transform: "scale(0.6155)", transformOrigin: "top left", background: "#fff" }}
+            />
+          </div>
+          <div style={{ font: "400 11px/1.5 var(--font)", color: "#9A9299", marginTop: 14, textAlign: "center", maxWidth: 260 }}>
+            L&apos;aperçu montre le thème publié — cliquez « Publier le thème » puis « Recharger » pour voir vos changements
+            {logoPreview ? "" : ` (logo actuel : lettre « ${initialLetter} »)`}.
+          </div>
+        </div>
+      </div>
+    </form>
+  );
+}
