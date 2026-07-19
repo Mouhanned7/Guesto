@@ -1,13 +1,13 @@
 import Link from "next/link";
 import StatusBar from "@/components/device/StatusBar";
 import BottomNav from "@/components/navigation/BottomNav";
-import Icon from "@/components/ui/Icon";
 import { colors } from "@/lib/theme";
 import { price } from "@/lib/format";
 import { getRestaurant, getCurrentUser } from "@/data/restaurant";
 import { getVisitHistory } from "@/data/loyalty";
 import { loyaltyTier } from "@/lib/loyalty";
 import { clientLogout } from "@/lib/client-auth-actions";
+import ProfileIdentity from "@/components/profile/ProfileIdentity";
 
 export default async function ProfilePage() {
   const [restaurant, currentUser, history] = await Promise.all([
@@ -23,25 +23,20 @@ export default async function ProfilePage() {
       <StatusBar />
 
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "14px 24px 0" }}>
-        <div style={{ width: 44, height: 44, borderRadius: 13, background: "#fff", display: "flex", alignItems: "center", justifyContent: "center", boxShadow: "0 4px 12px rgba(0,0,0,.08)" }}>
+        <Link href="/menu" aria-label="Retour au menu" style={{ width: 44, height: 44, borderRadius: 13, background: "#fff", display: "flex", alignItems: "center", justifyContent: "center", boxShadow: "0 4px 12px rgba(0,0,0,.08)" }}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={restaurant.logo} alt={restaurant.name} style={{ width: 30, height: "auto" }} />
-        </div>
+        </Link>
         <span style={{ font: "700 19px var(--font)", color: colors.ink }}>Profil</span>
-        <div style={{ width: 44, height: 44, borderRadius: 13, background: "#fff", display: "flex", alignItems: "center", justifyContent: "center", boxShadow: "0 4px 12px rgba(0,0,0,.08)" }}>
-          <Icon name="settings" size={21} color="#222" strokeWidth={1.7} />
-        </div>
+        {/* espace symétrique au logo pour garder le titre centré */}
+        <div style={{ width: 44 }} />
       </div>
 
       <div className="noscroll" style={{ position: "absolute", top: 96, left: 0, right: 0, bottom: 0, overflowY: "auto", padding: "0 0 96px" }}>
-        {/* identity */}
-        <div style={{ textAlign: "center", padding: "20px 24px 0" }}>
-          <div style={{ width: 96, height: 96, borderRadius: "50%", overflow: "hidden", margin: "0 auto", boxShadow: "0 0 0 4px #fff, 0 10px 24px rgba(0,0,0,.15)" }}>
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={currentUser.avatar} alt={currentUser.name} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
-          </div>
-          <div style={{ font: "700 20px var(--font)", color: colors.ink, marginTop: 14 }}>{currentUser.name}</div>
-          <div style={{ font: "400 13px var(--font)", color: colors.inkMute, marginTop: 2 }}>{currentUser.email}</div>
+        {/* identity — nom + photo éditables au tap */}
+        <ProfileIdentity name={currentUser.name} email={currentUser.email} avatar={currentUser.avatar} />
+
+        <div style={{ textAlign: "center", padding: "0 24px" }}>
           {currentUser.isGuest ? (
             <Link href="/connexion" style={{ display: "inline-block", marginTop: 14, height: 40, lineHeight: "37px", padding: "0 28px", border: `1.5px solid ${colors.brand}`, borderRadius: 22, background: colors.brand, color: "#fff", font: "600 13px var(--font)" }}>
               Se connecter
@@ -107,7 +102,7 @@ export default async function ProfilePage() {
             <div key={h.orderId} style={{ display: "flex", alignItems: "center", gap: 14, background: "#fff", borderRadius: 18, boxShadow: "0 6px 16px rgba(0,0,0,.06)", padding: 11, marginBottom: i < history.length - 1 ? 12 : 0 }}>
               <div style={{ width: 52, height: 52, borderRadius: 14, overflow: "hidden", flex: "none" }}>
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={h.image} alt={h.name} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+                <img loading="lazy" decoding="async" src={h.image} alt={h.name} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
               </div>
               <div style={{ flex: 1 }}>
                 <div style={{ font: "600 14px var(--font)", color: colors.ink }}>{h.name}</div>

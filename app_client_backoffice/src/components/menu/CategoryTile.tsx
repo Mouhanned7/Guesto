@@ -40,7 +40,7 @@ export default function CategoryTile({
         }}
       >
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={image} alt={name} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+        <img loading="lazy" decoding="async" src={image} alt={name} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
       </div>
       <div
         style={{

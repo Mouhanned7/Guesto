@@ -1,7 +1,8 @@
 import type { Category } from "@/lib/types";
+import { cache } from "react";
 import { createClient } from "@/lib/supabase/server";
 import { getRestaurant } from "./restaurant";
-import { IMG } from "./images";
+import { IMG, toWebp } from "./images";
 
 type MenuCategoryRow = {
   id: string;
@@ -17,12 +18,13 @@ const toCategory = (row: MenuCategoryRow): Category => ({
   slug: row.slug,
   name: row.name,
   emoji: row.emoji ?? "🍽️",
-  image: row.image_url ?? IMG.food1,
+  image: toWebp(row.image_url ?? IMG.food1),
   count: Number(row.product_count) || 0,
 });
 
-/** Catégories actives du restaurant, ordonnées comme dans le back-office. */
-export async function getCategories(): Promise<Category[]> {
+/** Catégories actives du restaurant, ordonnées comme dans le back-office.
+ *  cache() : dédupliqué par rendu (page + getCategory partagent la requête). */
+export const getCategories = cache(async (): Promise<Category[]> => {
   const supabase = await createClient();
   const restaurant = await getRestaurant();
   const { data, error } = await supabase
@@ -34,7 +36,7 @@ export async function getCategories(): Promise<Category[]> {
 
   if (error) throw new Error(`Chargement des catégories impossible : ${error.message}`);
   return (data ?? []).map(toCategory);
-}
+});
 
 export async function getCategory(slug: string): Promise<Category | undefined> {
   const categories = await getCategories();

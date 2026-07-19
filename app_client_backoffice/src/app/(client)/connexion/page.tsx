@@ -1,6 +1,7 @@
 import Link from "next/link";
 import StatusBar from "@/components/device/StatusBar";
 import LoginForm from "@/components/auth/LoginForm";
+import GuestButton from "@/components/auth/GuestButton";
 import { colors } from "@/lib/theme";
 import { ASSET } from "@/data/images";
 
@@ -20,6 +21,7 @@ export default function LoginPage() {
 
       <div style={{ padding: "30px 24px 40px" }}>
         <LoginForm />
+        <GuestButton />
 
         <div style={{ textAlign: "center", marginTop: 26, font: "400 13px var(--font)", color: "#888" }}>
           Vous n&apos;avez pas de compte ?{" "}

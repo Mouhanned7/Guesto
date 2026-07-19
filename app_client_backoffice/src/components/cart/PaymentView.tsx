@@ -8,75 +8,87 @@ import StatusBar from "@/components/device/StatusBar";
 import BackButton from "@/components/navigation/BackButton";
 import Icon from "@/components/ui/Icon";
 import { recordPayment, type PaymentProvider } from "@/lib/payment-actions";
+import AccountPromptModal from "@/components/cart/AccountPromptModal";
+import ReviewModal from "@/components/cart/ReviewModal";
 
-type Method = { id: PaymentProvider; title: string; sub: string; iconBg: string; icon: ReactNode };
+type Method = {
+  id: PaymentProvider;
+  title: string;
+  sub: string;
+  iconBg: string;
+  icon: ReactNode;
+  disabled?: boolean;
+};
 
-const METHODS: Method[] = [
-  {
-    id: "flouci",
-    title: "Flouci",
-    sub: "Paiement mobile",
-    iconBg: "#FFF6DF",
-    icon: <Icon name="star" size={22} color={colors.star} />,
-  },
-  {
-    id: "konnect",
-    title: "Konnect",
-    sub: "Carte ou mobile",
-    iconBg: "#E9F1FF",
-    icon: (
-      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#2A6FDB" strokeWidth="1.8">
-        <rect x="2" y="5" width="20" height="14" rx="3" />
-        <path d="M2 10h20" />
-      </svg>
-    ),
-  },
-  {
-    id: "click_to_pay",
-    title: "Click to Pay",
-    sub: "Carte bancaire",
-    iconBg: "#E7F6EE",
-    icon: (
-      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#1F8A5B" strokeWidth="1.8">
-        <rect x="2" y="5" width="20" height="14" rx="3" />
-        <path d="M6 15h4" />
-      </svg>
-    ),
-  },
-  {
-    id: "cash",
-    title: "Espèces",
-    sub: "Payer au comptoir",
-    iconBg: "#FCEAE2",
-    icon: (
-      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#F4682E" strokeWidth="1.8">
-        <rect x="2" y="6" width="20" height="12" rx="2" />
-        <circle cx="12" cy="12" r="2.6" />
-      </svg>
-    ),
-  },
-];
+type ReviewLine = { slug: string; name: string; image: string };
 
 export default function PaymentView({
   total = 0,
   itemCount = 0,
   table = "",
+  points = 0,
+  isGuest = true,
+  orderId = null,
+  lines = [],
 }: {
   total?: number;
   itemCount?: number;
   table?: string;
+  points?: number;
+  isGuest?: boolean;
+  orderId?: string | null;
+  lines?: ReviewLine[];
 }) {
   const router = useRouter();
-  const [selected, setSelected] = useState<PaymentProvider>("flouci");
+  const [selected, setSelected] = useState<PaymentProvider>("cash");
   const [error, setError] = useState<string | null>(null);
   const [paying, startPaying] = useTransition();
+  const [showLogin, setShowLogin] = useState(false);
+  const [showReview, setShowReview] = useState(false);
+
+  // 1 point = 0,01 TND → points nécessaires pour couvrir le total.
+  const neededPoints = Math.round(total * 100);
+  const pointsDisabled = isGuest || points < neededPoints;
+
+  const METHODS: Method[] = [
+    {
+      id: "points",
+      title: "Avec mes points",
+      sub: isGuest
+        ? "Connectez-vous pour utiliser vos points"
+        : points < neededPoints
+          ? `Solde insuffisant : ${points.toLocaleString("fr-FR")} pts (requis ${neededPoints.toLocaleString("fr-FR")})`
+          : `Solde : ${points.toLocaleString("fr-FR")} pts • coût ${neededPoints.toLocaleString("fr-FR")} pts`,
+      iconBg: "#FFF6DF",
+      icon: <Icon name="star" size={22} color={colors.star} />,
+      // Invité : cliquable (→ pop-up connexion). Connecté sans solde : désactivé.
+      disabled: !isGuest && points < neededPoints,
+    },
+    {
+      id: "cash",
+      title: "Espèces",
+      sub: "Payer au comptoir",
+      iconBg: "#FCEAE2",
+      icon: (
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#F4682E" strokeWidth="1.8">
+          <rect x="2" y="6" width="20" height="12" rx="2" />
+          <circle cx="12" cy="12" r="2.6" />
+        </svg>
+      ),
+    },
+  ];
 
   const handlePay = () => {
+    // Invité qui choisit « points » → pop-up de création de compte.
+    if (selected === "points" && isGuest) {
+      setShowLogin(true);
+      return;
+    }
     setError(null);
     startPaying(async () => {
       const res = await recordPayment(selected, total);
       if (res.error) setError(res.error);
-      else router.push("/notation");
+      else setShowReview(true); // avis en pop-up sur cette même page
     });
   };
 
@@ -96,6 +108,9 @@ export default function PaymentView({
         <div>
           <div style={{ font: "400 13px var(--font)", color: colors.inkMute }}>Total à payer</div>
           <div style={{ font: "800 26px var(--font)", color: colors.brand, marginTop: 2 }}>{price(total)}</div>
+          <div style={{ font: "600 12px var(--font)", color: colors.inkMute, marginTop: 2 }}>
+            soit {neededPoints.toLocaleString("fr-FR")} points
+          </div>
         </div>
         <div style={{ textAlign: "right" }}>
           <div style={{ font: "400 12px var(--font)", color: colors.inkMute }}>{itemCount} article{itemCount > 1 ? "s" : ""}</div>
@@ -111,8 +126,16 @@ export default function PaymentView({
           return (
             <button
               key={m.id}
-              onClick={() => setSelected(m.id)}
-              style={{ width: "100%", display: "flex", alignItems: "center", gap: 14, background: "#fff", borderRadius: 18, boxShadow: "0 6px 16px rgba(0,0,0,.06)", padding: 14, marginBottom: 12, border: `2px solid ${on ? colors.brand : "transparent"}`, textAlign: "left" }}
+              onClick={() => {
+                if (m.disabled) return;
+                if (m.id === "points" && isGuest) {
+                  setShowLogin(true);
+                  return;
+                }
+                setSelected(m.id);
+              }}
+              disabled={m.disabled}
+              style={{ width: "100%", display: "flex", alignItems: "center", gap: 14, background: "#fff", borderRadius: 18, boxShadow: "0 6px 16px rgba(0,0,0,.06)", padding: 14, marginBottom: 12, border: `2px solid ${on ? colors.brand : "transparent"}`, textAlign: "left", opacity: m.disabled ? 0.55 : 1 }}
             >
               <div style={{ width: 46, height: 46, borderRadius: 13, background: m.iconBg, display: "flex", alignItems: "center", justifyContent: "center", flex: "none" }}>
                 {m.icon}
@@ -145,6 +168,23 @@ export default function PaymentView({
           {paying ? "Traitement…" : `Payer • ${price(total)}`}
         </button>
       </div>
+
+      {showLogin && (
+        <AccountPromptModal
+          title="Créez un compte"
+          message="Le paiement avec vos points de fidélité est réservé aux membres. Créez un compte gratuit pour cumuler et dépenser vos points."
+          onClose={() => setShowLogin(false)}
+        />
+      )}
+
+      {showReview && (
+        <ReviewModal
+          products={lines}
+          orderId={orderId}
+          onClose={() => router.push("/menu")}
+          onDone={(pts) => router.push(`/menu?avis=1&pts=${pts}`)}
+        />
+      )}
     </div>
   );
 }

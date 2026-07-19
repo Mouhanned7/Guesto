@@ -1,5 +1,6 @@
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
+import { cache } from "react";
 
 /**
  * Supabase client for Server Components, Server Functions and Route Handlers.
@@ -32,3 +33,16 @@ export async function createClient() {
     },
   );
 }
+
+/**
+ * Utilisateur authentifié du rendu en cours, dédupliqué par requête HTTP :
+ * `auth.getUser()` fait un aller-retour réseau vers Supabase Auth — sans ce
+ * cache, chaque module data le refaisait pour la même page.
+ */
+export const getAuthUser = cache(async () => {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  return user;
+});

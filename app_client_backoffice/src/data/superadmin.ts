@@ -1,0 +1,429 @@
+import { cache } from "react";
+import { createClient, getAuthUser } from "@/lib/supabase/server";
+import { IMG, toWebp } from "./images";
+
+/**
+ * Couche de données du back-office SUPERADMIN (équipe Guesto).
+ * Lecture transverse à tous les restaurants — autorisée par les policies
+ * `is_admin()` de supabase/backoffice.sql (clé anon + JWT admin, pas de
+ * service_role côté app).
+ */
+
+export interface AdminInfo {
+  id: string;
+  name: string;
+  avatar: string;
+}
+
+/**
+ * Le superadmin dépend du patch supabase/backoffice.sql (colonne
+ * restaurants.is_active + policies is_admin()). Ce test détecte un projet
+ * où le patch n'a pas encore été exécuté pour afficher un écran d'aide au
+ * lieu d'un crash (code Postgres 42703 : colonne inexistante).
+ */
+export const isBackofficeSchemaReady = cache(async (): Promise<boolean> => {
+  const supabase = await createClient();
+  const { error } = await supabase.from("restaurants").select("is_active").limit(1);
+  return !error;
+});
+
+export const getAdminInfo = cache(async (): Promise<AdminInfo> => {
+  const supabase = await createClient();
+  const user = await getAuthUser();
+  if (!user) throw new Error("Aucune session superadmin.");
+
+  const { data: profile } = await supabase
+    .from("profiles")
+    .select("full_name, avatar_url")
+    .eq("id", user.id)
+    .single();
+
+  return {
+    id: user.id,
+    name: profile?.full_name ?? user.email ?? "Équipe Guesto",
+    avatar: toWebp(profile?.avatar_url ?? IMG.avatarMan),
+  };
+});
+
+// ---------------------------------------------------------------------------
+// KPIs plateforme
+// ---------------------------------------------------------------------------
+
+export interface PlatformStats {
+  restaurantCount: number;
+  activeRestaurants: number;
+  gmv30: number; // volume d'affaires encaissé (30 j)
+  commission30: number; // part Guesto sur commandes (30 j)
+  mrr: number; // abonnements actifs
+  ordersToday: number;
+  clientCount: number;
+  serverCount: number;
+  pendingVerifications: number;
+  topRestaurants: { name: string; city: string; revenue: number; orders: number }[];
+}
+
+export async function getPlatformStats(): Promise<PlatformStats> {
+  const supabase = await createClient();
+
+  const monthAgo = new Date(Date.now() - 30 * 24 * 3600 * 1000).toISOString();
+  const startOfToday = new Date();
+  startOfToday.setHours(0, 0, 0, 0);
+
+  const [restosRes, ordersRes, revenuesRes, subsRes, profilesRes, serversRes] = await Promise.all([
+    supabase.from("restaurants").select("id, name, city, is_active"),
+    supabase
+      .from("orders")
+      .select("restaurant_id, status, total_amount, created_at")
+      .neq("status", "selection")
+      .gte("created_at", monthAgo),
+    supabase
+      .from("platform_revenues")
+      .select("kind, amount, created_at")
+      .gte("created_at", monthAgo),
+    supabase.from("subscriptions").select("price_tnd, status"),
+    supabase.from("profiles").select("role"),
+    supabase.from("servers").select("id, verification_status"),
+  ]);
+
+  if (restosRes.error)
+    throw new Error(`Chargement des stats impossible : ${restosRes.error.message}`);
+
+  const restaurants = restosRes.data ?? [];
+  const orders = ordersRes.data ?? [];
+  const paid = orders.filter((o) => o.status === "paid");
+
+  const revenueByResto = new Map<string, { revenue: number; orders: number }>();
+  for (const o of paid) {
+    const cur = revenueByResto.get(o.restaurant_id) ?? { revenue: 0, orders: 0 };
+    cur.revenue += Number(o.total_amount);
+    cur.orders += 1;
+    revenueByResto.set(o.restaurant_id, cur);
+  }
+
+  const roles = (profilesRes.data ?? []).map((p) => p.role);
+
+  return {
+    restaurantCount: restaurants.length,
+    activeRestaurants: restaurants.filter((r) => r.is_active !== false).length,
+    gmv30: paid.reduce((s, o) => s + Number(o.total_amount), 0),
+    commission30: (revenuesRes.data ?? [])
+      .filter((r) => r.kind === "commission")
+      .reduce((s, r) => s + Number(r.amount), 0),
+    mrr: (subsRes.data ?? [])
+      .filter((s) => ["active", "trialing"].includes(s.status))
+      .reduce((s, sub) => s + Number(sub.price_tnd), 0),
+    ordersToday: orders.filter((o) => new Date(o.created_at) >= startOfToday).length,
+    clientCount: roles.filter((r) => r === "client").length,
+    serverCount: (serversRes.data ?? []).length,
+    pendingVerifications: (serversRes.data ?? []).filter(
+      (s) => s.verification_status === "pending",
+    ).length,
+    topRestaurants: restaurants
+      .map((r) => ({
+        name: r.name,
+        city: r.city ?? "—",
+        revenue: revenueByResto.get(r.id)?.revenue ?? 0,
+        orders: revenueByResto.get(r.id)?.orders ?? 0,
+      }))
+      .sort((a, b) => b.revenue - a.revenue)
+      .slice(0, 5),
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Restaurants partenaires
+// ---------------------------------------------------------------------------
+
+export interface PlatformRestaurant {
+  id: string;
+  name: string;
+  slug: string;
+  city: string;
+  ownerName: string;
+  ownerEmail: string;
+  isActive: boolean;
+  plan: string | null;
+  subscriptionStatus: string | null;
+  tableCount: number;
+  orders30: number;
+  revenue30: number;
+  createdAt: string;
+}
+
+export async function getAllRestaurants(): Promise<PlatformRestaurant[]> {
+  const supabase = await createClient();
+  const monthAgo = new Date(Date.now() - 30 * 24 * 3600 * 1000).toISOString();
+
+  const [restosRes, subsRes, tablesRes, ordersRes] = await Promise.all([
+    supabase
+      .from("restaurants")
+      .select("id, name, slug, city, is_active, created_at, profiles!restaurants_owner_id_fkey ( full_name, email )")
+      .order("created_at"),
+    supabase.from("subscriptions").select("restaurant_id, plan, status"),
+    supabase.from("tables").select("restaurant_id"),
+    supabase
+      .from("orders")
+      .select("restaurant_id, status, total_amount")
+      .eq("status", "paid")
+      .gte("created_at", monthAgo),
+  ]);
+
+  if (restosRes.error)
+    throw new Error(`Chargement des restaurants impossible : ${restosRes.error.message}`);
+
+  const subByResto = new Map(
+    (subsRes.data ?? []).map((s) => [s.restaurant_id, { plan: s.plan, status: s.status }]),
+  );
+  const tableCount = new Map<string, number>();
+  for (const t of tablesRes.data ?? [])
+    tableCount.set(t.restaurant_id, (tableCount.get(t.restaurant_id) ?? 0) + 1);
+  const orderAgg = new Map<string, { orders: number; revenue: number }>();
+  for (const o of ordersRes.data ?? []) {
+    const cur = orderAgg.get(o.restaurant_id) ?? { orders: 0, revenue: 0 };
+    cur.orders += 1;
+    cur.revenue += Number(o.total_amount);
+    orderAgg.set(o.restaurant_id, cur);
+  }
+
+  type RestoRow = {
+    id: string;
+    name: string;
+    slug: string;
+    city: string | null;
+    is_active: boolean | null;
+    created_at: string;
+    profiles: { full_name: string | null; email: string | null } | null;
+  };
+
+  return ((restosRes.data ?? []) as unknown as RestoRow[]).map((r) => ({
+    id: r.id,
+    name: r.name,
+    slug: r.slug,
+    city: r.city ?? "—",
+    ownerName: r.profiles?.full_name ?? "—",
+    ownerEmail: r.profiles?.email ?? "—",
+    isActive: r.is_active !== false,
+    plan: subByResto.get(r.id)?.plan ?? null,
+    subscriptionStatus: subByResto.get(r.id)?.status ?? null,
+    tableCount: tableCount.get(r.id) ?? 0,
+    orders30: orderAgg.get(r.id)?.orders ?? 0,
+    revenue30: orderAgg.get(r.id)?.revenue ?? 0,
+    createdAt: new Date(r.created_at).toLocaleDateString("fr-FR", {
+      day: "2-digit",
+      month: "short",
+      year: "numeric",
+    }),
+  }));
+}
+
+// ---------------------------------------------------------------------------
+// Serveurs (vérification d'identité + vue d'ensemble)
+// ---------------------------------------------------------------------------
+
+export interface PlatformServer {
+  id: string;
+  code: string;
+  name: string;
+  email: string;
+  avatar: string;
+  years: number;
+  verificationStatus: string;
+  idCardUrl: string | null;
+  activeTeams: string[];
+  createdAt: string;
+}
+
+export async function getAllServers(): Promise<PlatformServer[]> {
+  const supabase = await createClient();
+
+  const [serversRes, linksRes] = await Promise.all([
+    supabase
+      .from("servers")
+      .select(
+        "id, unique_server_id, years_experience, verification_status, id_card_url, created_at, profiles ( full_name, email, avatar_url )",
+      )
+      .order("created_at", { ascending: false }),
+    supabase
+      .from("server_restaurant_links")
+      .select("server_id, status, restaurants ( name )")
+      .eq("status", "active"),
+  ]);
+
+  if (serversRes.error)
+    throw new Error(`Chargement des serveurs impossible : ${serversRes.error.message}`);
+
+  type LinkRow = { server_id: string; restaurants: { name: string } | null };
+  const teams = new Map<string, string[]>();
+  for (const l of ((linksRes.data ?? []) as unknown as LinkRow[])) {
+    if (!l.restaurants) continue;
+    const list = teams.get(l.server_id) ?? [];
+    list.push(l.restaurants.name);
+    teams.set(l.server_id, list);
+  }
+
+  type ServerRow = {
+    id: string;
+    unique_server_id: string;
+    years_experience: number;
+    verification_status: string;
+    id_card_url: string | null;
+    created_at: string;
+    profiles: { full_name: string | null; email: string | null; avatar_url: string | null } | null;
+  };
+
+  const rows = (serversRes.data ?? []) as unknown as ServerRow[];
+
+  // URL signées des cartes d'identité (bucket privé — lisible par l'admin
+  // seulement si la policy storage a pu être créée ; sinon on affiche "—").
+  const signed = await Promise.all(
+    rows.map(async (s) => {
+      if (!s.id_card_url) return null;
+      const { data } = await supabase.storage
+        .from("id-cards")
+        .createSignedUrl(s.id_card_url, 60 * 10);
+      return data?.signedUrl ?? null;
+    }),
+  );
+
+  return rows.map((s, i) => ({
+    id: s.id,
+    code: s.unique_server_id,
+    name: s.profiles?.full_name ?? "Serveur",
+    email: s.profiles?.email ?? "—",
+    avatar: toWebp(s.profiles?.avatar_url ?? IMG.avatarMan),
+    years: s.years_experience,
+    verificationStatus: s.verification_status,
+    idCardUrl: signed[i],
+    activeTeams: teams.get(s.id) ?? [],
+    createdAt: new Date(s.created_at).toLocaleDateString("fr-FR", {
+      day: "2-digit",
+      month: "short",
+      year: "numeric",
+    }),
+  }));
+}
+
+// ---------------------------------------------------------------------------
+// Abonnements
+// ---------------------------------------------------------------------------
+
+export interface PlatformSubscription {
+  restaurantId: string;
+  restaurantName: string;
+  plan: string | null;
+  status: string | null;
+  price: number | null;
+  periodEnd: string | null;
+}
+
+export async function getAllSubscriptions(): Promise<PlatformSubscription[]> {
+  const supabase = await createClient();
+
+  const [restosRes, subsRes] = await Promise.all([
+    supabase.from("restaurants").select("id, name").order("name"),
+    supabase.from("subscriptions").select("restaurant_id, plan, status, price_tnd, current_period_end"),
+  ]);
+
+  if (restosRes.error)
+    throw new Error(`Chargement des abonnements impossible : ${restosRes.error.message}`);
+
+  const subByResto = new Map((subsRes.data ?? []).map((s) => [s.restaurant_id, s]));
+
+  return (restosRes.data ?? []).map((r) => {
+    const sub = subByResto.get(r.id);
+    return {
+      restaurantId: r.id,
+      restaurantName: r.name,
+      plan: sub?.plan ?? null,
+      status: sub?.status ?? null,
+      price: sub ? Number(sub.price_tnd) : null,
+      periodEnd: sub
+        ? new Date(sub.current_period_end).toLocaleDateString("fr-FR", {
+            day: "2-digit",
+            month: "short",
+            year: "numeric",
+          })
+        : null,
+    };
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Revenus plateforme (commission 2 % Guesto + abonnements + conversions)
+// ---------------------------------------------------------------------------
+
+export interface PlatformRevenues {
+  totalCommission: number;
+  totalSubscription: number;
+  totalOther: number;
+  byMonth: { month: string; commission: number; subscription: number }[];
+  recent: { kind: string; amount: number; restaurant: string; date: string }[];
+}
+
+export async function getPlatformRevenues(): Promise<PlatformRevenues> {
+  const supabase = await createClient();
+
+  const { data, error } = await supabase
+    .from("platform_revenues")
+    .select("kind, amount, created_at, restaurants ( name )")
+    .order("created_at", { ascending: false })
+    .limit(500);
+
+  if (error) throw new Error(`Chargement des revenus impossible : ${error.message}`);
+
+  type RevRow = {
+    kind: string;
+    amount: number | string;
+    created_at: string;
+    restaurants: { name: string } | null;
+  };
+  const rows = (data ?? []) as unknown as RevRow[];
+
+  // Agrégat par mois (6 derniers mois).
+  const months: { key: string; month: string; commission: number; subscription: number }[] = [];
+  for (let i = 5; i >= 0; i--) {
+    const d = new Date();
+    d.setDate(1);
+    d.setMonth(d.getMonth() - i);
+    months.push({
+      key: `${d.getFullYear()}-${d.getMonth()}`,
+      month: d.toLocaleDateString("fr-FR", { month: "short" }),
+      commission: 0,
+      subscription: 0,
+    });
+  }
+  const byKey = new Map(months.map((m) => [m.key, m]));
+  for (const r of rows) {
+    const d = new Date(r.created_at);
+    const m = byKey.get(`${d.getFullYear()}-${d.getMonth()}`);
+    if (!m) continue;
+    if (r.kind === "commission") m.commission += Number(r.amount);
+    else if (r.kind === "subscription") m.subscription += Number(r.amount);
+  }
+
+  return {
+    totalCommission: rows
+      .filter((r) => r.kind === "commission")
+      .reduce((s, r) => s + Number(r.amount), 0),
+    totalSubscription: rows
+      .filter((r) => r.kind === "subscription")
+      .reduce((s, r) => s + Number(r.amount), 0),
+    totalOther: rows
+      .filter((r) => !["commission", "subscription"].includes(r.kind))
+      .reduce((s, r) => s + Number(r.amount), 0),
+    byMonth: months.map(({ month, commission, subscription }) => ({
+      month,
+      commission,
+      subscription,
+    })),
+    recent: rows.slice(0, 25).map((r) => ({
+      kind: r.kind,
+      amount: Number(r.amount),
+      restaurant: r.restaurants?.name ?? "—",
+      date: new Date(r.created_at).toLocaleDateString("fr-FR", {
+        day: "2-digit",
+        month: "short",
+      }),
+    })),
+  };
+}

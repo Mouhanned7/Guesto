@@ -1,5 +1,5 @@
-import { createClient } from "@/lib/supabase/server";
-import { IMG } from "./images";
+import { createClient, getAuthUser } from "@/lib/supabase/server";
+import { IMG, toWebp } from "./images";
 
 /**
  * Lecture du panier réel : la commande `selection` (éditable) ou
@@ -38,9 +38,7 @@ type CartItemRow = {
 
 export async function getCart(): Promise<Cart | null> {
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getAuthUser();
   if (!user) return null;
 
   const { data: order } = await supabase
@@ -67,7 +65,7 @@ export async function getCart(): Promise<Cart | null> {
       id: row.id,
       slug: row.product?.slug ?? null,
       name: row.product_name,
-      image: row.image_url ?? IMG.hero,
+      image: toWebp(row.image_url ?? IMG.hero),
       price: Number(row.unit_price),
       qty: row.qty,
       options: row.note ?? row.product?.tagline ?? "Portion normale",

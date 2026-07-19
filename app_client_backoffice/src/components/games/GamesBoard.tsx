@@ -5,6 +5,7 @@ import BackButton from "@/components/navigation/BackButton";
 import Icon from "@/components/ui/Icon";
 import StatusBar from "@/components/device/StatusBar";
 import { colors } from "@/lib/theme";
+import { useToast } from "@/components/ui/Toast";
 import { claimGameReward, type GameKey, type ClaimResult } from "@/lib/game-actions";
 import SpinWheel from "./SpinWheel";
 import FoodQuiz from "./FoodQuiz";
@@ -14,27 +15,48 @@ import SlidePuzzle from "./SlidePuzzle";
 import TowerStack from "./TowerStack";
 import SimonChef from "./SimonChef";
 import Anagram from "./Anagram";
+import KidsQuiz from "./KidsQuiz";
+import KidsCount from "./KidsCount";
+import KidsAbc from "./KidsAbc";
+import TicTacToe from "./TicTacToe";
+import QuizBattle from "./QuizBattle";
+import Ludo from "./Ludo";
 
 type Level = "Facile" | "Moyen" | "Difficile";
+type Category = "Solo" | "Enfants" | "Multijoueur";
 export type GameMeta = {
-  key: GameKey;
+  id: string;
+  key?: GameKey; // seulement pour les jeux jouables (crédit de points)
   name: string;
   reward: string;
   grad: string;
   level: Level;
   icon: string;
+  cat: Category;
   isNew?: boolean;
+  soon?: boolean; // « bientôt disponible »
 };
 
 const GAMES: GameMeta[] = [
-  { key: "spin", name: "Roue de la chance", reward: "Jusqu'à 500 pts", grad: "linear-gradient(135deg,#FFE2B0,#FBC02D)", level: "Facile", icon: "🎡" },
-  { key: "scratch", name: "Carte à gratter", reward: "Jusqu'à 150 pts", grad: "linear-gradient(135deg,#FFC9B3,#F4682E)", level: "Facile", icon: "🎁" },
-  { key: "quiz", name: "Quiz gourmand", reward: "Jusqu'à 200 pts", grad: "linear-gradient(135deg,#B9E0C6,#1F8A5B)", level: "Moyen", icon: "❓" },
-  { key: "memory", name: "Jeu de mémoire", reward: "Jusqu'à 300 pts", grad: "linear-gradient(135deg,#B9CCF2,#2A6FDB)", level: "Moyen", icon: "🧠" },
-  { key: "anagram", name: "Anagramme culinaire", reward: "Jusqu'à 300 pts", grad: "linear-gradient(135deg,#F6C9A6,#E8814B)", level: "Moyen", icon: "🔤", isNew: true },
-  { key: "taquin", name: "Taquin culinaire", reward: "Jusqu'à 400 pts", grad: "linear-gradient(135deg,#C6B8E8,#8A4FBE)", level: "Difficile", icon: "🧩", isNew: true },
-  { key: "simon", name: "Séquence du chef", reward: "Jusqu'à 450 pts", grad: "linear-gradient(135deg,#F5B8C4,#E24C6E)", level: "Difficile", icon: "🎛️", isNew: true },
-  { key: "tower", name: "Empilage", reward: "Jusqu'à 500 pts", grad: "linear-gradient(135deg,#A6D8D2,#1F8A7E)", level: "Difficile", icon: "🧱", isNew: true },
+  // Solo — crédit de points quotidien
+  { id: "spin", key: "spin", name: "Roue de la chance", reward: "Jusqu'à 500 pts", grad: "linear-gradient(135deg,#FFE2B0,#FBC02D)", level: "Facile", icon: "🎡", cat: "Solo" },
+  { id: "scratch", key: "scratch", name: "Carte à gratter", reward: "Jusqu'à 150 pts", grad: "linear-gradient(135deg,#FFC9B3,#F4682E)", level: "Facile", icon: "🎁", cat: "Solo" },
+  { id: "quiz", key: "quiz", name: "Quiz gourmand", reward: "Jusqu'à 200 pts", grad: "linear-gradient(135deg,#B9E0C6,#1F8A5B)", level: "Moyen", icon: "❓", cat: "Solo" },
+  { id: "memory", key: "memory", name: "Jeu de mémoire", reward: "Jusqu'à 300 pts", grad: "linear-gradient(135deg,#B9CCF2,#2A6FDB)", level: "Moyen", icon: "🧠", cat: "Solo" },
+  { id: "anagram", key: "anagram", name: "Anagramme culinaire", reward: "Jusqu'à 300 pts", grad: "linear-gradient(135deg,#F6C9A6,#E8814B)", level: "Moyen", icon: "🔤", cat: "Solo", isNew: true },
+  { id: "taquin", key: "taquin", name: "Taquin culinaire", reward: "Jusqu'à 400 pts", grad: "linear-gradient(135deg,#C6B8E8,#8A4FBE)", level: "Difficile", icon: "🧩", cat: "Solo" },
+  { id: "simon", key: "simon", name: "Séquence du chef", reward: "Jusqu'à 450 pts", grad: "linear-gradient(135deg,#F5B8C4,#E24C6E)", level: "Difficile", icon: "🎛️", cat: "Solo" },
+  { id: "tower", key: "tower", name: "Empilage", reward: "Jusqu'à 500 pts", grad: "linear-gradient(135deg,#A6D8D2,#1F8A7E)", level: "Difficile", icon: "🧱", cat: "Solo" },
+
+  // Enfants — jeux éducatifs (crédit de points quotidien)
+  { id: "kidsquiz", key: "kidsquiz", name: "Quiz des petits", reward: "Jusqu'à 180 pts · fruits & légumes", grad: "linear-gradient(135deg,#FFD8A8,#FF922B)", level: "Facile", icon: "🍎", cat: "Enfants", isNew: true },
+  { id: "kidsmath", key: "kidsmath", name: "Compte les ingrédients", reward: "Jusqu'à 180 pts · calcul", grad: "linear-gradient(135deg,#B2F2BB,#2F9E44)", level: "Facile", icon: "🔢", cat: "Enfants" },
+  { id: "kidsabc", key: "kidsabc", name: "Abécédaire gourmand", reward: "Jusqu'à 180 pts · lettres", grad: "linear-gradient(135deg,#A5D8FF,#1C7ED6)", level: "Facile", icon: "🔤", cat: "Enfants" },
+
+  // Multijoueur — en local, à la même table
+  { id: "ludo", key: "ludo", name: "Ludo", reward: "Jusqu'à 200 pts · 2-4 joueurs", grad: "linear-gradient(135deg,#FFC078,#E8590C)", level: "Moyen", icon: "🎲", cat: "Multijoueur", isNew: true },
+  { id: "tictactoe", key: "tictactoe", name: "Morpion en duo", reward: "Jusqu'à 180 pts · 2 joueurs / IA", grad: "linear-gradient(135deg,#D0BFFF,#7048E8)", level: "Facile", icon: "⭕", cat: "Multijoueur" },
+  { id: "quizbattle", key: "quizbattle", name: "Quiz Battle", reward: "Jusqu'à 200 pts · duel", grad: "linear-gradient(135deg,#99E9F2,#1098AD)", level: "Moyen", icon: "⚔️", cat: "Multijoueur" },
 ];
 
 const LEVEL_COLOR: Record<Level, string> = {
@@ -43,7 +65,7 @@ const LEVEL_COLOR: Record<Level, string> = {
   Difficile: "#C4392B",
 };
 
-const FILTERS: ("Tous" | Level)[] = ["Tous", "Facile", "Moyen", "Difficile"];
+const FILTERS: ("Tous" | Category)[] = ["Tous", "Solo", "Enfants", "Multijoueur"];
 
 export default function GamesBoard({
   initialBalance,
@@ -52,6 +74,7 @@ export default function GamesBoard({
   initialBalance: number;
   initialPlayed: GameKey[];
 }) {
+  const toast = useToast();
   const [balance, setBalance] = useState(initialBalance);
   const [played, setPlayed] = useState<Set<GameKey>>(new Set(initialPlayed));
   const [active, setActive] = useState<GameKey | null>(null);
@@ -67,7 +90,7 @@ export default function GamesBoard({
   };
 
   const activeMeta = GAMES.find((g) => g.key === active) ?? null;
-  const visible = filter === "Tous" ? GAMES : GAMES.filter((g) => g.level === filter);
+  const visible = filter === "Tous" ? GAMES : GAMES.filter((g) => g.cat === filter);
 
   return (
     <div style={{ position: "absolute", inset: 0, background: "linear-gradient(180deg,#FBDDD0 0%,#FCEAE2 17%,#F6F5F4 30%)" }}>
@@ -133,29 +156,38 @@ export default function GamesBoard({
         {/* grid */}
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16, padding: "16px 24px 0" }}>
           {visible.map((g) => {
-            const done = played.has(g.key);
+            const done = g.key ? played.has(g.key) : false;
             return (
               <button
-                key={g.key}
-                onClick={() => setActive(g.key)}
+                key={g.id}
+                onClick={() => {
+                  if (g.soon || !g.key) {
+                    toast(`« ${g.name} » arrive bientôt 🎮`);
+                    return;
+                  }
+                  setActive(g.key);
+                }}
                 style={{ textAlign: "left", background: "#fff", borderRadius: 20, boxShadow: "0 8px 20px rgba(0,0,0,.07)", overflow: "hidden", border: "none", padding: 0, cursor: "pointer" }}
               >
-                <div style={{ height: 96, background: g.grad, display: "flex", alignItems: "center", justifyContent: "center", position: "relative", opacity: done ? 0.55 : 1 }}>
+                <div style={{ height: 96, background: g.grad, display: "flex", alignItems: "center", justifyContent: "center", position: "relative", opacity: done || g.soon ? 0.6 : 1 }}>
                   <span style={{ fontSize: 40, filter: "drop-shadow(0 4px 8px rgba(0,0,0,.2))" }}>{g.icon}</span>
                   {/* badge difficulté */}
                   <span style={{ position: "absolute", top: 8, left: 8, background: "rgba(255,255,255,.9)", color: LEVEL_COLOR[g.level], font: "700 10px var(--font)", padding: "3px 8px", borderRadius: 10 }}>
                     {g.level}
                   </span>
-                  {g.isNew && !done && (
+                  {g.soon ? (
+                    <span style={{ position: "absolute", top: 8, right: 8, background: "#1f1733", color: "#fff", font: "700 10px var(--font)", padding: "3px 8px", borderRadius: 10 }}>
+                      Bientôt
+                    </span>
+                  ) : g.isNew && !done ? (
                     <span style={{ position: "absolute", top: 8, right: 8, background: colors.brand, color: "#fff", font: "700 10px var(--font)", padding: "3px 8px", borderRadius: 10 }}>
                       NEW
                     </span>
-                  )}
-                  {done && (
+                  ) : done ? (
                     <span style={{ position: "absolute", top: 8, right: 8, background: "rgba(0,0,0,.45)", color: "#fff", font: "600 10px var(--font)", padding: "3px 8px", borderRadius: 10 }}>
                       Joué ✓
                     </span>
-                  )}
+                  ) : null}
                 </div>
                 <div style={{ padding: "12px 14px" }}>
                   <div style={{ font: "600 14px var(--font)", color: colors.ink }}>{g.name}</div>
@@ -189,6 +221,12 @@ export default function GamesBoard({
             {active === "tower" && <TowerStack alreadyPlayed={played.has("tower")} onWin={(score) => handleWin("tower", score)} />}
             {active === "simon" && <SimonChef alreadyPlayed={played.has("simon")} onWin={(score) => handleWin("simon", score)} />}
             {active === "anagram" && <Anagram alreadyPlayed={played.has("anagram")} onWin={(score) => handleWin("anagram", score)} />}
+            {active === "kidsquiz" && <KidsQuiz alreadyPlayed={played.has("kidsquiz")} onWin={(score) => handleWin("kidsquiz", score)} />}
+            {active === "kidsmath" && <KidsCount alreadyPlayed={played.has("kidsmath")} onWin={(score) => handleWin("kidsmath", score)} />}
+            {active === "kidsabc" && <KidsAbc alreadyPlayed={played.has("kidsabc")} onWin={(score) => handleWin("kidsabc", score)} />}
+            {active === "tictactoe" && <TicTacToe alreadyPlayed={played.has("tictactoe")} onWin={(score) => handleWin("tictactoe", score)} />}
+            {active === "quizbattle" && <QuizBattle alreadyPlayed={played.has("quizbattle")} onWin={(score) => handleWin("quizbattle", score)} />}
+            {active === "ludo" && <Ludo alreadyPlayed={played.has("ludo")} onWin={(score) => handleWin("ludo", score)} />}
           </div>
         </div>
       )}

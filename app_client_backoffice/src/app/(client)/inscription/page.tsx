@@ -1,6 +1,7 @@
 import Link from "next/link";
 import StatusBar from "@/components/device/StatusBar";
 import SignupForm from "@/components/auth/SignupForm";
+import GuestButton from "@/components/auth/GuestButton";
 import { colors } from "@/lib/theme";
 import { ASSET } from "@/data/images";
 
@@ -20,6 +21,7 @@ export default function SignUpPage() {
 
       <div style={{ padding: "24px 24px 40px" }}>
         <SignupForm />
+        <GuestButton />
 
         <div style={{ textAlign: "center", marginTop: 22, font: "400 13px var(--font)", color: "#888" }}>
           Vous avez déjà un compte ?{" "}

@@ -165,6 +165,22 @@ img {
   50% { transform: scale(1.12); opacity: 0.8; }
 }
 
+/* Notification "toast" (ajout au panier) — glisse depuis le bas. */
+@keyframes toastIn {
+  from { opacity: 0; transform: translateY(18px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* Fond + carte du pop-up d'offre. */
+@keyframes offerBackdropIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes offerSheetIn {
+  from { opacity: 0; transform: translateY(26px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
 /* Smooth page transition — each screen fades/slides in on navigation. */
 .pageEnter {
   position: absolute;

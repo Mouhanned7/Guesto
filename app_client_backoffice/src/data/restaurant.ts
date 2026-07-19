@@ -1,5 +1,6 @@
-import { createClient } from "@/lib/supabase/server";
-import { ASSET, IMG } from "./images";
+import { cache } from "react";
+import { createClient, getAuthUser } from "@/lib/supabase/server";
+import { ASSET, IMG, toWebp } from "./images";
 
 /**
  * Restaurant courant de l'App Client.
@@ -26,7 +27,9 @@ export interface RestaurantInfo {
   accentColor: string | null;
 }
 
-export async function getRestaurant(): Promise<RestaurantInfo> {
+// cache() : une seule requête restaurant par rendu, même si plusieurs
+// modules data l'appellent (catégories, produits, page…).
+export const getRestaurant = cache(async (): Promise<RestaurantInfo> => {
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("restaurant_summary")
@@ -46,8 +49,8 @@ export async function getRestaurant(): Promise<RestaurantInfo> {
     name: data.name,
     cuisine: data.cuisine ?? "",
     city: data.city ?? "",
-    logo: data.logo_url ?? ASSET.logo,
-    cover: data.cover_url ?? IMG.hero,
+    logo: toWebp(data.logo_url ?? ASSET.logo),
+    cover: toWebp(data.cover_url ?? IMG.hero),
     table: TABLE_LABEL,
     mode: "Sur place",
     phone: data.phone ?? "",
@@ -55,7 +58,7 @@ export async function getRestaurant(): Promise<RestaurantInfo> {
     reviewCount: Number(data.review_count) || 0,
     accentColor: data.accent_color,
   };
-}
+});
 
 export interface CurrentUser {
   id: string | null;
@@ -68,12 +71,16 @@ export interface CurrentUser {
   isGuest: boolean;
 }
 
+// Photo par défaut de l'App Client (avant que le client n'en choisisse une
+// depuis /profil). Utilisée pour les invités et comme repli.
+const CLIENT_AVATAR = "/assets/avatar.svg";
+
 const GUEST: CurrentUser = {
   id: null,
   name: "Invité",
   firstName: "Invité",
   email: "",
-  avatar: IMG.avatarWoman,
+  avatar: CLIENT_AVATAR,
   points: 0,
   table: TABLE_LABEL,
   isGuest: true,
@@ -82,28 +89,35 @@ const GUEST: CurrentUser = {
 /**
  * Client connecté (Supabase Auth) + solde de points, ou un profil "Invité"
  * quand personne n'est connecté — commander sans compte reste possible.
+ *
+ * Une session ANONYME (« continuer en tant qu'invité ») est traitée comme un
+ * invité : nom « Invité » (ou le nom qu'il s'est donné dans /profil), aucun
+ * email affiché, isGuest = true. On ne montre jamais un nom/email de compte
+ * réel tant que le client n'a pas créé de vrai compte.
  */
-export async function getCurrentUser(): Promise<CurrentUser> {
+export const getCurrentUser = cache(async (): Promise<CurrentUser> => {
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getAuthUser();
   if (!user) return GUEST;
+
+  const isAnon = user.is_anonymous === true;
 
   const [{ data: profile }, { data: balance }] = await Promise.all([
     supabase.from("profiles").select("full_name, avatar_url, email").eq("id", user.id).single(),
     supabase.rpc("points_balance", { p_profile: user.id }),
   ]);
 
-  const name = profile?.full_name ?? user.email ?? "Client";
+  const chosenName = profile?.full_name?.trim();
+  const name = isAnon ? chosenName || "Invité" : chosenName || user.email || "Client";
+
   return {
     id: user.id,
     name,
     firstName: name.split(" ")[0],
-    email: profile?.email ?? user.email ?? "",
-    avatar: profile?.avatar_url ?? IMG.avatarWoman,
+    email: isAnon ? "" : (profile?.email ?? user.email ?? ""),
+    avatar: profile?.avatar_url ? toWebp(profile.avatar_url) : CLIENT_AVATAR,
     points: Number(balance) || 0,
     table: TABLE_LABEL,
-    isGuest: false,
+    isGuest: isAnon,
   };
-}
+});

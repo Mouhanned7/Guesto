@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 import type { Product, Review } from "@/lib/types";
@@ -11,8 +12,9 @@ import FavoriteButton from "@/components/menu/FavoriteButton";
 import QtyStepper from "@/components/ui/QtyStepper";
 import HomeIndicator from "@/components/device/HomeIndicator";
 import StatusBar from "@/components/device/StatusBar";
+import { useToast } from "@/components/ui/Toast";
 
-type Similar = { name: string; kitchen: string; price: number; image: string };
+type Similar = { slug: string; name: string; kitchen: string; price: number; image: string };
 type RestaurantInfo = { name: string; mode: string; table: string };
 
 export default function ProductDetails({
@@ -31,16 +33,23 @@ export default function ProductDetails({
   initialFavorite?: boolean;
 }) {
   const router = useRouter();
+  const toast = useToast();
   const [cartError, setCartError] = useState<string | null>(null);
   const [qty, setQty] = useState(1);
   const [adding, startAdding] = useTransition();
+  const [descOpen, setDescOpen] = useState(false);
 
-  // Ajout réel à la sélection de la table (Supabase) puis ouverture du panier.
+  // Ajout réel à la sélection de la table (Supabase) : on reste sur la page et
+  // on affiche une notification avec un raccourci vers le panier.
   const handleAddToCart = () => {
     startAdding(async () => {
       const res = await addToCart(product.id, qty);
       if (res.error) setCartError(res.error);
-      else router.push("/panier");
+      else
+        toast(`${res.qty ?? qty}× ${product.name} dans le panier`, {
+          href: "/panier",
+          actionLabel: "Voir le panier",
+        });
     });
   };
 
@@ -76,7 +85,7 @@ export default function ProductDetails({
           onClick={() => { setActive(0); setGalleryOpen(true); }}
           role="button"
           aria-label="Voir les photos en plein écran"
-          style={{ position: "absolute", right: -70, top: 120, width: 280, height: 280, borderRadius: "50%", overflow: "hidden", boxShadow: "0 16px 40px rgba(0,0,0,.15)", cursor: "pointer", zIndex: 2 }}
+          style={{ position: "absolute", right: -58, top: 104, width: 216, height: 216, borderRadius: "50%", overflow: "hidden", boxShadow: "0 16px 40px rgba(0,0,0,.15)", cursor: "pointer", zIndex: 2 }}
         >
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={product.image} alt={product.name} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
@@ -94,7 +103,7 @@ export default function ProductDetails({
             >
               <Icon name="chevronLeft" size={20} color="#222" strokeWidth={2.2} />
             </button>
-            <span style={{ font: "600 20px var(--font)", color: colors.ink }}>Details</span>
+            <span style={{ font: "600 20px var(--font)", color: colors.ink }}>Détails</span>
             <div style={{ width: 40, height: 40, borderRadius: "50%", overflow: "hidden", boxShadow: "0 0 0 2px #fff, 0 4px 12px rgba(0,0,0,.12)" }}>
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={avatar} alt="Profil" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
@@ -107,24 +116,38 @@ export default function ProductDetails({
             <div style={{ display: "flex", alignItems: "center", gap: 5, marginTop: 10 }}>
               <Icon name="star" size={15} color={colors.star} />
               <span style={{ font: "600 13px var(--font)", color: "#222" }}>{product.rating.toFixed(1)}</span>
-              <span style={{ font: "400 13px var(--font)", color: colors.inkMute }}>({product.reviewCount} reviews)</span>
+              <span style={{ font: "400 13px var(--font)", color: colors.inkMute }}>({product.reviewCount} avis)</span>
             </div>
             <div style={{ marginTop: 16, font: "400 13px var(--font)", color: colors.inkMute }}>Restaurant</div>
             <div style={{ font: "600 17px var(--font)", color: colors.ink, marginTop: 2 }}>{restaurant.name}</div>
-            <div style={{ marginTop: 14, font: "400 13px var(--font)", color: colors.inkMute }}>Price</div>
+            <div style={{ marginTop: 14, font: "400 13px var(--font)", color: colors.inkMute }}>Prix</div>
             <div style={{ font: "700 19px var(--font)", color: colors.brand, marginTop: 2 }}>{price(product.price)}</div>
           </div>
 
           {/* quantity */}
           <div style={{ padding: "18px 24px 0" }}>
-            <div style={{ font: "400 13px var(--font)", color: colors.inkMute }}>Quantity</div>
+            <div style={{ font: "400 13px var(--font)", color: colors.inkMute }}>Quantité</div>
             <QtyStepper initial={1} onChange={setQty} />
           </div>
 
+          {/* Contenu détaillé sur une carte blanche, nettement sous la photo
+              ronde (jamais par-dessus l'image). */}
+          <div style={{ position: "relative", zIndex: 5, background: "#fff", marginTop: 34, borderTopLeftRadius: 28, borderTopRightRadius: 28, boxShadow: "0 -10px 26px rgba(23,19,28,.06)", paddingTop: 8 }}>
           {/* description */}
           <div style={{ padding: "18px 24px 0" }}>
-            <p style={{ margin: 0, font: "400 13px/1.65 var(--font)", color: "#8a8a8a" }}>
-              {product.description} <span style={{ color: colors.brand }}>Read More. . .</span>
+            <div style={{ font: "600 16px var(--font)", color: colors.ink, marginBottom: 8 }}>Description</div>
+            <p style={{ margin: 0, font: "400 13px/1.65 var(--font)", color: "#6f6f6f" }}>
+              {descOpen || product.description.length <= 140
+                ? product.description
+                : `${product.description.slice(0, 140).trimEnd()}… `}
+              {product.description.length > 140 && (
+                <button
+                  onClick={() => setDescOpen((o) => !o)}
+                  style={{ color: colors.brand, font: "600 13px var(--font)", background: "none", padding: 0 }}
+                >
+                  {descOpen ? "Voir moins" : "Lire la suite"}
+                </button>
+              )}
             </p>
           </div>
 
@@ -159,7 +182,7 @@ export default function ProductDetails({
                 <div key={r.id} style={{ background: "#fff", borderRadius: 18, padding: "13px 15px", boxShadow: "0 6px 16px rgba(0,0,0,.05)" }}>
                   <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
                     {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={r.avatar} alt={r.author} style={{ width: 34, height: 34, borderRadius: "50%", objectFit: "cover" }} />
+                    <img loading="lazy" decoding="async" src={r.avatar} alt={r.author} style={{ width: 34, height: 34, borderRadius: "50%", objectFit: "cover" }} />
                     <div style={{ flex: 1 }}>
                       <div style={{ font: "600 13px var(--font)", color: colors.ink }}>{r.author}</div>
                       <div style={{ font: "500 11px var(--font)", color: colors.inkMute }}>{r.date}</div>
@@ -175,25 +198,29 @@ export default function ProductDetails({
             </div>
           </div>
 
-          {/* similar */}
-          <div style={{ padding: "18px 24px 0" }}>
-            <div style={{ font: "600 16px var(--font)", color: colors.ink, marginBottom: 14 }}>Similar Dishes</div>
-            <div style={{ display: "flex", gap: 14 }}>
-              {similar.map((s) => (
-                <div key={s.name} style={{ flex: 1, display: "flex", alignItems: "center", gap: 10, background: "#fff", borderRadius: 18, boxShadow: "0 6px 18px rgba(0,0,0,.08)", padding: 10 }}>
-                  <div style={{ width: 52, height: 52, borderRadius: "50%", overflow: "hidden", flex: "none" }}>
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={s.image} alt={s.name} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
-                  </div>
-                  <div>
-                    <div style={{ font: "600 13px var(--font)", color: colors.ink }}>{s.name}</div>
-                    <div style={{ font: "400 11px var(--font)", color: colors.inkMute, margin: "2px 0 4px" }}>{s.kitchen}</div>
-                    <div style={{ font: "700 13px var(--font)", color: colors.brand }}>{price(s.price)}</div>
-                  </div>
-                </div>
-              ))}
+          {/* similar — plats de la même catégorie, cliquables */}
+          {similar.length > 0 && (
+            <div style={{ padding: "18px 0 0 24px" }}>
+              <div style={{ font: "600 16px var(--font)", color: colors.ink, marginBottom: 14 }}>Plats similaires</div>
+              <div className="noscroll" style={{ display: "flex", gap: 14, overflowX: "auto", paddingRight: 24, paddingBottom: 4 }}>
+                {similar.map((s) => (
+                  <Link key={s.slug} href={`/produit/${s.slug}`} style={{ flex: "0 0 auto", width: 210, display: "flex", alignItems: "center", gap: 10, background: "#fff", borderRadius: 18, boxShadow: "0 6px 18px rgba(0,0,0,.08)", padding: 10 }}>
+                    <div style={{ width: 52, height: 52, borderRadius: "50%", overflow: "hidden", flex: "none" }}>
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img loading="lazy" decoding="async" src={s.image} alt={s.name} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+                    </div>
+                    <div style={{ minWidth: 0 }}>
+                      <div style={{ font: "600 13px var(--font)", color: colors.ink, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{s.name}</div>
+                      <div style={{ font: "400 11px var(--font)", color: colors.inkMute, margin: "2px 0 4px" }}>{s.kitchen}</div>
+                      <div style={{ font: "700 13px var(--font)", color: colors.brand }}>{price(s.price)}</div>
+                    </div>
+                  </Link>
+                ))}
+              </div>
             </div>
+          )}
           </div>
+          {/* fin carte blanche détaillée */}
         </div>
       </div>
 
@@ -211,7 +238,7 @@ export default function ProductDetails({
           style={{ flex: 1, height: 58, borderRadius: 30, border: `1.5px solid ${colors.brand}`, background: colors.brand, color: "#fff", font: "600 15px var(--font)", display: "flex", alignItems: "center", justifyContent: "center", gap: 7, opacity: adding ? 0.6 : 1 }}
         >
           <Icon name="cart" size={19} color="#fff" strokeWidth={1.8} />
-          {adding ? "Ajout…" : "Add to Cart"}
+          {adding ? "Ajout…" : "Ajouter au panier"}
         </button>
       </div>
 
@@ -288,7 +315,7 @@ export default function ProductDetails({
               >
                 {m.type === "image" ? (
                   /* eslint-disable-next-line @next/next/no-img-element */
-                  <img src={m.src} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+                  <img loading="lazy" decoding="async" src={m.src} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
                 ) : (
                   <>
                     <video src={m.src} muted style={{ width: "100%", height: "100%", objectFit: "cover" }} />

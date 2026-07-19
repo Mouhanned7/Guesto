@@ -25,6 +25,7 @@ export default function RatingView({
   const [dishRatings, setDishRatings] = useState<number[]>(dishes.map(() => 5));
   const [comment, setComment] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [hint, setHint] = useState(true);
   const [saving, startSaving] = useTransition();
 
   const setDish = (idx: number, v: number) =>
@@ -66,6 +67,20 @@ export default function RatingView({
         </div>
 
         <div style={{ padding: "22px 24px 0" }}>
+          {hint && (
+            <div style={{ position: "relative", display: "flex", alignItems: "center", gap: 10, background: "#FFF6DF", borderRadius: 14, padding: "12px 42px 12px 14px", marginBottom: 16 }}>
+              <span style={{ fontSize: 20 }}>🎁</span>
+              <span style={{ font: "600 13px var(--font)", color: colors.ink }}>Notez le produit pour gagner 20 points</span>
+              <button
+                type="button"
+                onClick={() => setHint(false)}
+                aria-label="Masquer"
+                style={{ position: "absolute", right: 10, top: 10, width: 24, height: 24, borderRadius: "50%", background: "rgba(0,0,0,.06)", color: colors.inkMute, font: "600 13px var(--font)", lineHeight: 0, display: "flex", alignItems: "center", justifyContent: "center" }}
+              >
+                ✕
+              </button>
+            </div>
+          )}
           <RateCard label="Restaurant" value={restaurant} onChange={setRestaurant} />
           <RateCard label="Service" value={service} onChange={setService} mb={20} />
 
@@ -78,7 +93,7 @@ export default function RatingView({
             <div key={d.name} style={{ display: "flex", alignItems: "center", gap: 13, background: "#fff", borderRadius: 16, boxShadow: "0 6px 16px rgba(0,0,0,.06)", padding: "11px 14px", marginBottom: 12 }}>
               <div style={{ width: 46, height: 46, borderRadius: 12, overflow: "hidden", flex: "none" }}>
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={d.image} alt={d.name} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+                <img loading="lazy" decoding="async" src={d.image} alt={d.name} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
               </div>
               <div style={{ flex: 1 }}>
                 <div style={{ font: "600 14px var(--font)", color: colors.ink }}>{d.name}</div>

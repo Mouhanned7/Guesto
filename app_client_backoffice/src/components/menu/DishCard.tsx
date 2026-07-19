@@ -4,6 +4,7 @@ import { colors } from "@/lib/theme";
 import { price } from "@/lib/format";
 import Icon from "@/components/ui/Icon";
 import FavoriteButton from "@/components/menu/FavoriteButton";
+import AddToCartButton from "@/components/menu/AddToCartButton";
 
 /**
  * Immersive dish card: full-bleed photo with a dark gradient, rating pill
@@ -41,7 +42,7 @@ export default function DishCard({
       }}
     >
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={product.image} alt={product.name} style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover" }} />
+      <img loading="lazy" decoding="async" src={product.image} alt={product.name} style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover" }} />
       <div style={{ position: "absolute", inset: 0, background: "linear-gradient(180deg, rgba(15,10,8,.18) 0%, rgba(15,10,8,0) 34%, rgba(15,10,8,.42) 64%, rgba(12,8,6,.9) 100%)" }} />
 
       {/* rating pill */}
@@ -67,9 +68,7 @@ export default function DishCard({
           <div style={{ font: "600 14px var(--font)", color: "#fff", lineHeight: 1.25, marginBottom: 5 }}>{product.name}</div>
           <div style={{ font: "800 16px var(--font)", color: "#fff" }}>{price(product.price)}</div>
         </div>
-        <div style={{ width: 30, height: 30, borderRadius: 10, background: colors.brand, display: "flex", alignItems: "center", justifyContent: "center", flex: "none", boxShadow: "0 6px 14px rgba(244,104,46,.5)" }}>
-          <Icon name="plus" size={15} color="#fff" strokeWidth={2.6} />
-        </div>
+        <AddToCartButton productId={product.id} productName={product.name} />
       </div>
     </Link>
   );

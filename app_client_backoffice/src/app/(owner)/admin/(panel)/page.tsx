@@ -1,12 +1,18 @@
 import type { ReactNode } from "react";
+import Link from "next/link";
 import { colors } from "@/lib/theme";
 import { price } from "@/lib/format";
 import { getOwner, getDashboardStats } from "@/data/admin";
 
 const card: React.CSSProperties = { background: "#fff", borderRadius: 18, boxShadow: "0 8px 24px rgba(23,19,28,.05)" };
 
-export default async function DashboardPage() {
-  const [owner, stats] = await Promise.all([getOwner(), getDashboardStats()]);
+export default async function DashboardPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
+}) {
+  const days = (await searchParams).periode === "30" ? 30 : 7;
+  const [owner, stats] = await Promise.all([getOwner(), getDashboardStats(days as 7 | 30)]);
   const live = stats.liveOrders.slice(0, 3);
 
   const split = stats.paymentSplit;
@@ -34,8 +40,8 @@ export default async function DashboardPage() {
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
             <span style={{ font: "700 16px var(--font)", color: "#1A1520" }}>Ventes</span>
             <div style={{ display: "flex", gap: 6 }}>
-              <span style={{ padding: "6px 13px", borderRadius: 11, background: colors.brand, color: "#fff", font: "600 12px var(--font)" }}>7 jours</span>
-              <span style={{ padding: "6px 13px", borderRadius: 11, background: "#F5F3F1", color: "#9A9299", font: "600 12px var(--font)" }}>30 jours</span>
+              <Link href="/admin" style={{ padding: "6px 13px", borderRadius: 11, background: days === 7 ? colors.brand : "#F5F3F1", color: days === 7 ? "#fff" : "#9A9299", font: "600 12px var(--font)" }}>7 jours</Link>
+              <Link href="/admin?periode=30" style={{ padding: "6px 13px", borderRadius: 11, background: days === 30 ? colors.brand : "#F5F3F1", color: days === 30 ? "#fff" : "#9A9299", font: "600 12px var(--font)" }}>30 jours</Link>
             </div>
           </div>
           <div style={{ display: "flex", alignItems: "flex-end", gap: 16, height: 190, marginTop: 22, padding: "0 4px" }}>
@@ -51,7 +57,7 @@ export default async function DashboardPage() {
         <div style={{ ...card, padding: 22 }}>
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
             <span style={{ font: "700 16px var(--font)", color: "#1A1520" }}>Commandes en cours</span>
-            <span style={{ font: "600 12px var(--font)", color: colors.brand }}>Voir tout</span>
+            <Link href="/admin/tables" style={{ font: "600 12px var(--font)", color: colors.brand }}>Voir tout</Link>
           </div>
           <div style={{ display: "flex", flexDirection: "column", gap: 11, marginTop: 16 }}>
             {live.length === 0 && (
@@ -90,7 +96,7 @@ export default async function DashboardPage() {
             {stats.perServer.map((s) => (
               <div key={s.name} style={{ display: "flex", alignItems: "center", gap: 12 }}>
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={s.avatar} alt={s.name} style={{ width: 32, height: 32, borderRadius: 9, objectFit: "cover" }} />
+                <img loading="lazy" decoding="async" src={s.avatar} alt={s.name} style={{ width: 32, height: 32, borderRadius: 9, objectFit: "cover" }} />
                 <span style={{ font: "600 13px var(--font)", color: "#1A1520", width: 64 }}>{s.name}</span>
                 <div style={{ flex: 1, height: 9, borderRadius: 5, background: "#F0ECE8", overflow: "hidden" }}>
                   <div style={{ width: `${s.pct}%`, height: "100%", background: s.warn ? colors.brand2 : colors.brand, borderRadius: 5 }} />

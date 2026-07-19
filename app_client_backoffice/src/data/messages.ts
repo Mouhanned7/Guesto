@@ -1,4 +1,4 @@
-import { createClient } from "@/lib/supabase/server";
+import { createClient, getAuthUser } from "@/lib/supabase/server";
 
 /**
  * Fil de discussion du client courant avec LE SERVEUR de sa table
@@ -61,9 +61,7 @@ export async function getAssignedServer(): Promise<AssignedServer | null> {
 /** Nombre de messages non lus (envoyés par le serveur, pas encore lus). */
 export async function getUnreadMessageCount(): Promise<number> {
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getAuthUser();
   if (!user) return 0;
 
   const { data: threads } = await supabase.from("chat_threads").select("id").eq("client_id", user.id);
@@ -90,10 +88,7 @@ export async function getThreadMessages(): Promise<ChatThreadData> {
     .single();
   const restaurantId = (restaurant?.id as string) ?? null;
 
-  const [server, { data: { user } }] = await Promise.all([
-    getAssignedServer(),
-    supabase.auth.getUser(),
-  ]);
+  const [server, user] = await Promise.all([getAssignedServer(), getAuthUser()]);
 
   if (!user || !restaurantId) return { threadId: null, server, messages: [] };
 

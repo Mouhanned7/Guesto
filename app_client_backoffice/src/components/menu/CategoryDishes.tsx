@@ -4,11 +4,8 @@ import { useMemo, useState } from "react";
 import type { Product } from "@/lib/types";
 import { colors } from "@/lib/theme";
 import Icon from "@/components/ui/Icon";
+import BackButton from "@/components/navigation/BackButton";
 import DishCard from "@/components/menu/DishCard";
-
-/** Filtres rapides — cohérents avec les plats (piquant, végé, mis en avant). */
-const FILTERS = ["Tout", "Épicé", "Végé", "Top"] as const;
-type Filter = (typeof FILTERS)[number];
 
 /** Options de tri applicables à n'importe quelle catégorie. */
 const SORTS = [
@@ -20,29 +17,11 @@ const SORTS = [
 ] as const;
 type SortKey = (typeof SORTS)[number]["key"];
 
-// Mots-clés pour classer un plat à partir de ses ingrédients / description.
-const SPICY = ["harissa", "piment", "épic", "epic", "spicy", "pimen", "chili", "merguez", "arrabiata"];
-const MEAT = [
-  "viande", "poulet", "boeuf", "bœuf", "agneau", "mouton", "merguez", "jambon", "charcut",
-  "kefta", "steak", "escalope", "saucisse", "dinde", "canard", "veau", "lard", "bacon",
-  "thon", "poisson", "crevette", "calmar", "calamar", "poulpe", "seiche", "fruits de mer",
-  "saumon", "sardine", "anchois", "gambas", "moule", "huître", "huitre",
-];
-
 function haystack(p: Product): string {
   return [
     p.name, p.tagline ?? "", p.description ?? "", p.badge ?? "",
     ...(p.ingredients ?? []), ...(p.allergens ?? []),
   ].join(" ").toLowerCase();
-}
-
-function matchFilter(p: Product, f: Filter): boolean {
-  if (f === "Tout") return true;
-  const h = haystack(p);
-  if (f === "Épicé") return SPICY.some((k) => h.includes(k));
-  if (f === "Végé") return !MEAT.some((k) => h.includes(k));
-  if (f === "Top") return Boolean(p.popular) || p.rating >= 4.5;
-  return true;
 }
 
 function sortDishes(list: Product[], key: SortKey): Product[] {
@@ -67,50 +46,44 @@ function sortDishes(list: Product[], key: SortKey): Product[] {
 export default function CategoryDishes({
   dishes,
   favoriteIds,
+  categoryName = "",
 }: {
   dishes: Product[];
   favoriteIds: string[];
+  categoryName?: string;
 }) {
-  const [filter, setFilter] = useState<Filter>("Tout");
+  const [query, setQuery] = useState("");
   const [sort, setSort] = useState<SortKey>("popular");
   const [sortOpen, setSortOpen] = useState(false);
 
   const favSet = useMemo(() => new Set(favoriteIds), [favoriteIds]);
-  const visible = useMemo(
-    () => sortDishes(dishes.filter((p) => matchFilter(p, filter)), sort),
-    [dishes, filter, sort],
-  );
+  const visible = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    const filtered = q ? dishes.filter((p) => haystack(p).includes(q)) : dishes;
+    return sortDishes(filtered, sort);
+  }, [dishes, query, sort]);
   const sortLabel = SORTS.find((s) => s.key === sort)!.label;
 
   return (
     <>
-      {/* filter chips */}
-      <div style={{ display: "flex", gap: 10, padding: "18px 24px 0", overflowX: "auto" }} className="noscroll">
-        {FILTERS.map((f) => {
-          const on = f === filter;
-          return (
-            <button
-              key={f}
-              onClick={() => setFilter(f)}
-              style={{
-                flex: "none",
-                height: 34,
-                padding: "0 16px",
-                display: "flex",
-                alignItems: "center",
-                borderRadius: 18,
-                border: "none",
-                cursor: "pointer",
-                background: on ? colors.brand : "#fff",
-                color: on ? "#fff" : "#7a7a7a",
-                font: "600 13px var(--font)",
-                boxShadow: on ? "0 6px 14px rgba(244,104,46,.3)" : "0 4px 12px rgba(0,0,0,.05)",
-              }}
-            >
-              {f}
+      {/* header : retour + barre de recherche pleine largeur (remplace le titre) */}
+      <div style={{ display: "flex", alignItems: "center", gap: 12, padding: "14px 24px 0" }}>
+        <BackButton />
+        <div style={{ flex: 1, height: 44, background: "#fff", borderRadius: 14, display: "flex", alignItems: "center", gap: 10, padding: "0 14px", boxShadow: "0 4px 12px rgba(0,0,0,.06)" }}>
+          <Icon name="search" size={18} color={colors.inkMute} strokeWidth={1.9} />
+          <input
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder={categoryName ? `Rechercher dans ${categoryName}…` : "Rechercher un plat…"}
+            aria-label="Rechercher un plat"
+            style={{ flex: 1, border: "none", outline: "none", background: "transparent", font: "500 14px var(--font)", color: colors.ink }}
+          />
+          {query && (
+            <button onClick={() => setQuery("")} aria-label="Effacer" style={{ lineHeight: 0, color: colors.inkMute, font: "600 16px var(--font)" }}>
+              ✕
             </button>
-          );
-        })}
+          )}
+        </div>
       </div>
 
       {/* count + sort */}
@@ -129,7 +102,6 @@ export default function CategoryDishes({
 
         {sortOpen && (
           <>
-            {/* backdrop pour fermer au clic extérieur */}
             <div onClick={() => setSortOpen(false)} style={{ position: "fixed", inset: 0, zIndex: 20 }} />
             <div style={{ position: "absolute", top: 44, right: 24, zIndex: 21, width: 200, background: "#fff", borderRadius: 16, boxShadow: "0 14px 34px rgba(0,0,0,.16)", overflow: "hidden", padding: 6 }}>
               {SORTS.map((s) => {
@@ -169,7 +141,7 @@ export default function CategoryDishes({
       <div className="noscroll" style={{ flex: 1, overflowY: "auto", padding: "16px 24px 100px" }}>
         {visible.length === 0 ? (
           <div style={{ textAlign: "center", padding: "40px 20px", font: "500 13px var(--font)", color: colors.inkMute }}>
-            Aucun plat ne correspond à ce filtre.
+            Aucun plat ne correspond à votre recherche.
           </div>
         ) : (
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14 }}>

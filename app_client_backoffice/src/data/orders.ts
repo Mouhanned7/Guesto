@@ -1,5 +1,5 @@
-import { createClient } from "@/lib/supabase/server";
-import { IMG } from "./images";
+import { createClient, getAuthUser } from "@/lib/supabase/server";
+import { IMG, toWebp } from "./images";
 
 /**
  * Dernière commande du client courant (tous statuts sauf annulée), avec ses
@@ -23,9 +23,7 @@ export interface LatestOrder {
 
 export async function getLatestOrder(): Promise<LatestOrder | null> {
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getAuthUser();
   if (!user) return null;
 
   const { data: order } = await supabase
@@ -46,7 +44,7 @@ export async function getLatestOrder(): Promise<LatestOrder | null> {
 
   const dishes: OrderDish[] = (items ?? []).map((it) => ({
     name: it.product_name as string,
-    image: (it.image_url as string) ?? IMG.food1,
+    image: toWebp((it.image_url as string) ?? IMG.food1),
   }));
 
   return {

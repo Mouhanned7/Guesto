@@ -1,4 +1,5 @@
 import PhoneFrame from "@/components/device/PhoneFrame";
+import { ToastProvider } from "@/components/ui/Toast";
 
 /** Wraps every client screen in the mobile viewport shell. */
 export default function ClientLayout({
@@ -6,5 +7,9 @@ export default function ClientLayout({
 }: {
   children: React.ReactNode;
 }) {
-  return <PhoneFrame>{children}</PhoneFrame>;
+  return (
+    <PhoneFrame>
+      <ToastProvider>{children}</ToastProvider>
+    </PhoneFrame>
+  );
 }

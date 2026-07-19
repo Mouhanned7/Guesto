@@ -26,8 +26,8 @@ export default async function ProductPage({
 
   const similar = sameCategory
     .filter((p) => p.id !== product.id)
-    .slice(0, 2)
-    .map((p) => ({ name: p.name, kitchen: restaurant.name, price: p.price, image: p.image }));
+    .slice(0, 3)
+    .map((p) => ({ slug: p.slug, name: p.name, kitchen: restaurant.name, price: p.price, image: p.image }));
 
   return (
     <ProductDetails

@@ -1,6 +1,6 @@
 import type { Product } from "@/lib/types";
-import { createClient } from "@/lib/supabase/server";
-import { IMG } from "./images";
+import { createClient, getAuthUser } from "@/lib/supabase/server";
+import { IMG, toWebp } from "./images";
 
 /**
  * Favoris de l'utilisateur courant (compte ou invité anonyme).
@@ -33,7 +33,7 @@ const toProduct = (row: FavRow): Product | null => {
     price: Number(p.price),
     rating: Number(p.avg_rating) || 4.5,
     reviewCount: Number(p.review_count) || 0,
-    image: p.image_url ?? IMG.food1,
+    image: toWebp(p.image_url ?? IMG.food1),
     description: "",
     ingredients: [],
     allergens: [],
@@ -43,9 +43,7 @@ const toProduct = (row: FavRow): Product | null => {
 /** Liste des plats favoris (Product[]) de l'utilisateur courant. */
 export async function getFavorites(): Promise<Product[]> {
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getAuthUser();
   if (!user) return [];
 
   const { data, error } = await supabase
@@ -65,9 +63,7 @@ export async function getFavorites(): Promise<Product[]> {
 /** Ensemble des product_id favoris (pour cocher les cœurs dans les listes). */
 export async function getFavoriteIds(): Promise<Set<string>> {
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getAuthUser();
   if (!user) return new Set();
 
   const { data } = await supabase.from("favorites").select("product_id").eq("profile_id", user.id);
@@ -77,9 +73,7 @@ export async function getFavoriteIds(): Promise<Set<string>> {
 /** Un produit donné est-il dans les favoris de l'utilisateur courant ? */
 export async function isFavorite(productId: string): Promise<boolean> {
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getAuthUser();
   if (!user) return false;
 
   const { data } = await supabase

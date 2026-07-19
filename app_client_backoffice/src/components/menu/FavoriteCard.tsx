@@ -20,7 +20,7 @@ export default function FavoriteCard({
     >
       <div style={{ width: 76, height: 76, borderRadius: 16, overflow: "hidden", flex: "none" }}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={product.image} alt={product.name} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+        <img loading="lazy" decoding="async" src={product.image} alt={product.name} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
       </div>
       <div style={{ flex: 1 }}>
         <div style={{ font: "600 15px var(--font)", color: colors.ink }}>{product.name}</div>

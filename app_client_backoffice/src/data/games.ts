@@ -1,4 +1,4 @@
-import { createClient } from "@/lib/supabase/server";
+import { createClient, getAuthUser } from "@/lib/supabase/server";
 import { getCurrentUser } from "./restaurant";
 
 /**
@@ -14,7 +14,13 @@ export type GameKey =
   | "taquin"
   | "tower"
   | "simon"
-  | "anagram";
+  | "anagram"
+  | "kidsquiz"
+  | "kidsmath"
+  | "kidsabc"
+  | "tictactoe"
+  | "quizbattle"
+  | "ludo";
 
 export interface GamesState {
   balance: number;
@@ -22,11 +28,11 @@ export interface GamesState {
 }
 
 export async function getGamesState(): Promise<GamesState> {
-  const [user, supabase] = await Promise.all([getCurrentUser(), createClient()]);
-
-  const {
-    data: { user: authUser },
-  } = await supabase.auth.getUser();
+  const [user, supabase, authUser] = await Promise.all([
+    getCurrentUser(),
+    createClient(),
+    getAuthUser(),
+  ]);
 
   let playedToday: GameKey[] = [];
   if (authUser) {

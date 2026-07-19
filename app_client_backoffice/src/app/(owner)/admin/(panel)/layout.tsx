@@ -1,15 +1,22 @@
 import { redirect } from "next/navigation";
 import AdminSidebar from "@/components/admin/AdminSidebar";
 import { getOwner } from "@/data/admin";
-import { getOwnerSession } from "@/lib/session";
+import { getSession } from "@/lib/session";
 
 /** Desktop back-office shell: dark sidebar + light content with a top header. */
 export default async function PanelLayout({ children }: { children: React.ReactNode }) {
   // Defense in depth: the proxy already gates /admin/*, but re-verify at render
-  // (session valide ET rôle owner).
-  if (!(await getOwnerSession())) redirect("/admin/login");
-
-  const owner = await getOwner();
+  // (session valide ET rôle owner). Session et profil owner sont résolus en
+  // parallèle — getOwner échoue sans session, d'où le catch → redirect.
+  // Session non-owner (ex. client Google) → /admin/acces-refuse et non
+  // /admin/login : le proxy renvoie toute session connectée de /admin/login
+  // vers /admin, ce qui bouclerait à l'infini.
+  const [session, owner] = await Promise.all([
+    getSession(),
+    getOwner().catch(() => null),
+  ]);
+  if (!session) redirect("/admin/login");
+  if (session.role !== "owner" || !owner) redirect("/admin/acces-refuse");
   const today = new Date().toLocaleDateString("fr-FR", {
     weekday: "long",
     day: "numeric",

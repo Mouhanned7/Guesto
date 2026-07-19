@@ -1,5 +1,5 @@
-import { createClient } from "@/lib/supabase/server";
-import { IMG } from "./images";
+import { createClient, getAuthUser } from "@/lib/supabase/server";
+import { IMG, toWebp } from "./images";
 
 export interface Visit {
   orderId: string;
@@ -16,9 +16,7 @@ export interface Visit {
  */
 export async function getVisitHistory(): Promise<Visit[]> {
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getAuthUser();
   if (!user) return [];
 
   const { data, error } = await supabase
@@ -60,7 +58,7 @@ export async function getVisitHistory(): Promise<Visit[]> {
     .map((o) => ({
       orderId: o.id,
       name: o.order_items[0]?.product_name ?? "Commande",
-      image: o.order_items[0]?.image_url ?? IMG.food1,
+      image: toWebp(o.order_items[0]?.image_url ?? IMG.food1),
       date: o.paid_at
         ? new Date(o.paid_at).toLocaleDateString("fr-FR", {
             day: "numeric",

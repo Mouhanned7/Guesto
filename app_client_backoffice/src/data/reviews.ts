@@ -1,7 +1,7 @@
 import type { Review } from "@/lib/types";
 import { createClient } from "@/lib/supabase/server";
 import { timeAgo } from "@/lib/format";
-import { IMG } from "./images";
+import { IMG, toWebp } from "./images";
 
 /** Avis clients d'un plat (table `product_reviews`), du plus récent au plus ancien. */
 export async function getDishReviews(productId: string): Promise<Review[]> {
@@ -18,7 +18,7 @@ export async function getDishReviews(productId: string): Promise<Review[]> {
   return (data ?? []).map((r) => ({
     id: r.id,
     author: r.author_name,
-    avatar: r.avatar_url ?? IMG.avatarAlt,
+    avatar: toWebp(r.avatar_url ?? IMG.avatarAlt),
     // Les étoiles sont rendues avec "★".repeat(rating) — entier requis.
     rating: Math.round(Number(r.rating)),
     text: r.comment ?? "",

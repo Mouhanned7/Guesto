@@ -1,74 +1,241 @@
+import Link from "next/link";
 import RealtimeRefresher from "@/components/admin/RealtimeRefresher";
-import { getAdminTables } from "@/data/admin";
+import AddTableForm from "@/components/admin/AddTableForm";
+import QrCode from "@/components/admin/QrCode";
+import OrderPanel, { ORDER_STATUS_COLORS, PAYMENT_COLORS } from "@/components/admin/OrderPanel";
+import {
+  getAdminTables,
+  getLiveOrders,
+  getOrderDetail,
+  type AdminOrder,
+  type AdminTable,
+} from "@/data/admin";
+import { regenerateQr, removeTable, toggleTableReserved } from "@/lib/admin-actions";
 import { colors } from "@/lib/theme";
+import { price } from "@/lib/format";
 
-const QrIcon = () => (
-  <svg width="26" height="26" viewBox="0 0 24 24" fill="#1A1520">
+// URL encodée dans le QR — l'App Client résout le jeton au scan.
+const QR_BASE = process.env.NEXT_PUBLIC_SITE_URL ?? "https://guesto.tn";
+
+const QrIcon = ({ fill = "#1A1520" }: { fill?: string }) => (
+  <svg width="22" height="22" viewBox="0 0 24 24" fill={fill}>
     <path d="M3 3h6v6H3zM5 5v2h2V5zM15 3h6v6h-6zM17 5v2h2V5zM3 15h6v6H3zM5 17v2h2v-2zM13 13h3v3h-3zM18 13h3v3h-3zM13 18h3v3h-3zM18 18h3v3h-3z" />
   </svg>
 );
 
-export default async function TablesPage() {
-  const tables = await getAdminTables();
-  const occupied = tables.filter((t) => t.status !== "free").length;
+/**
+ * Plan de salle + historique : cliquer une table ouvre l'historique complet de
+ * ses commandes (?table=), puis le détail d'une commande (?commande=) avec les
+ * actions du cycle de vie — l'écran remplace l'ancienne section /commandes.
+ */
+export default async function TablesPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
+}) {
+  const params = await searchParams;
+  const qrTableId = typeof params.qr === "string" ? params.qr : "";
+  const historyTableId = typeof params.table === "string" ? params.table : "";
+  const detailId = typeof params.commande === "string" ? params.commande : "";
+
+  const [tables, detail] = await Promise.all([
+    getAdminTables(),
+    detailId ? getOrderDetail(detailId) : Promise.resolve(null),
+  ]);
+  const historyTable = tables.find((t) => t.id === historyTableId) ?? null;
+  const history = historyTable ? await getLiveOrders(100, { tableId: historyTable.id }) : [];
+
+  const occupied = tables.filter((t) => t.status === "occupied" || t.status === "awaiting").length;
+  const qrTable = tables.find((t) => t.id === qrTableId) ?? null;
+  const backHref = historyTable ? `/admin/tables?table=${historyTable.id}` : "/admin/tables";
 
   return (
     <div>
       <RealtimeRefresher table="orders" />
+      <RealtimeRefresher table="tables" />
       <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between" }}>
         <div>
           <div style={{ font: "700 24px var(--font)", color: "#1A1520" }}>Tables</div>
           <div style={{ font: "500 13px var(--font)", color: "#9A9299", marginTop: 3 }}>
-            {tables.length} tables · {occupied} occupée{occupied > 1 ? "s" : ""}
+            {tables.length} tables · {occupied} occupée{occupied > 1 ? "s" : ""} · cliquez une table pour son historique
           </div>
         </div>
-        <button style={{ display: "flex", alignItems: "center", gap: 9, padding: "0 18px", height: 44, borderRadius: 13, background: colors.brand, color: "#fff", font: "700 13px var(--font)", boxShadow: "0 10px 22px rgba(244,104,46,.3)" }}>
-          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2.4"><path d="M12 5v14M5 12h14" /></svg>
-          Ajouter une table
-        </button>
+        <AddTableForm variant="button" />
       </div>
 
       {/* legend */}
       <div style={{ display: "flex", gap: 20, margin: "20px 0" }}>
         <Legend color={colors.success} label="Libre" />
+        <Legend color={colors.violet} label="Réservée" />
         <Legend color={colors.brand} label="Occupée" />
-        <Legend color={colors.amber} label="Attente de paiement" />
+        <Legend color={colors.amber} label="Servie · à encaisser" />
       </div>
 
       <div style={{ display: "grid", gridTemplateColumns: "repeat(4,1fr)", gap: 18 }}>
-        {tables.map((t) => {
-          if (t.status === "free") {
-            return (
-              <div key={t.id} style={{ background: "#fff", borderRadius: 18, padding: 20, height: 150, position: "relative", boxShadow: "0 8px 22px rgba(23,19,28,.05)", border: "1.5px solid #E7F6EC" }}>
-                <div style={{ font: "800 26px var(--font)", color: "#1A1520" }}>{t.label}</div>
-                <div style={{ font: "500 12px var(--font)", color: colors.success, marginTop: 2 }}>Libre · {t.seats} places</div>
-                <div style={{ position: "absolute", top: 16, right: 16, width: 46, height: 46, borderRadius: 10, background: "#F5F3F1", display: "flex", alignItems: "center", justifyContent: "center" }}>
-                  <QrIcon />
-                </div>
-                <div style={{ position: "absolute", bottom: 18, left: 20, font: "600 12px var(--font)", color: "#9A9299" }}>QR actif</div>
-              </div>
-            );
-          }
-          const bg = t.status === "occupied" ? colors.brand : colors.amber;
-          const shadow = t.status === "occupied" ? "0 10px 24px rgba(244,104,46,.28)" : "0 10px 24px rgba(199,132,30,.24)";
-          const badge = t.status === "occupied" ? "Occupée" : "Paiement";
-          return (
-            <div key={t.id} style={{ background: bg, borderRadius: 18, padding: 20, height: 150, position: "relative", boxShadow: shadow }}>
-              <div style={{ font: "800 26px var(--font)", color: "#fff" }}>{t.label}</div>
-              <div style={{ font: "500 12px var(--font)", color: "rgba(255,255,255,.88)", marginTop: 2 }}>{t.who}</div>
-              <div style={{ position: "absolute", bottom: 18, left: 20, font: "600 12px var(--font)", color: "#fff" }}>{t.info}</div>
-              <span style={{ position: "absolute", top: 18, right: 18, padding: "4px 10px", borderRadius: 9, background: "rgba(255,255,255,.24)", color: "#fff", font: "600 10px var(--font)" }}>{badge}</span>
-            </div>
-          );
-        })}
+        {tables.map((t) => (
+          <TableCard key={t.id} table={t} />
+        ))}
+        <AddTableForm variant="tile" />
+      </div>
 
-        {/* add tile */}
-        <div style={{ border: "2px dashed #D8D1CB", borderRadius: 18, height: 150, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 9 }}>
-          <div style={{ width: 46, height: 46, borderRadius: 14, background: "#EDE8E3", display: "flex", alignItems: "center", justifyContent: "center" }}>
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#9A9299" strokeWidth="2.2"><path d="M12 5v14M5 12h14" /></svg>
+      {qrTable && <QrModal table={qrTable} />}
+      {historyTable && !detail && (
+        <HistoryPanel table={historyTable} orders={history} />
+      )}
+      {detail && <OrderPanel detail={detail} closeHref={backHref} />}
+    </div>
+  );
+}
+
+/** Carte d'une table : état (libre / réservée / occupée / à encaisser) +
+ *  étape de la commande en cours + actions (QR, réservation, suppression). */
+function TableCard({ table: t }: { table: AdminTable }) {
+  const smallBtn: React.CSSProperties = {
+    width: 30,
+    height: 30,
+    borderRadius: 9,
+    border: "none",
+    cursor: "pointer",
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+  };
+
+  if (t.status === "free" || t.status === "reserved") {
+    const isReserved = t.status === "reserved";
+    const accent = isReserved ? colors.violet : colors.success;
+    return (
+      <div style={{ background: "#fff", borderRadius: 18, padding: 20, height: 170, position: "relative", boxShadow: "0 8px 22px rgba(23,19,28,.05)", border: `1.5px solid ${isReserved ? "#F5EEF9" : "#E7F6EC"}` }}>
+        <Link href={`/admin/tables?table=${t.id}`} title="Voir l'historique des commandes" style={{ display: "block" }}>
+          <div style={{ font: "800 26px var(--font)", color: "#1A1520" }}>{t.label}</div>
+          <div style={{ font: "500 12px var(--font)", color: accent, marginTop: 2 }}>
+            {isReserved ? "Réservée" : "Libre"} · {t.seats} places
           </div>
-          <span style={{ font: "600 13px var(--font)", color: "#9A9299" }}>Nouvelle table + QR</span>
+        </Link>
+        <Link href={`/admin/tables?qr=${t.id}`} title="Afficher le QR code" style={{ position: "absolute", top: 16, right: 16, width: 46, height: 46, borderRadius: 10, background: "#F5F3F1", display: "flex", alignItems: "center", justifyContent: "center" }}>
+          <QrIcon />
+        </Link>
+        <div style={{ position: "absolute", bottom: 16, left: 20, right: 14, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+          {/* réserver / libérer */}
+          <form action={toggleTableReserved}>
+            <input type="hidden" name="id" value={t.id} />
+            <input type="hidden" name="reserved" value={isReserved ? "false" : "true"} />
+            <button
+              type="submit"
+              style={{ padding: "0 12px", height: 30, borderRadius: 9, border: "none", cursor: "pointer", background: isReserved ? "#F5EEF9" : "#F5F3F1", color: isReserved ? colors.violet : "#5C5560", font: "600 12px var(--font)" }}
+            >
+              {isReserved ? "Libérer" : "Réserver"}
+            </button>
+          </form>
+          <form action={removeTable}>
+            <input type="hidden" name="id" value={t.id} />
+            <button type="submit" title="Supprimer la table" aria-label={`Supprimer ${t.label}`} style={{ ...smallBtn, background: "#FDECEC" }}>
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke={colors.danger} strokeWidth="2"><path d="M3 6h18M8 6V4a1 1 0 011-1h6a1 1 0 011 1v2M6 6l1 15a1 1 0 001 1h8a1 1 0 001-1l1-15" /></svg>
+            </button>
+          </form>
         </div>
+      </div>
+    );
+  }
+
+  const bg = t.status === "occupied" ? colors.brand : colors.amber;
+  const shadow = t.status === "occupied" ? "0 10px 24px rgba(244,104,46,.28)" : "0 10px 24px rgba(199,132,30,.24)";
+  return (
+    <Link href={`/admin/tables?table=${t.id}`} title="Voir l'historique des commandes" style={{ display: "block", background: bg, borderRadius: 18, padding: 20, height: 170, position: "relative", boxShadow: shadow }}>
+      <div style={{ font: "800 26px var(--font)", color: "#fff" }}>{t.label}</div>
+      <div style={{ font: "500 12px var(--font)", color: "rgba(255,255,255,.88)", marginTop: 2 }}>{t.who}</div>
+      {t.orderStep && (
+        <span style={{ display: "inline-block", marginTop: 10, padding: "4px 10px", borderRadius: 9, background: "rgba(255,255,255,.24)", color: "#fff", font: "600 11px var(--font)" }}>
+          {t.orderStep}
+        </span>
+      )}
+      <div style={{ position: "absolute", bottom: 18, left: 20, font: "600 12px var(--font)", color: "#fff" }}>{t.info}</div>
+    </Link>
+  );
+}
+
+/** Panneau latéral : historique complet des commandes d'une table. */
+function HistoryPanel({ table, orders }: { table: AdminTable; orders: AdminOrder[] }) {
+  const active = orders.filter((o) => !["payée", "annulée"].includes(o.status));
+  return (
+    <div style={{ position: "fixed", inset: 0, zIndex: 60, display: "flex", justifyContent: "flex-end" }}>
+      <Link href="/admin/tables" aria-label="Fermer" style={{ position: "absolute", inset: 0, background: "rgba(23,19,28,.32)" }} />
+      <aside className="noscroll" style={{ position: "relative", width: 430, maxWidth: "94vw", height: "100%", background: "#fff", boxShadow: "-24px 0 60px rgba(23,19,28,.18)", padding: "26px 26px 30px", overflowY: "auto", fontFamily: "var(--font)" }}>
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+          <div>
+            <div style={{ font: "700 20px var(--font)", color: "#1A1520" }}>Table {table.label.replace(/^T/, "")}</div>
+            <div style={{ font: "500 12px var(--font)", color: "#9A9299", marginTop: 2 }}>
+              {table.seats} places · {orders.length} commande{orders.length > 1 ? "s" : ""} · {active.length} en cours
+            </div>
+          </div>
+          <Link href="/admin/tables" aria-label="Fermer" style={{ width: 34, height: 34, borderRadius: 10, background: "#F5F3F1", display: "flex", alignItems: "center", justifyContent: "center" }}>
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#5C5560" strokeWidth="2.2"><path d="M6 6l12 12M18 6L6 18" /></svg>
+          </Link>
+        </div>
+
+        <div style={{ font: "600 11px var(--font)", color: "#9A9299", letterSpacing: ".05em", margin: "22px 0 10px" }}>HISTORIQUE DES COMMANDES</div>
+
+        {orders.length === 0 && (
+          <div style={{ padding: "26px 16px", borderRadius: 14, background: "#F9F7F5", font: "500 13px var(--font)", color: "#9A9299", textAlign: "center" }}>
+            Aucune commande sur cette table pour le moment.
+          </div>
+        )}
+
+        <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+          {orders.map((o) => {
+            const st = ORDER_STATUS_COLORS[o.status];
+            const pay = PAYMENT_COLORS[o.payment];
+            return (
+              <Link
+                key={o.id}
+                href={`/admin/tables?table=${table.id}&commande=${o.id}`}
+                style={{ display: "block", padding: "13px 15px", borderRadius: 14, background: "#F9F7F5", border: o.hot ? "1.5px solid #F4682E" : "1.5px solid transparent" }}
+              >
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+                  <span style={{ font: "700 14px var(--font)", color: "#1A1520" }}>#{o.number || "—"}</span>
+                  <span style={{ font: "700 14px var(--font)", color: "#1A1520" }}>{price(o.total)}</span>
+                </div>
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginTop: 6 }}>
+                  <span style={{ font: "500 12px var(--font)", color: "#9A9299" }}>{o.date} · {o.time} · {o.customer}</span>
+                  <span style={{ display: "flex", gap: 6 }}>
+                    <span style={{ padding: "3px 9px", borderRadius: 9, background: st.bg, color: st.fg, font: "600 11px var(--font)", textTransform: "capitalize" }}>{o.status}</span>
+                    <span style={{ padding: "3px 9px", borderRadius: 9, background: pay.bg, color: pay.fg, font: "600 11px var(--font)", textTransform: "capitalize" }}>{o.payment}</span>
+                  </span>
+                </div>
+              </Link>
+            );
+          })}
+        </div>
+      </aside>
+    </div>
+  );
+}
+
+/** Modal QR : aperçu scannable + régénération du jeton (invalide l'ancien QR imprimé). */
+function QrModal({ table }: { table: AdminTable }) {
+  const url = `${QR_BASE}/t/${table.qrToken}`;
+  return (
+    <div style={{ position: "fixed", inset: 0, zIndex: 70, display: "flex", alignItems: "center", justifyContent: "center" }}>
+      <Link href="/admin/tables" aria-label="Fermer" style={{ position: "absolute", inset: 0, background: "rgba(23,19,28,.32)" }} />
+      <div style={{ position: "relative", width: 380, maxWidth: "92vw", background: "#fff", borderRadius: 22, boxShadow: "0 30px 70px rgba(23,19,28,.3)", padding: 28, textAlign: "center", fontFamily: "var(--font)" }}>
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+          <div style={{ font: "700 19px var(--font)", color: "#1A1520" }}>QR — Table {table.label.replace(/^T/, "")}</div>
+          <Link href="/admin/tables" aria-label="Fermer" style={{ width: 32, height: 32, borderRadius: 10, background: "#F5F3F1", display: "flex", alignItems: "center", justifyContent: "center" }}>
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#5C5560" strokeWidth="2.2"><path d="M6 6l12 12M18 6L6 18" /></svg>
+          </Link>
+        </div>
+
+        <div style={{ display: "inline-block", padding: 18, borderRadius: 18, border: "1.5px solid #ECE8E4", marginTop: 20 }}>
+          <QrCode value={url} downloadName={`qr-${table.label.toLowerCase()}`} />
+        </div>
+        <div style={{ font: "500 12px var(--font)", color: "#9A9299", marginTop: 14, wordBreak: "break-all" }}>{url}</div>
+
+        <form action={regenerateQr} style={{ marginTop: 16 }}>
+          <input type="hidden" name="id" value={table.id} />
+          <button type="submit" title="L'ancien QR imprimé sera invalidé" style={{ width: "100%", height: 46, borderRadius: 13, border: "1px solid #E4DFDA", cursor: "pointer", background: "#fff", color: "#5C5560", font: "600 13px var(--font)" }}>
+            Régénérer le QR (invalide l&apos;ancien)
+          </button>
+        </form>
       </div>
     </div>
   );

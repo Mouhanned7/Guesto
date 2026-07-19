@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { colors } from "@/lib/theme";
@@ -28,6 +29,39 @@ export default function PointsView({
   const clamp = (n: number) => Math.max(0, Math.min(balance, n));
   const receive = pts * 0.01;
   const pct = balance > 0 ? Math.min(100, (pts / balance) * 100) : 0;
+
+  // Invité : pas de solde à afficher → page épurée avec invitation à se connecter.
+  if (isGuest) {
+    return (
+      <div style={{ position: "absolute", inset: 0, background: "linear-gradient(180deg,#FBDDD0 0%,#FCEAE2 17%,#F6F5F4 30%)" }}>
+        <StatusBar />
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "14px 24px 0" }}>
+          <BackButton size={40} />
+          <span style={{ font: "700 19px var(--font)", color: colors.ink }}>Mes points</span>
+          <Link href="/menu" aria-label="Menu" style={{ width: 40, height: 40, borderRadius: 13, background: "#fff", display: "flex", alignItems: "center", justifyContent: "center", boxShadow: "0 4px 12px rgba(0,0,0,.08)" }}>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={ASSET.logo} alt="Canari" style={{ width: 26, height: "auto" }} />
+          </Link>
+        </div>
+
+        <div style={{ position: "absolute", inset: 0, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", padding: "0 34px", textAlign: "center" }}>
+          <div style={{ width: 92, height: 92, borderRadius: "50%", background: "linear-gradient(120deg,#F4682E 0%,#FF9054 100%)", display: "flex", alignItems: "center", justifyContent: "center", boxShadow: "0 14px 30px rgba(244,104,46,.34)" }}>
+            <span style={{ fontSize: 44 }}>🎁</span>
+          </div>
+          <div style={{ font: "800 21px var(--font)", color: colors.ink, marginTop: 22 }}>Aucun point pour l&apos;instant</div>
+          <div style={{ font: "400 14px/1.6 var(--font)", color: colors.inkMute, marginTop: 8 }}>
+            Connectez-vous avec Google pour cumuler des points à chaque commande et les convertir en réductions.
+          </div>
+          <Link
+            href="/connexion"
+            style={{ marginTop: 24, height: 54, padding: "0 34px", borderRadius: 27, background: colors.brand, color: "#fff", font: "700 15px var(--font)", display: "flex", alignItems: "center", justifyContent: "center", boxShadow: "0 10px 24px rgba(244,104,46,.35)" }}
+          >
+            Se connecter
+          </Link>
+        </div>
+      </div>
+    );
+  }
 
   const setAmount = (n: number) => {
     setPts(clamp(n));
@@ -62,11 +96,11 @@ export default function PointsView({
 
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "14px 24px 0" }}>
           <BackButton size={40} />
-          <span style={{ font: "700 19px var(--font)", color: colors.ink }}>My Points</span>
-          <div style={{ width: 40, height: 40, borderRadius: 13, background: "#fff", display: "flex", alignItems: "center", justifyContent: "center", boxShadow: "0 4px 12px rgba(0,0,0,.08)" }}>
+          <span style={{ font: "700 19px var(--font)", color: colors.ink }}>Mes points</span>
+          <Link href="/menu" aria-label="Menu" style={{ width: 40, height: 40, borderRadius: 13, background: "#fff", display: "flex", alignItems: "center", justifyContent: "center", boxShadow: "0 4px 12px rgba(0,0,0,.08)" }}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={ASSET.logo} alt="Canari" style={{ width: 26, height: "auto" }} />
-          </div>
+          </Link>
         </div>
 
         {/* balance card */}

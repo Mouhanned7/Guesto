@@ -1,7 +1,9 @@
 import Link from "next/link";
+import { Suspense } from "react";
 import StatusBar from "@/components/device/StatusBar";
 import BottomNav from "@/components/navigation/BottomNav";
 import MessagingFab from "@/components/navigation/MessagingFab";
+import MenuArrivalToast from "@/components/menu/MenuArrivalToast";
 import SectionHeader from "@/components/ui/SectionHeader";
 import Icon from "@/components/ui/Icon";
 import DishCard from "@/components/menu/DishCard";
@@ -10,24 +12,26 @@ import OfferBanner from "@/components/menu/OfferBanner";
 import { gradients, colors } from "@/lib/theme";
 import { getRestaurant, getCurrentUser } from "@/data/restaurant";
 import { getCategories } from "@/data/categories";
-import { getPopularProducts } from "@/data/products";
+import { getPopularProducts, getOfferProducts } from "@/data/products";
 import { getFavoriteIds } from "@/data/favorites";
 import { getUnreadMessageCount } from "@/data/messages";
 
 export default async function MenuHomePage() {
-  const [restaurant, currentUser, categories, popularProducts, favoriteIds, unread] = await Promise.all([
+  const [restaurant, currentUser, categories, popularProducts, favoriteIds, unread, offers] = await Promise.all([
     getRestaurant(),
     getCurrentUser(),
     getCategories(),
     getPopularProducts(),
     getFavoriteIds(),
     getUnreadMessageCount(),
+    getOfferProducts(),
   ]);
-  // Bannière d'offre : premier plat portant un badge réel (sinon rien d'inventé).
-  const offer = popularProducts.find((p) => p.badge) ?? null;
 
   return (
     <div style={{ position: "absolute", inset: 0, background: "#fff", display: "flex", flexDirection: "column" }}>
+      <Suspense fallback={null}>
+        <MenuArrivalToast />
+      </Suspense>
       <div className="noscroll" style={{ flex: 1, overflowY: "auto", position: "relative" }}>
         <div
           style={{
@@ -45,7 +49,9 @@ export default async function MenuHomePage() {
 
           {/* brand row */}
           <div style={{ display: "flex", alignItems: "center", gap: 12, padding: "10px 24px 0" }}>
-            <div
+            <Link
+              href="/menu"
+              aria-label="Menu"
               style={{
                 width: 44,
                 height: 44,
@@ -60,7 +66,7 @@ export default async function MenuHomePage() {
             >
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={restaurant.logo} alt={restaurant.name} style={{ width: 30, height: "auto" }} />
-            </div>
+            </Link>
             <div style={{ flex: 1, textAlign: "center", lineHeight: 1.3 }}>
               <div style={{ font: "600 20px var(--font)", color: "#222" }}>{restaurant.name}</div>
               <div
@@ -76,7 +82,7 @@ export default async function MenuHomePage() {
               >
                 <Icon name="utensils" size={13} color={colors.brand} strokeWidth={2} />
                 <span style={{ font: "600 12px var(--font)", color: colors.brand }}>
-                  {restaurant.mode} · Table {restaurant.table}
+                  Table {restaurant.table}
                 </span>
               </div>
             </div>
@@ -96,15 +102,11 @@ export default async function MenuHomePage() {
             </Link>
           </div>
 
-          {/* special offers — affichées seulement si un plat porte un badge réel */}
-          {offer && (
+          {/* special offers — dynamiques (plats badgés côté back-office) */}
+          {offers.length > 0 && (
             <>
               <SectionHeader title="À la une" />
-              <OfferBanner
-                percent={offer.badge ?? ""}
-                title={<>{offer.name}</>}
-                image={offer.image}
-              />
+              <OfferBanner offers={offers} isGuest={currentUser.isGuest} />
             </>
           )}
 

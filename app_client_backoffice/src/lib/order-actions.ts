@@ -19,6 +19,8 @@ const RESTAURANT_SLUG = process.env.NEXT_PUBLIC_RESTAURANT_SLUG ?? "le-petit-tun
 const TABLE_LABEL_RAW = process.env.NEXT_PUBLIC_TABLE_LABEL ?? "T2";
 
 export type ActionResult = { error?: string };
+/** Résultat d'ajout : quantité totale de CE produit désormais dans le panier. */
+export type AddResult = { error?: string; qty?: number };
 
 const ANON_DISABLED_MSG =
   "Connexion impossible : activez « Anonymous sign-ins » dans Supabase " +
@@ -78,7 +80,7 @@ async function resolveRestaurantAndTable(supabase: Awaited<ReturnType<typeof cre
 }
 
 /** Ajoute un produit à la sélection de la table (crée session + commande si besoin). */
-export async function addToCart(productId: string, qty = 1): Promise<ActionResult> {
+export async function addToCart(productId: string, qty = 1): Promise<AddResult> {
   const supabase = await createClient();
 
   const session = await ensureClientUser(supabase);
@@ -120,10 +122,12 @@ export async function addToCart(productId: string, qty = 1): Promise<ActionResul
     .limit(1)
     .maybeSingle();
 
+  let newQty = qty;
   if (existing) {
+    newQty = existing.qty + qty;
     const { error } = await supabase
       .from("order_items")
-      .update({ qty: existing.qty + qty })
+      .update({ qty: newQty })
       .eq("id", existing.id);
     if (error) return { error: error.message };
   } else {
@@ -139,7 +143,7 @@ export async function addToCart(productId: string, qty = 1): Promise<ActionResul
   }
 
   revalidatePath("/panier");
-  return {};
+  return { qty: newQty };
 }
 
 /** Modifie la quantité d'une ligne (0 → suppression). */
@@ -173,6 +177,6 @@ export async function submitSelection(orderId: string): Promise<ActionResult> {
     .eq("status", "selection");
   if (error) return { error: error.message };
   revalidatePath("/panier");
-  revalidatePath("/admin/commandes");
+  revalidatePath("/admin/tables");
   return {};
 }

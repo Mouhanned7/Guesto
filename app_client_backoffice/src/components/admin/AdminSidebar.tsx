@@ -21,18 +21,8 @@ const NAV: { href: string; label: string; icon: ReactNode; badge?: string }[] = 
     ),
   },
   {
-    href: "/admin/commandes",
-    label: "Commandes",
-    icon: (
-      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9">
-        <path d="M5 3h14v18l-3-2-2 2-2-2-2 2-2-2-3 2z" />
-        <path d="M8 8h8M8 12h6" />
-      </svg>
-    ),
-  },
-  {
     href: "/admin/tables",
-    label: "Tables",
+    label: "Tables & commandes",
     icon: (
       <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9">
         <rect x="3" y="3" width="7" height="7" rx="1.5" />
@@ -69,16 +59,6 @@ const NAV: { href: string; label: string; icon: ReactNode; badge?: string }[] = 
     icon: (
       <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9">
         <path d="M12 3s6 6 6 11a6 6 0 01-12 0c0-5 6-11 6-11z" />
-      </svg>
-    ),
-  },
-  {
-    href: "/admin/abonnement",
-    label: "Abonnement",
-    icon: (
-      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9">
-        <rect x="3" y="5" width="18" height="14" rx="2.5" />
-        <path d="M3 10h18" />
       </svg>
     ),
   },

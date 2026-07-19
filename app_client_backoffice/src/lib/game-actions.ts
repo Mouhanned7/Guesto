@@ -23,7 +23,13 @@ export type GameKey =
   | "taquin"
   | "tower"
   | "simon"
-  | "anagram";
+  | "anagram"
+  | "kidsquiz"
+  | "kidsmath"
+  | "kidsabc"
+  | "tictactoe"
+  | "quizbattle"
+  | "ludo";
 
 export type ClaimResult = {
   awarded?: number;

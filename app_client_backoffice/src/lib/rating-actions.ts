@@ -4,14 +4,12 @@ import { createClient } from "@/lib/supabase/server";
 
 /**
  * Note de visite : écrit un avis « restaurant » dans la table `ratings`.
- * Session anonyme créée au besoin. RLS : client_id = auth.uid().
+ * Avec session (compte ou anonyme) l'avis est rattaché au client ; sans
+ * session possible, repli « avis invité » (client_id null — voir
+ * supabase/guest-ratings.sql). Plus aucun blocage « Session impossible ».
  */
 
 const RESTAURANT_SLUG = process.env.NEXT_PUBLIC_RESTAURANT_SLUG ?? "le-petit-tunis";
-
-const ANON_DISABLED_MSG =
-  "Connexion impossible : activez « Anonymous sign-ins » dans Supabase " +
-  "(Dashboard → Authentication → Sign In / Providers).";
 
 export type RatingResult = { ok?: boolean; error?: string };
 
@@ -27,11 +25,10 @@ export async function submitRating(
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) {
-    const { data, error } = await supabase.auth.signInAnonymously();
-    if (error || !data.user) {
-      return { error: error?.message.includes("disabled") ? ANON_DISABLED_MSG : "Session impossible." };
-    }
-    user = data.user;
+    // Session anonyme si le projet Supabase l'autorise ; sinon on continue
+    // sans session et l'avis part en invité.
+    const { data } = await supabase.auth.signInAnonymously();
+    user = data?.user ?? null;
   }
 
   const { data: restaurant } = await supabase
@@ -43,13 +40,151 @@ export async function submitRating(
 
   const { error } = await supabase.from("ratings").insert({
     restaurant_id: restaurant.id,
-    client_id: user.id,
-    order_id: orderId ?? null,
+    client_id: user?.id ?? null,
+    // Un avis invité ne peut pas référencer une commande (RLS).
+    order_id: user ? (orderId ?? null) : null,
     target: "restaurant",
     rating,
     comment: comment.trim() || null,
   });
-  if (error) return { error: error.message };
+  if (error) {
+    if (error.code === "23505") return { error: "Vous avez déjà noté cette visite — merci !" };
+    if (!user)
+      return {
+        error:
+          "Avis invité non activé — exécutez supabase/guest-ratings.sql dans Supabase " +
+          `(détail : ${error.message}).`,
+      };
+    return { error: `Envoi impossible : ${error.message}` };
+  }
 
   return { ok: true };
+}
+
+// ---------------------------------------------------------------------------
+// Avis complet de visite (restaurant + service + chaque plat), depuis le
+// pop-up de la page paiement. Fonctionne aussi sans compte (avis invité).
+// ---------------------------------------------------------------------------
+
+export type ProductRatingInput = { slug: string; name: string; stars: number; comment: string };
+
+export type VisitReviewInput = {
+  restaurant: { stars: number; comment: string };
+  service: { stars: number; comment: string };
+  products: ProductRatingInput[];
+  orderId?: string | null;
+};
+
+export type VisitReviewResult = { ok?: boolean; error?: string; points?: number };
+
+export async function submitVisitReview(input: VisitReviewInput): Promise<VisitReviewResult> {
+  const supabase = await createClient();
+
+  let {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) {
+    const { data } = await supabase.auth.signInAnonymously();
+    user = data?.user ?? null;
+  }
+
+  const { data: restaurant } = await supabase
+    .from("restaurants")
+    .select("id")
+    .eq("slug", RESTAURANT_SLUG)
+    .single();
+  if (!restaurant) return { error: `Restaurant « ${RESTAURANT_SLUG} » introuvable.` };
+
+  // Nom d'auteur (snapshot) : le profil si connecté, sinon « Invité ».
+  let authorName = "Invité";
+  let avatarUrl: string | null = null;
+  if (user) {
+    const { data: profile } = await supabase
+      .from("profiles")
+      .select("full_name, avatar_url")
+      .eq("id", user.id)
+      .maybeSingle();
+    authorName = profile?.full_name || user.email || "Client";
+    avatarUrl = profile?.avatar_url ?? null;
+  }
+
+  const clamp = (n: number) => Math.max(1, Math.min(5, Math.round(n)));
+
+  // 1) Note restaurant (moyenne resto + service), commentaire combiné.
+  const overall = clamp((input.restaurant.stars + input.service.stars) / 2);
+  const combined = [
+    input.restaurant.comment.trim(),
+    input.service.comment.trim() ? `Service : ${input.service.comment.trim()}` : "",
+  ]
+    .filter(Boolean)
+    .join("\n");
+
+  const { error: ratingError } = await supabase.from("ratings").insert({
+    restaurant_id: restaurant.id,
+    client_id: user?.id ?? null,
+    order_id: user ? (input.orderId ?? null) : null,
+    target: "restaurant",
+    rating: overall,
+    comment: combined || null,
+  });
+  if (ratingError && ratingError.code !== "23505") {
+    if (!user)
+      return {
+        error:
+          "Avis invité non activé — exécutez supabase/guest-ratings.sql dans Supabase " +
+          `(détail : ${ratingError.message}).`,
+      };
+    return { error: `Envoi impossible : ${ratingError.message}` };
+  }
+
+  // 2) Un avis par plat noté (resolution slug → product_id).
+  const rated = input.products.filter((p) => p.stars > 0);
+  if (rated.length) {
+    const { data: prodRows } = await supabase
+      .from("products")
+      .select("id, slug")
+      .eq("restaurant_id", restaurant.id)
+      .in(
+        "slug",
+        rated.map((p) => p.slug),
+      );
+    const idBySlug = new Map((prodRows ?? []).map((r) => [r.slug as string, r.id as string]));
+
+    const reviewRows = rated
+      .map((p) => {
+        const productId = idBySlug.get(p.slug);
+        if (!productId) return null;
+        return {
+          product_id: productId,
+          client_id: user?.id ?? null,
+          author_name: authorName,
+          avatar_url: avatarUrl,
+          rating: clamp(p.stars),
+          comment: p.comment.trim() || null,
+        };
+      })
+      .filter(Boolean);
+
+    if (reviewRows.length) {
+      const { error: reviewError } = await supabase
+        .from("product_reviews")
+        .insert(reviewRows as Record<string, unknown>[]);
+      if (reviewError && reviewError.code !== "23505" && !user) {
+        return {
+          error:
+            "Avis produit invité non activé — exécutez supabase/guest-product-reviews.sql " +
+            `(détail : ${reviewError.message}).`,
+        };
+      }
+    }
+  }
+
+  // 3) Bonus de points (compte réel uniquement) — 0 pour invité/anonyme.
+  let points = 0;
+  if (input.orderId) {
+    const { data } = await supabase.rpc("award_review_points", { p_order: input.orderId });
+    points = Number(data) || 0;
+  }
+
+  return { ok: true, points };
 }

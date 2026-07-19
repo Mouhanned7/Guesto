@@ -1,7 +1,7 @@
 import type { Product } from "@/lib/types";
 import { createClient } from "@/lib/supabase/server";
 import { getRestaurant } from "./restaurant";
-import { IMG } from "./images";
+import { IMG, toWebp } from "./images";
 
 /** Ligne de la vue `menu_products` (produits + slug catégorie + note agrégée). */
 type MenuProductRow = {
@@ -36,8 +36,8 @@ const toProduct = (row: MenuProductRow): Product => ({
   price: Number(row.price),
   rating: Number(row.avg_rating) || 4.5,
   reviewCount: Number(row.review_count) || 0,
-  image: row.image_url ?? IMG.food1,
-  gallery: row.gallery?.length ? row.gallery : undefined,
+  image: toWebp(row.image_url ?? IMG.food1),
+  gallery: row.gallery?.length ? row.gallery.map(toWebp) : undefined,
   video: row.video_url ?? undefined,
   description: row.description ?? "",
   ingredients: row.ingredients ?? [],
@@ -83,6 +83,16 @@ export async function getProduct(slug: string): Promise<Product | undefined> {
 export async function getPopularProducts(): Promise<Product[]> {
   const products = await getProducts();
   return products.filter((p) => p.popular);
+}
+
+/**
+ * Produits « en offre » : ceux qui portent un badge promo défini côté
+ * back-office (champ `badge`). C'est la source de l'encart « À la une » et de
+ * la page /offres — dynamique et sans rien coder en dur.
+ */
+export async function getOfferProducts(): Promise<Product[]> {
+  const products = await getProducts();
+  return products.filter((p) => p.badge);
 }
 
 /** Produits d'une catégorie ; complète avec d'autres plats si elle est peu fournie. */

@@ -1,6 +1,7 @@
-import { createClient } from "@/lib/supabase/server";
+import { cache } from "react";
+import { createClient, getAuthUser } from "@/lib/supabase/server";
 import { timeAgo, timeOfDay } from "@/lib/format";
-import { IMG } from "./images";
+import { IMG, toWebp } from "./images";
 
 /**
  * Couche de données du back-office : tout est filtré par le restaurant du
@@ -21,11 +22,11 @@ export interface OwnerInfo {
   restaurantName: string;
 }
 
-export async function getOwner(): Promise<OwnerInfo> {
+// cache() : le layout et chaque section du panel appellent getOwner —
+// une seule résolution profil+restaurant par rendu.
+export const getOwner = cache(async (): Promise<OwnerInfo> => {
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getAuthUser();
   if (!user) throw new Error("Aucune session propriétaire.");
 
   const [{ data: profile }, { data: restaurant }] = await Promise.all([
@@ -40,11 +41,11 @@ export async function getOwner(): Promise<OwnerInfo> {
     name,
     firstName: name.split(" ")[0],
     role: "Propriétaire",
-    avatar: profile?.avatar_url ?? IMG.avatarMan,
+    avatar: toWebp(profile?.avatar_url ?? IMG.avatarMan),
     restaurantId: restaurant.id,
     restaurantName: restaurant.name,
   };
-}
+});
 
 // ---------------------------------------------------------------------------
 // Commandes
@@ -80,6 +81,7 @@ export interface AdminOrder {
   number: number;
   ago: string;
   time: string;
+  date: string;
   total: number;
   status: OrderStatus;
   server: string;
@@ -101,11 +103,18 @@ type OrderRow = {
   order_participants: { display_name: string; is_guest: boolean }[];
 };
 
-export async function getLiveOrders(limit = 25): Promise<AdminOrder[]> {
+/** Filtres de la liste des commandes (valeurs enums côté base). */
+export interface OrderFilters {
+  status?: string; // pending_confirmation | confirmed | preparing | served | paid | cancelled
+  payment?: string; // paid | partial | unpaid
+  tableId?: string; // historique d'une table (panneau latéral de /admin/tables)
+}
+
+export async function getLiveOrders(limit = 25, filters: OrderFilters = {}): Promise<AdminOrder[]> {
   const supabase = await createClient();
   const owner = await getOwner();
 
-  const { data, error } = await supabase
+  let query = supabase
     .from("orders")
     .select(
       `id, order_number, status, payment_status, total_amount, created_at, submitted_at,
@@ -114,9 +123,11 @@ export async function getLiveOrders(limit = 25): Promise<AdminOrder[]> {
        order_participants ( display_name, is_guest )`,
     )
     .eq("restaurant_id", owner.restaurantId)
-    .neq("status", "selection")
-    .order("created_at", { ascending: false })
-    .limit(limit);
+    .neq("status", "selection");
+  if (filters.status) query = query.eq("status", filters.status);
+  if (filters.payment) query = query.eq("payment_status", filters.payment);
+  if (filters.tableId) query = query.eq("table_id", filters.tableId);
+  const { data, error } = await query.order("created_at", { ascending: false }).limit(limit);
 
   if (error) throw new Error(`Chargement des commandes impossible : ${error.message}`);
 
@@ -130,10 +141,11 @@ export async function getLiveOrders(limit = 25): Promise<AdminOrder[]> {
       number: o.order_number ?? 0,
       ago: timeAgo(submitted),
       time: timeOfDay(submitted),
+      date: new Date(submitted).toLocaleDateString("fr-FR", { day: "numeric", month: "short" }),
       total: Number(o.total_amount),
       status: STATUS_FR[o.status] ?? "en attente",
       server: o.servers?.profiles?.full_name?.split(" ")[0] ?? "—",
-      serverAvatar: o.servers?.profiles?.avatar_url ?? IMG.avatarMan,
+      serverAvatar: toWebp(o.servers?.profiles?.avatar_url ?? IMG.avatarMan),
       payment: PAYMENT_FR[o.payment_status] ?? "non payée",
       hot:
         o.status === "pending_confirmation" &&
@@ -148,16 +160,19 @@ export async function getLiveOrders(limit = 25): Promise<AdminOrder[]> {
 
 export interface AdminServer {
   id: string;
+  linkId: string;
   name: string;
   code: string;
   rating: number;
   orders: number;
   avatar: string;
   tables: string[];
+  assignedTableIds: string[];
   status: "actif" | "invitation envoyée";
 }
 
 type LinkRow = {
+  id: string;
   status: string;
   assigned_tables: string[];
   servers: {
@@ -175,7 +190,7 @@ export async function getAdminServers(): Promise<AdminServer[]> {
     supabase
       .from("server_restaurant_links")
       .select(
-        "status, assigned_tables, servers ( id, unique_server_id, profiles ( full_name, avatar_url ) )",
+        "id, status, assigned_tables, servers ( id, unique_server_id, profiles ( full_name, avatar_url ) )",
       )
       .eq("restaurant_id", owner.restaurantId)
       .in("status", ["active", "pending"]),
@@ -219,14 +234,16 @@ export async function getAdminServers(): Promise<AdminServer[]> {
       const ratings = ratingsByServer.get(s.id) ?? [];
       return {
         id: s.id,
+        linkId: l.id,
         name: s.profiles?.full_name ?? "Serveur",
         code: s.unique_server_id,
         rating: ratings.length
           ? ratings.reduce((sum, r) => sum + r, 0) / ratings.length
           : 0,
         orders: ordersByServer.get(s.id) ?? 0,
-        avatar: s.profiles?.avatar_url ?? IMG.avatarMan,
+        avatar: toWebp(s.profiles?.avatar_url ?? IMG.avatarMan),
         tables: l.assigned_tables.map((id) => tableLabel.get(id) ?? "?").sort(),
+        assignedTableIds: l.assigned_tables,
         status: l.status === "active" ? ("actif" as const) : ("invitation envoyée" as const),
       };
     });
@@ -236,16 +253,27 @@ export async function getAdminServers(): Promise<AdminServer[]> {
 // Tables (plan de salle)
 // ---------------------------------------------------------------------------
 
-export type TableStatus = "free" | "occupied" | "awaiting";
+export type TableStatus = "free" | "reserved" | "occupied" | "awaiting";
 export interface AdminTable {
   id: string;
   label: string;
   seats: number;
   status: TableStatus;
+  reserved: boolean;
   who?: string;
   info?: string;
+  /** Étape de la commande en cours (chip sur la carte) : envoyée / confirmée / préparation / servie·non payée. */
+  orderStep?: string;
   qrToken: string;
 }
+
+/** Étape lisible de la commande active d'une table. */
+const TABLE_STEP: Record<string, string> = {
+  pending_confirmation: "Commande envoyée",
+  confirmed: "Confirmée",
+  preparing: "En préparation",
+  served: "Servie · non payée",
+};
 
 export async function getAdminTables(): Promise<AdminTable[]> {
   const supabase = await createClient();
@@ -254,7 +282,7 @@ export async function getAdminTables(): Promise<AdminTable[]> {
   const [tablesRes, ordersRes] = await Promise.all([
     supabase
       .from("tables")
-      .select("id, label, seats, qr_token")
+      .select("id, label, seats, qr_token, is_reserved")
       .eq("restaurant_id", owner.restaurantId)
       .eq("is_active", true)
       .order("label"),
@@ -283,7 +311,16 @@ export async function getAdminTables(): Promise<AdminTable[]> {
 
   return (tablesRes.data ?? []).map((t) => {
     const order = byTable.get(t.id);
-    if (!order) return { id: t.id, label: t.label, seats: t.seats, status: "free" as const, qrToken: t.qr_token };
+    const reserved = !!t.is_reserved;
+    if (!order)
+      return {
+        id: t.id,
+        label: t.label,
+        seats: t.seats,
+        status: reserved ? ("reserved" as const) : ("free" as const),
+        reserved,
+        qrToken: t.qr_token,
+      };
     const diner = order.order_participants.find((p) => !p.is_guest) ?? order.order_participants[0];
     const total = Number(order.total_amount);
     return {
@@ -291,11 +328,13 @@ export async function getAdminTables(): Promise<AdminTable[]> {
       label: t.label,
       seats: t.seats,
       status: order.status === "served" ? ("awaiting" as const) : ("occupied" as const),
+      reserved,
       who: `${diner?.display_name ?? "Invité"} · ${order.guest_count} pers.`,
       info:
         order.status === "served"
           ? `${total.toLocaleString("fr-FR")} DT · à encaisser`
           : `${total.toLocaleString("fr-FR")} DT · #${order.order_number ?? "—"}`,
+      orderStep: TABLE_STEP[order.status],
       qrToken: t.qr_token,
     };
   });
@@ -323,13 +362,13 @@ export interface DashboardStats {
 
 const DAY_LABELS = ["Dim", "Lun", "Mar", "Mer", "Jeu", "Ven", "Sam"];
 
-export async function getDashboardStats(): Promise<DashboardStats> {
+export async function getDashboardStats(days: 7 | 30 = 7): Promise<DashboardStats> {
   const supabase = await createClient();
   const owner = await getOwner();
 
   const startOfToday = new Date();
   startOfToday.setHours(0, 0, 0, 0);
-  const weekAgo = new Date(startOfToday.getTime() - 6 * 24 * 3600 * 1000);
+  const weekAgo = new Date(startOfToday.getTime() - (days - 1) * 24 * 3600 * 1000);
 
   type StatOrder = {
     status: string;
@@ -384,15 +423,15 @@ export async function getDashboardStats(): Promise<DashboardStats> {
   const soldByProduct = new Map<string, { sold: number; image: string }>();
   for (const o of orders)
     for (const item of o.order_items) {
-      const cur = soldByProduct.get(item.product_name) ?? { sold: 0, image: item.image_url ?? IMG.food1 };
+      const cur = soldByProduct.get(item.product_name) ?? { sold: 0, image: toWebp(item.image_url ?? IMG.food1) };
       cur.sold += item.qty;
       soldByProduct.set(item.product_name, cur);
     }
   const top = [...soldByProduct.entries()].sort((a, b) => b[1].sold - a[1].sold)[0];
 
-  // Ventes par jour (7 derniers jours, barres normalisées à 180px)
+  // Ventes par jour (fenêtre 7 ou 30 jours, barres normalisées à 180px)
   const totals = new Map<string, number>();
-  for (let i = 0; i < 7; i++) {
+  for (let i = 0; i < days; i++) {
     const d = new Date(weekAgo.getTime() + i * 24 * 3600 * 1000);
     totals.set(d.toDateString(), 0);
   }
@@ -404,12 +443,15 @@ export async function getDashboardStats(): Promise<DashboardStats> {
   const max = Math.max(...totals.values(), 1);
   const sorted = [...totals.values()].sort((a, b) => b - a);
   const hotThreshold = sorted[1] ?? sorted[0];
-  const salesWeek = [...totals.entries()].map(([key, total]) => ({
-    day: DAY_LABELS[new Date(key).getDay()],
-    total,
-    h: Math.max(14, Math.round((total / max) * 180)),
-    hot: total > 0 && total >= hotThreshold,
-  }));
+  const salesWeek = [...totals.entries()].map(([key, total]) => {
+    const d = new Date(key);
+    return {
+      day: days === 7 ? DAY_LABELS[d.getDay()] : String(d.getDate()),
+      total,
+      h: Math.max(14, Math.round((total / max) * 180)),
+      hot: total > 0 && total >= hotThreshold,
+    };
+  });
 
   // Commandes du jour par serveur
   const byServer = new Map<string, { orders: number; avatar: string }>();
@@ -418,7 +460,7 @@ export async function getDashboardStats(): Promise<DashboardStats> {
     if (!name) continue;
     const cur = byServer.get(name) ?? {
       orders: 0,
-      avatar: o.servers?.profiles?.avatar_url ?? IMG.avatarMan,
+      avatar: toWebp(o.servers?.profiles?.avatar_url ?? IMG.avatarMan),
     };
     cur.orders += 1;
     byServer.set(name, cur);
@@ -478,6 +520,8 @@ export async function getDashboardStats(): Promise<DashboardStats> {
 export interface AdminCategory {
   id: string;
   name: string;
+  emoji: string;
+  imageUrl: string;
   count: number;
 }
 
@@ -486,9 +530,18 @@ export interface AdminProduct {
   slug: string;
   name: string;
   price: number;
+  /** Prix promotionnel (null = pas d'offre) → section « Offres ». */
+  promoPrice: number | null;
   image: string;
+  imageUrl: string; // URL brute (formulaire d'édition)
   available: boolean;
   categoryId: string | null;
+  tagline: string;
+  description: string;
+  videoUrl: string;
+  ingredients: string[];
+  /** Badge promo (ex. « -30% », « Nouveau ») → alimente l'offre « À la une ». */
+  badge: string;
 }
 
 export async function getAdminMenu(): Promise<{
@@ -501,12 +554,14 @@ export async function getAdminMenu(): Promise<{
   const [catsRes, prodsRes] = await Promise.all([
     supabase
       .from("categories")
-      .select("id, name, sort_order")
+      .select("id, name, emoji, image_url, sort_order")
       .eq("restaurant_id", owner.restaurantId)
       .order("sort_order"),
     supabase
       .from("products")
-      .select("id, slug, name, price, image_url, is_available, category_id, sort_order")
+      .select(
+        "id, slug, name, price, promo_price, image_url, is_available, category_id, sort_order, tagline, description, video_url, ingredients, badge",
+      )
       .eq("restaurant_id", owner.restaurantId)
       .order("sort_order"),
   ]);
@@ -521,14 +576,23 @@ export async function getAdminMenu(): Promise<{
     slug: p.slug,
     name: p.name,
     price: Number(p.price),
-    image: p.image_url ?? IMG.food1,
+    promoPrice: p.promo_price === null ? null : Number(p.promo_price),
+    image: toWebp(p.image_url ?? IMG.food1),
+    imageUrl: p.image_url ?? "",
     available: p.is_available,
     categoryId: p.category_id,
+    tagline: p.tagline ?? "",
+    description: p.description ?? "",
+    videoUrl: p.video_url ?? "",
+    ingredients: (p.ingredients ?? []) as string[],
+    badge: p.badge ?? "",
   }));
 
   const categories = (catsRes.data ?? []).map((c) => ({
     id: c.id,
     name: c.name,
+    emoji: c.emoji ?? "",
+    imageUrl: c.image_url ?? "",
     count: products.filter((p) => p.categoryId === c.id).length,
   }));
 
@@ -536,7 +600,8 @@ export async function getAdminMenu(): Promise<{
 }
 
 // ---------------------------------------------------------------------------
-// Abonnement
+// Plans d'abonnement — utilisés par le back-office superadmin (équipe Guesto).
+// Tarifs mensuels TND : hypothèses de départ (CLAUDE.md), jamais en dur ailleurs.
 // ---------------------------------------------------------------------------
 
 export const plans = [
@@ -545,30 +610,169 @@ export const plans = [
   { name: "Premium", price: 299, features: ["Tout Pro", "Multi-restaurants", "API & intégrations", "Support prioritaire"] },
 ];
 
-export interface SubscriptionInfo {
-  plan: string;
-  status: string;
-  price: number;
-  periodEnd: string;
+export const PLAN_PRICES: Record<string, number> = { starter: 79, pro: 149, premium: 299 };
+
+// ---------------------------------------------------------------------------
+// Détail d'une commande (panneau latéral de l'écran Commandes)
+// ---------------------------------------------------------------------------
+
+export interface AdminOrderDetail {
+  id: string;
+  number: number;
+  table: string;
+  status: OrderStatus;
+  statusRaw: string;
+  payment: PaymentStatus;
+  total: number;
+  guestCount: number;
+  note: string;
+  time: string;
+  server: { name: string; avatar: string } | null;
+  items: {
+    id: string;
+    name: string;
+    qty: number;
+    unitPrice: number;
+    total: number;
+    image: string;
+    participant: string;
+    note: string;
+  }[];
+  participants: { name: string; isGuest: boolean }[];
+  payments: { provider: string; amount: number; state: string; at: string }[];
+  timeline: { label: string; at: string | null }[];
 }
 
-export async function getSubscription(): Promise<SubscriptionInfo | null> {
+export async function getOrderDetail(orderId: string): Promise<AdminOrderDetail | null> {
   const supabase = await createClient();
   const owner = await getOwner();
-  const { data } = await supabase
-    .from("subscriptions")
-    .select("plan, status, price_tnd, current_period_end")
+
+  const { data: o } = await supabase
+    .from("orders")
+    .select(
+      `id, order_number, status, payment_status, total_amount, guest_count, note,
+       created_at, submitted_at, confirmed_at, preparing_at, served_at, paid_at, cancelled_at,
+       tables ( label ),
+       servers ( profiles ( full_name, avatar_url ) ),
+       order_participants ( id, display_name, is_guest ),
+       order_items ( id, product_name, unit_price, qty, image_url, note, participant_id ),
+       payments ( provider, amount, state, created_at )`,
+    )
+    .eq("id", orderId)
     .eq("restaurant_id", owner.restaurantId)
     .maybeSingle();
-  if (!data) return null;
+
+  if (!o) return null;
+
+  type DetailRow = {
+    id: string;
+    order_number: number | null;
+    status: string;
+    payment_status: string;
+    total_amount: number | string;
+    guest_count: number;
+    note: string | null;
+    created_at: string;
+    submitted_at: string | null;
+    confirmed_at: string | null;
+    preparing_at: string | null;
+    served_at: string | null;
+    paid_at: string | null;
+    cancelled_at: string | null;
+    tables: { label: string } | null;
+    servers: { profiles: { full_name: string | null; avatar_url: string | null } | null } | null;
+    order_participants: { id: string; display_name: string; is_guest: boolean }[];
+    order_items: {
+      id: string;
+      product_name: string;
+      unit_price: number | string;
+      qty: number;
+      image_url: string | null;
+      note: string | null;
+      participant_id: string | null;
+    }[];
+    payments: { provider: string; amount: number | string; state: string; created_at: string }[];
+  };
+  const row = o as unknown as DetailRow;
+
+  const participantName = new Map(row.order_participants.map((p) => [p.id, p.display_name]));
+
   return {
-    plan: data.plan.charAt(0).toUpperCase() + data.plan.slice(1),
-    status: data.status,
-    price: Number(data.price_tnd),
-    periodEnd: new Date(data.current_period_end).toLocaleDateString("fr-FR", {
-      day: "2-digit",
-      month: "long",
-      year: "numeric",
-    }),
+    id: row.id,
+    number: row.order_number ?? 0,
+    table: row.tables?.label ?? "—",
+    status: STATUS_FR[row.status] ?? "en attente",
+    statusRaw: row.status,
+    payment: PAYMENT_FR[row.payment_status] ?? "non payée",
+    total: Number(row.total_amount),
+    guestCount: row.guest_count,
+    note: row.note ?? "",
+    time: timeOfDay(row.submitted_at ?? row.created_at),
+    server: row.servers?.profiles
+      ? {
+          name: row.servers.profiles.full_name ?? "Serveur",
+          avatar: toWebp(row.servers.profiles.avatar_url ?? IMG.avatarMan),
+        }
+      : null,
+    items: row.order_items.map((it) => ({
+      id: it.id,
+      name: it.product_name,
+      qty: it.qty,
+      unitPrice: Number(it.unit_price),
+      total: Number(it.unit_price) * it.qty,
+      image: toWebp(it.image_url ?? IMG.food1),
+      participant: (it.participant_id && participantName.get(it.participant_id)) || "—",
+      note: it.note ?? "",
+    })),
+    participants: row.order_participants.map((p) => ({
+      name: p.display_name,
+      isGuest: p.is_guest,
+    })),
+    payments: row.payments.map((p) => ({
+      provider: p.provider,
+      amount: Number(p.amount),
+      state: p.state,
+      at: timeOfDay(p.created_at),
+    })),
+    timeline: [
+      { label: "Envoyée", at: row.submitted_at },
+      { label: "Confirmée", at: row.confirmed_at },
+      { label: "En préparation", at: row.preparing_at },
+      { label: "Servie", at: row.served_at },
+      { label: "Payée", at: row.paid_at },
+      ...(row.cancelled_at ? [{ label: "Annulée", at: row.cancelled_at }] : []),
+    ],
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Thème du restaurant (personnalisation de l'app client)
+// ---------------------------------------------------------------------------
+
+export interface RestaurantTheme {
+  primary: string;
+  secondary: string;
+  font: string;
+  logoUrl: string;
+  restaurantName: string;
+}
+
+export async function getRestaurantTheme(): Promise<RestaurantTheme> {
+  const supabase = await createClient();
+  const owner = await getOwner();
+
+  const { data } = await supabase
+    .from("restaurants")
+    .select("name, accent_color, logo_url, theme")
+    .eq("id", owner.restaurantId)
+    .single();
+
+  const theme = (data?.theme ?? {}) as { primary?: string; secondary?: string; font?: string };
+  return {
+    primary: theme.primary ?? data?.accent_color ?? "#F4682E",
+    secondary: theme.secondary ?? "#F8964F",
+    font: theme.font ?? "Poppins",
+    logoUrl: data?.logo_url ?? "",
+    restaurantName: data?.name ?? "",
   };
 }
