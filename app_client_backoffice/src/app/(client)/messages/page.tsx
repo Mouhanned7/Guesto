@@ -40,7 +40,7 @@ export default async function MessagesPage() {
             aria-disabled={restaurant.phone ? undefined : true}
             style={{ width: 40, height: 40, borderRadius: "50%", background: colors.peachB, display: "flex", alignItems: "center", justifyContent: "center", flex: "none", opacity: restaurant.phone ? 1 : 0.5, pointerEvents: restaurant.phone ? "auto" : "none" }}
           >
-            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke={colors.brand} strokeWidth="1.8">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" style={{ stroke: colors.brand }} strokeWidth="1.8">
               <path d="M22 16.9v3a2 2 0 01-2.2 2 19.8 19.8 0 01-8.6-3 19.5 19.5 0 01-6-6 19.8 19.8 0 01-3-8.6A2 2 0 014.1 2h3a2 2 0 012 1.7c.1.9.3 1.8.7 2.7a2 2 0 01-.5 2.1L8.1 9.9a16 16 0 006 6l1.4-1.2a2 2 0 012.1-.5c.9.4 1.8.6 2.7.7a2 2 0 011.7 2z" />
             </svg>
           </a>

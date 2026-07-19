@@ -331,9 +331,65 @@ export async function deleteCategory(formData: FormData): Promise<void> {
   redirect("/admin/menu");
 }
 
+const PHOTO_MAX = 5 * 1024 * 1024; // 5 Mo
+const VIDEO_MAX = 50 * 1024 * 1024; // 50 Mo
+
 /**
- * Création / mise à jour d'un produit. Règle métier (CLAUDE.md) : un produit
- * ne peut exister sans photo — URL ou fichier uploadé vers Storage.
+ * Téléverse une liste de fichiers dans le bucket public `product-media` et
+ * renvoie leurs URLs publiques. S'arrête à la première erreur (taille ou
+ * upload) en renvoyant un message propre.
+ */
+async function uploadProductFiles(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  restaurantId: string,
+  slugBase: string,
+  files: File[],
+  kind: "photo" | "video",
+): Promise<{ urls: string[]; error?: string }> {
+  const isVideo = kind === "video";
+  const max = isVideo ? VIDEO_MAX : PHOTO_MAX;
+  const urls: string[] = [];
+
+  for (const file of files) {
+    if (file.size > max)
+      return {
+        urls,
+        error: isVideo ? "Une vidéo dépasse la limite de 50 Mo." : "Une photo dépasse la limite de 5 Mo.",
+      };
+    const ext = (file.name.split(".").pop() || (isVideo ? "mp4" : "jpg")).toLowerCase();
+    const path = `${restaurantId}/${slugBase}-${kind}-${Date.now()}-${Math.random()
+      .toString(36)
+      .slice(2, 8)}.${ext}`;
+    const { error } = await supabase.storage
+      .from("product-media")
+      .upload(path, file, { contentType: file.type || (isVideo ? "video/mp4" : "image/jpeg") });
+    if (error)
+      return { urls, error: `Upload ${isVideo ? "de la vidéo" : "de la photo"} impossible : ${error.message}` };
+    urls.push(supabase.storage.from("product-media").getPublicUrl(path).data.publicUrl);
+  }
+
+  return { urls };
+}
+
+/** Fichiers non vides d'un champ multiple (`formData.getAll`). */
+const filesFrom = (values: FormDataEntryValue[]): File[] =>
+  values.filter((v): v is File => v instanceof File && v.size > 0);
+
+/** URLs non vides d'un champ répétable. */
+const urlsFrom = (values: FormDataEntryValue[]): string[] =>
+  values.map((v) => String(v).trim()).filter(Boolean);
+
+/** Colonne SQL absente (ex. `videos` avant application du patch product-media.sql). */
+const isUndefinedColumn = (e: { code?: string; message?: string } | null): boolean =>
+  !!e && (e.code === "42703" || /column .*videos.* does not exist/i.test(e.message ?? ""));
+
+/**
+ * Création / mise à jour d'un produit. Règle métier (CLAUDE.md) : un produit ne
+ * peut exister sans photo de couverture — URL ou fichier uploadé vers Storage.
+ * Gère plusieurs photos (gallery[]) et plusieurs vidéos (videos[]), chacune par
+ * URL ou upload. Dégradation gracieuse si la colonne `videos` n'existe pas
+ * encore (patch supabase/product-media.sql non appliqué) : on retombe sur la
+ * seule vidéo principale (video_url) et on prévient l'owner.
  */
 export async function saveProduct(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const id = String(formData.get("id") ?? "");
@@ -345,7 +401,6 @@ export async function saveProduct(_prev: ActionState, formData: FormData): Promi
   const categoryId = String(formData.get("categoryId") ?? "") || null;
   const tagline = String(formData.get("tagline") ?? "").trim() || null;
   const description = String(formData.get("description") ?? "").trim() || null;
-  const videoUrl = String(formData.get("videoUrl") ?? "").trim() || null;
   // Ingrédients : saisie « tomate, oignon, harissa » → text[].
   const ingredients = String(formData.get("ingredients") ?? "")
     .split(",")
@@ -353,8 +408,14 @@ export async function saveProduct(_prev: ActionState, formData: FormData): Promi
     .filter(Boolean);
   // Badge promo : présent → le produit rejoint l'offre « À la une » côté client.
   let badge = String(formData.get("badge") ?? "").trim() || null;
+
+  // Médias : couverture (unique) + photos (gallery[]) + vidéos (videos[]).
   let imageUrl = String(formData.get("imageUrl") ?? "").trim();
   const imageFile = formData.get("imageFile");
+  const galleryUrls = urlsFrom(formData.getAll("galleryUrl"));
+  const galleryFiles = filesFrom(formData.getAll("galleryFiles"));
+  const videoUrls = urlsFrom(formData.getAll("videoUrl"));
+  const videoFiles = filesFrom(formData.getAll("videoFiles"));
 
   if (!name) return { error: "Le nom du produit est requis." };
   if (!Number.isFinite(price) || price < 0) return { error: "Prix invalide." };
@@ -369,21 +430,29 @@ export async function saveProduct(_prev: ActionState, formData: FormData): Promi
 
   const supabase = await createClient();
   const owner = await getOwner();
+  const slugBase = slugify(name) || "produit";
 
-  // Upload de la photo si un fichier est fourni (bucket public product-media).
+  // 1. Couverture — upload si un fichier est fourni (remplace l'URL saisie).
   if (imageFile instanceof File && imageFile.size > 0) {
-    if (imageFile.size > 5 * 1024 * 1024) return { error: "Photo trop lourde (max 5 Mo)." };
-    const ext = (imageFile.name.split(".").pop() || "jpg").toLowerCase();
-    const path = `${owner.restaurantId}/${slugify(name)}-${Date.now()}.${ext}`;
-    const { error: upError } = await supabase.storage
-      .from("product-media")
-      .upload(path, imageFile, { contentType: imageFile.type || "image/jpeg" });
-    if (upError) return { error: `Upload de la photo impossible : ${upError.message}` };
-    imageUrl = supabase.storage.from("product-media").getPublicUrl(path).data.publicUrl;
+    const cover = await uploadProductFiles(supabase, owner.restaurantId, slugBase, [imageFile], "photo");
+    if (cover.error) return { error: cover.error };
+    imageUrl = cover.urls[0] ?? imageUrl;
   }
-
   if (!imageUrl)
-    return { error: "Une photo est obligatoire pour publier un produit (règle Guesto)." };
+    return { error: "Une photo de couverture est obligatoire pour publier un produit (règle Guesto)." };
+
+  // 2. Photos additionnelles → gallery[] (URLs saisies + fichiers uploadés).
+  const galleryUpload = await uploadProductFiles(supabase, owner.restaurantId, slugBase, galleryFiles, "photo");
+  if (galleryUpload.error) return { error: galleryUpload.error };
+  const gallery = [...galleryUrls, ...galleryUpload.urls];
+
+  // 3. Vidéos → videos[] (URLs saisies + fichiers uploadés).
+  const videoUpload = await uploadProductFiles(supabase, owner.restaurantId, slugBase, videoFiles, "video");
+  if (videoUpload.error) return { error: videoUpload.error };
+  const videos = [...videoUrls, ...videoUpload.urls];
+  // video_url (legacy) = 1re vidéo : reste visible même sans le patch / sans
+  // rafraîchir la vue menu_products.
+  const videoUrl = videos[0] ?? null;
 
   const fields = {
     name,
@@ -393,35 +462,53 @@ export async function saveProduct(_prev: ActionState, formData: FormData): Promi
     tagline,
     description,
     video_url: videoUrl,
+    videos,
     image_url: imageUrl,
+    gallery,
     ingredients,
     badge,
   };
 
+  let patchMissing = false;
+
   if (id) {
-    const { error } = await supabase
-      .from("products")
-      .update(fields)
-      .eq("id", id)
-      .eq("restaurant_id", owner.restaurantId);
+    const run = (payload: Record<string, unknown>) =>
+      supabase.from("products").update(payload).eq("id", id).eq("restaurant_id", owner.restaurantId);
+    let { error } = await run(fields);
+    if (isUndefinedColumn(error)) {
+      // Colonne `videos` absente → on enregistre sans elle (video_url conservé).
+      patchMissing = true;
+      const { videos: _drop, ...legacy } = fields;
+      ({ error } = await run(legacy));
+    }
     if (error) return { error: error.message };
   } else {
-    let slug = slugify(name);
-    let { error } = await supabase
-      .from("products")
-      .insert({ restaurant_id: owner.restaurantId, slug, ...fields });
+    let slug = slugBase;
+    let payload: Record<string, unknown> = { ...fields };
+    const run = () =>
+      supabase.from("products").insert({ restaurant_id: owner.restaurantId, slug, ...payload });
+    let { error } = await run();
+    if (isUndefinedColumn(error)) {
+      patchMissing = true;
+      const { videos: _drop, ...legacy } = payload as typeof fields;
+      payload = legacy;
+      ({ error } = await run());
+    }
     if (error?.code === "23505") {
       // Slug déjà pris → suffixe.
       slug = `${slug}-${Date.now() % 10000}`;
-      ({ error } = await supabase
-        .from("products")
-        .insert({ restaurant_id: owner.restaurantId, slug, ...fields }));
+      ({ error } = await run());
     }
     if (error) return { error: error.message };
   }
 
   revalidatePath("/admin/menu");
-  return { success: id ? "Produit mis à jour." : `« ${name} » ajouté au menu.` };
+  const done = id ? "Produit mis à jour." : `« ${name} » ajouté au menu.`;
+  return {
+    success: patchMissing
+      ? `${done} ⚠ Vidéos multiples non enregistrées : exécutez le patch SQL supabase/product-media.sql, puis ré-enregistrez.`
+      : done,
+  };
 }
 
 export async function toggleProductAvailability(formData: FormData): Promise<void> {

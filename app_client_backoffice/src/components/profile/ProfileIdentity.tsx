@@ -111,7 +111,7 @@ export default function ProfileIdentity({
           type="button"
           onClick={save}
           disabled={pending}
-          style={{ marginTop: 14, height: 40, padding: "0 26px", border: "none", borderRadius: 22, background: colors.brand, color: "#fff", font: "700 13px var(--font)", boxShadow: "0 8px 18px rgba(244,104,46,.32)", opacity: pending ? 0.7 : 1 }}
+          style={{ marginTop: 14, height: 40, padding: "0 26px", border: "none", borderRadius: 22, background: colors.brand, color: "#fff", font: "700 13px var(--font)", boxShadow: "0 8px 18px color-mix(in srgb, var(--brand, #F4682E) 32%, transparent)", opacity: pending ? 0.7 : 1 }}
         >
           {pending ? "Enregistrement…" : "Enregistrer"}
         </button>

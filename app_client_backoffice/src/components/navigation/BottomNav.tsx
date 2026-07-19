@@ -50,7 +50,7 @@ export default function BottomNav() {
               width: active ? "auto" : 44,
               padding: active ? "0 16px" : 0,
               borderRadius: 22,
-              background: active ? "#FAD9CC" : "transparent",
+              background: active ? "color-mix(in srgb, var(--brand, #F4682E) 26%, #fff)" : "transparent",
               transition: "background .25s ease, gap .25s ease, padding .25s ease",
             }}
           >

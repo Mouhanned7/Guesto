@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { colors } from "@/lib/theme";
+import { colors, gradients } from "@/lib/theme";
 import type { ClaimResult } from "@/lib/game-actions";
 import GameOutcome from "./GameOutcome";
 
@@ -161,10 +161,10 @@ export default function Anagram({
                 height: 52,
                 borderRadius: 13,
                 border: "none",
-                background: used ? "rgba(255,255,255,.12)" : "linear-gradient(135deg,#F8964F,#F4682E)",
+                background: used ? "rgba(255,255,255,.12)" : gradients.brand,
                 color: used ? "rgba(255,255,255,.3)" : "#fff",
                 font: "800 22px var(--font)",
-                boxShadow: used ? "none" : "0 8px 16px rgba(244,104,46,.4)",
+                boxShadow: used ? "none" : "0 8px 16px color-mix(in srgb, var(--brand, #F4682E) 40%, transparent)",
                 cursor: used ? "default" : "pointer",
               }}
             >

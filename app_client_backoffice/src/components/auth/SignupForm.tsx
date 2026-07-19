@@ -84,7 +84,7 @@ export default function SignupForm() {
       <button
         type="submit"
         disabled={pending}
-        style={{ display: "flex", alignItems: "center", justifyContent: "center", width: "100%", height: 58, marginTop: 22, borderRadius: 30, border: "none", background: colors.brand, color: "#fff", font: "700 16px var(--font)", boxShadow: "0 10px 24px rgba(244,104,46,.35)", opacity: pending ? 0.7 : 1 }}
+        style={{ display: "flex", alignItems: "center", justifyContent: "center", width: "100%", height: 58, marginTop: 22, borderRadius: 30, border: "none", background: colors.brand, color: "#fff", font: "700 16px var(--font)", boxShadow: "0 10px 24px color-mix(in srgb, var(--brand, #F4682E) 35%, transparent)", opacity: pending ? 0.7 : 1 }}
       >
         {pending ? "Création…" : "Créer mon compte"}
       </button>

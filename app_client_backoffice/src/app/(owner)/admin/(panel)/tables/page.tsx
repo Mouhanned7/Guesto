@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { headers } from "next/headers";
 import RealtimeRefresher from "@/components/admin/RealtimeRefresher";
 import AddTableForm from "@/components/admin/AddTableForm";
 import QrCode from "@/components/admin/QrCode";
@@ -14,8 +15,19 @@ import { regenerateQr, removeTable, toggleTableReserved } from "@/lib/admin-acti
 import { colors } from "@/lib/theme";
 import { price } from "@/lib/format";
 
-// URL encodée dans le QR — l'App Client résout le jeton au scan.
-const QR_BASE = process.env.NEXT_PUBLIC_SITE_URL ?? "https://guesto.tn";
+/**
+ * Base d'URL encodée dans le QR. En prod : NEXT_PUBLIC_SITE_URL. Sinon (dev),
+ * on prend l'hôte réel de la requête (ex. l'IP LAN 192.168.x.x:3000 depuis
+ * laquelle l'owner ouvre le back-office) → le QR devient scannable depuis un
+ * téléphone du même réseau, sans domaine figé.
+ */
+async function qrBaseUrl(): Promise<string> {
+  if (process.env.NEXT_PUBLIC_SITE_URL) return process.env.NEXT_PUBLIC_SITE_URL;
+  const h = await headers();
+  const host = h.get("x-forwarded-host") ?? h.get("host") ?? "localhost:3000";
+  const proto = h.get("x-forwarded-proto") ?? (host.startsWith("localhost") || host.startsWith("127.") ? "http" : "https");
+  return `${proto}://${host}`;
+}
 
 const QrIcon = ({ fill = "#1A1520" }: { fill?: string }) => (
   <svg width="22" height="22" viewBox="0 0 24 24" fill={fill}>
@@ -78,7 +90,7 @@ export default async function TablesPage({
         <AddTableForm variant="tile" />
       </div>
 
-      {qrTable && <QrModal table={qrTable} />}
+      {qrTable && <QrModal table={qrTable} baseUrl={await qrBaseUrl()} />}
       {historyTable && !detail && (
         <HistoryPanel table={historyTable} orders={history} />
       )}
@@ -212,8 +224,8 @@ function HistoryPanel({ table, orders }: { table: AdminTable; orders: AdminOrder
 }
 
 /** Modal QR : aperçu scannable + régénération du jeton (invalide l'ancien QR imprimé). */
-function QrModal({ table }: { table: AdminTable }) {
-  const url = `${QR_BASE}/t/${table.qrToken}`;
+function QrModal({ table, baseUrl }: { table: AdminTable; baseUrl: string }) {
+  const url = `${baseUrl}/t/${table.qrToken}`;
   return (
     <div style={{ position: "fixed", inset: 0, zIndex: 70, display: "flex", alignItems: "center", justifyContent: "center" }}>
       <Link href="/admin/tables" aria-label="Fermer" style={{ position: "absolute", inset: 0, background: "rgba(23,19,28,.32)" }} />

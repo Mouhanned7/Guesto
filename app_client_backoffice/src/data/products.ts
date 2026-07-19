@@ -3,6 +3,13 @@ import { createClient } from "@/lib/supabase/server";
 import { getRestaurant } from "./restaurant";
 import { IMG, toWebp } from "./images";
 
+/**
+ * Produit + toutes ses vidéos. Le type `Product` (partagé) ne porte qu'une
+ * vidéo (`video`) ; on l'étend ici pour transporter la liste complète `videos`
+ * jusqu'à la fiche produit, sans modifier le type partagé.
+ */
+export type ProductWithMedia = Product & { videos?: string[] };
+
 /** Ligne de la vue `menu_products` (produits + slug catégorie + note agrégée). */
 type MenuProductRow = {
   id: string;
@@ -67,7 +74,7 @@ export async function getProducts(): Promise<Product[]> {
   return (data ?? []).map(toProduct);
 }
 
-export async function getProduct(slug: string): Promise<Product | undefined> {
+export async function getProduct(slug: string): Promise<ProductWithMedia | undefined> {
   const supabase = await createClient();
   const restaurant = await getRestaurant();
   const { data, error } = await supabase
@@ -77,7 +84,31 @@ export async function getProduct(slug: string): Promise<Product | undefined> {
     .eq("slug", slug)
     .maybeSingle();
   if (error) throw new Error(`Chargement du produit impossible : ${error.message}`);
-  return data ? toProduct(data) : undefined;
+  if (!data) return undefined;
+
+  const product = toProduct(data);
+
+  // Lecture DÉFENSIVE des vidéos multiples (colonne `videos` ajoutée par
+  // supabase/product-media.sql). Requête séparée entourée d'un try/catch : si
+  // la colonne n'existe pas encore, on retombe sur [] et la fiche continue de
+  // fonctionner avec la seule vidéo principale (video_url).
+  let extraVideos: string[] = [];
+  try {
+    const { data: row, error: vErr } = await supabase
+      .from("products")
+      .select("videos")
+      .eq("restaurant_id", restaurant.id)
+      .eq("slug", slug)
+      .maybeSingle();
+    if (!vErr && row && Array.isArray((row as { videos?: string[] | null }).videos))
+      extraVideos = (row as { videos: string[] }).videos;
+  } catch {
+    /* colonne `videos` absente → dégradation gracieuse */
+  }
+
+  // Union avec la vidéo principale (video_url), sans doublon, ordre préservé.
+  const videos = [...new Set([product.video, ...extraVideos].filter((v): v is string => !!v))];
+  return { ...product, videos: videos.length ? videos : undefined };
 }
 
 export async function getPopularProducts(): Promise<Product[]> {

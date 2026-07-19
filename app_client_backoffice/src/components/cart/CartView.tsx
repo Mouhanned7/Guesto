@@ -63,16 +63,16 @@ export default function CartView({
       style={{
         position: "absolute",
         inset: 0,
-        background: "linear-gradient(180deg,#FBDDD0 0%,#FCEAE2 17%,#F6F5F4 30%)",
+        background: "linear-gradient(180deg,color-mix(in srgb, var(--brand, #F4682E) 24%, #fff) 0%,color-mix(in srgb, var(--brand, #F4682E) 12%, #fff) 17%,#F6F5F4 30%)",
       }}
     >
       <StatusBar time="10:40" />
 
       {/* header */}
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "14px 24px 0" }}>
-        <Link href="/menu" aria-label="Menu" style={{ width: 44, height: 44, borderRadius: 13, background: "#fff", display: "flex", alignItems: "center", justifyContent: "center", boxShadow: "0 4px 12px rgba(0,0,0,.08)" }}>
+        <Link href="/menu" aria-label="Menu" style={{ width: 44, height: 44, borderRadius: 13, background: "#fff", display: "flex", alignItems: "center", justifyContent: "center", boxShadow: "0 4px 12px rgba(0,0,0,.08)", overflow: "hidden" }}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={logo} alt="Logo" style={{ width: 30, height: "auto" }} />
+          <img src={logo} alt="Logo" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
         </Link>
         <span style={{ font: "700 19px var(--font)", color: colors.ink }}>Mon panier</span>
         <div style={{ width: 44, height: 44, borderRadius: "50%", overflow: "hidden", boxShadow: "0 0 0 2px #fff, 0 4px 12px rgba(0,0,0,.12)" }}>
@@ -173,7 +173,7 @@ export default function CartView({
         {status === "pending_confirmation" ? (
           <button
             onClick={() => router.push("/paiement")}
-            style={{ width: "100%", height: 58, borderRadius: 30, background: colors.brand, color: "#fff", border: "none", font: "700 16px var(--font)", boxShadow: "0 10px 24px rgba(244,104,46,.35)" }}
+            style={{ width: "100%", height: 58, borderRadius: 30, background: colors.brand, color: "#fff", border: "none", font: "700 16px var(--font)", boxShadow: "0 10px 24px color-mix(in srgb, var(--brand, #F4682E) 35%, transparent)" }}
           >
             Passer au paiement
           </button>
@@ -188,7 +188,7 @@ export default function CartView({
               background: colors.brand,
               color: "#fff",
               font: "700 16px var(--font)",
-              boxShadow: "0 10px 24px rgba(244,104,46,.35)",
+              boxShadow: "0 10px 24px color-mix(in srgb, var(--brand, #F4682E) 35%, transparent)",
               opacity: pending || rows.length === 0 || !orderId ? 0.55 : 1,
             }}
           >

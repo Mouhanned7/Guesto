@@ -148,7 +148,7 @@ export default function ReviewModal({
             type="button"
             onClick={submit}
             disabled={saving}
-            style={{ width: "100%", height: 56, borderRadius: 28, border: "none", background: colors.brand, color: "#fff", font: "700 16px var(--font)", boxShadow: "0 10px 24px rgba(244,104,46,.35)", opacity: saving ? 0.7 : 1 }}
+            style={{ width: "100%", height: 56, borderRadius: 28, border: "none", background: colors.brand, color: "#fff", font: "700 16px var(--font)", boxShadow: "0 10px 24px color-mix(in srgb, var(--brand, #F4682E) 35%, transparent)", opacity: saving ? 0.7 : 1 }}
           >
             {saving ? "Envoi…" : "Envoyer mon avis"}
           </button>

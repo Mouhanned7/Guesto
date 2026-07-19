@@ -14,7 +14,10 @@ import { NextResponse, type NextRequest } from "next/server";
  */
 export const config = {
   matcher: [
-    "/((?!_next/static|_next/image|favicon.ico|images/|assets/|icons/|manifest.webmanifest).*)",
+    // admin/theme-preview : maquette statique de l'aperçu du thème (aucune
+    // donnée sensible, pilotée par query params) — exclue pour éviter un
+    // aller-retour Supabase Auth à chaque réglage de couleur dans l'éditeur.
+    "/((?!_next/static|_next/image|favicon.ico|images/|assets/|icons/|manifest.webmanifest|admin/theme-preview).*)",
   ],
 };
 

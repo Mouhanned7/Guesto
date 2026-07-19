@@ -3,22 +3,28 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
-import { colors } from "@/lib/theme";
+import { colors, gradients } from "@/lib/theme";
 import { price, points as fmtPoints } from "@/lib/format";
 import { redeemPoints } from "@/lib/loyalty-actions";
 import StatusBar from "@/components/device/StatusBar";
 import BackButton from "@/components/navigation/BackButton";
 import Icon from "@/components/ui/Icon";
-import { ASSET } from "@/data/images";
 
 const QUICK = [100, 250, 500];
+
+// Fond de page pêche dérivé de la couleur primaire du thème.
+const PAGE_BG =
+  "linear-gradient(180deg, color-mix(in srgb, var(--brand, #F4682E) 24%, #fff) 0%, color-mix(in srgb, var(--brand, #F4682E) 12%, #fff) 17%, #F6F5F4 30%)";
+const BRAND_SHADOW = (a: number) => `color-mix(in srgb, var(--brand, #F4682E) ${a}%, transparent)`;
 
 export default function PointsView({
   balance: initialBalance = 1250,
   isGuest = false,
+  logo,
 }: {
   balance?: number;
   isGuest?: boolean;
+  logo: string;
 }) {
   const router = useRouter();
   const [balance, setBalance] = useState(initialBalance);
@@ -33,19 +39,19 @@ export default function PointsView({
   // Invité : pas de solde à afficher → page épurée avec invitation à se connecter.
   if (isGuest) {
     return (
-      <div style={{ position: "absolute", inset: 0, background: "linear-gradient(180deg,#FBDDD0 0%,#FCEAE2 17%,#F6F5F4 30%)" }}>
+      <div style={{ position: "absolute", inset: 0, background: PAGE_BG }}>
         <StatusBar />
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "14px 24px 0" }}>
           <BackButton size={40} />
           <span style={{ font: "700 19px var(--font)", color: colors.ink }}>Mes points</span>
           <Link href="/menu" aria-label="Menu" style={{ width: 40, height: 40, borderRadius: 13, background: "#fff", display: "flex", alignItems: "center", justifyContent: "center", boxShadow: "0 4px 12px rgba(0,0,0,.08)" }}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={ASSET.logo} alt="Canari" style={{ width: 26, height: "auto" }} />
+            <img src={logo} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
           </Link>
         </div>
 
         <div style={{ position: "absolute", inset: 0, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", padding: "0 34px", textAlign: "center" }}>
-          <div style={{ width: 92, height: 92, borderRadius: "50%", background: "linear-gradient(120deg,#F4682E 0%,#FF9054 100%)", display: "flex", alignItems: "center", justifyContent: "center", boxShadow: "0 14px 30px rgba(244,104,46,.34)" }}>
+          <div style={{ width: 92, height: 92, borderRadius: "50%", background: gradients.brand, display: "flex", alignItems: "center", justifyContent: "center", boxShadow: `0 14px 30px ${BRAND_SHADOW(34)}` }}>
             <span style={{ fontSize: 44 }}>🎁</span>
           </div>
           <div style={{ font: "800 21px var(--font)", color: colors.ink, marginTop: 22 }}>Aucun point pour l&apos;instant</div>
@@ -54,7 +60,7 @@ export default function PointsView({
           </div>
           <Link
             href="/connexion"
-            style={{ marginTop: 24, height: 54, padding: "0 34px", borderRadius: 27, background: colors.brand, color: "#fff", font: "700 15px var(--font)", display: "flex", alignItems: "center", justifyContent: "center", boxShadow: "0 10px 24px rgba(244,104,46,.35)" }}
+            style={{ marginTop: 24, height: 54, padding: "0 34px", borderRadius: 27, background: colors.brand, color: "#fff", font: "700 15px var(--font)", display: "flex", alignItems: "center", justifyContent: "center", boxShadow: `0 10px 24px ${BRAND_SHADOW(35)}` }}
           >
             Se connecter
           </Link>
@@ -90,7 +96,7 @@ export default function PointsView({
   };
 
   return (
-    <div style={{ position: "absolute", inset: 0, background: "linear-gradient(180deg,#FBDDD0 0%,#FCEAE2 17%,#F6F5F4 30%)" }}>
+    <div style={{ position: "absolute", inset: 0, background: PAGE_BG }}>
       <div className="noscroll" style={{ position: "absolute", inset: 0, overflowY: "auto", paddingBottom: 104 }}>
         <StatusBar />
 
@@ -99,12 +105,12 @@ export default function PointsView({
           <span style={{ font: "700 19px var(--font)", color: colors.ink }}>Mes points</span>
           <Link href="/menu" aria-label="Menu" style={{ width: 40, height: 40, borderRadius: 13, background: "#fff", display: "flex", alignItems: "center", justifyContent: "center", boxShadow: "0 4px 12px rgba(0,0,0,.08)" }}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={ASSET.logo} alt="Canari" style={{ width: 26, height: "auto" }} />
+            <img src={logo} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
           </Link>
         </div>
 
         {/* balance card */}
-        <div style={{ margin: "18px 24px 0", background: "linear-gradient(120deg,#F4682E 0%,#FF9054 100%)", borderRadius: 24, padding: 22, color: "#fff", boxShadow: "0 12px 28px rgba(244,104,46,.32)", position: "relative", overflow: "hidden" }}>
+        <div style={{ margin: "18px 24px 0", background: gradients.brand, borderRadius: 24, padding: 22, color: "#fff", boxShadow: `0 12px 28px ${BRAND_SHADOW(32)}`, position: "relative", overflow: "hidden" }}>
           <div style={{ position: "absolute", right: -30, top: -30, width: 140, height: 140, borderRadius: "50%", background: "rgba(255,255,255,.10)" }} />
           <div style={{ font: "500 13px var(--font)", opacity: 0.92, position: "relative" }}>Total balance</div>
           <div style={{ font: "800 40px var(--font)", marginTop: 4, lineHeight: 1, position: "relative" }}>
@@ -154,7 +160,7 @@ export default function PointsView({
               <span>{fmtPoints(balance)}</span>
             </div>
 
-            <div style={{ marginTop: 18, display: "flex", justifyContent: "space-between", alignItems: "center", background: "#FFF6F2", borderRadius: 14, padding: "13px 16px" }}>
+            <div style={{ marginTop: 18, display: "flex", justifyContent: "space-between", alignItems: "center", background: "color-mix(in srgb, var(--brand, #F4682E) 8%, #fff)", borderRadius: 14, padding: "13px 16px" }}>
               <span style={{ font: "500 13px var(--font)", color: "#666" }}>You&apos;ll receive</span>
               <span style={{ font: "800 19px var(--font)", color: colors.brand }}>{price(receive)}</span>
             </div>
@@ -215,7 +221,7 @@ export default function PointsView({
             background: colors.brand,
             color: "#fff",
             font: "700 16px var(--font)",
-            boxShadow: "0 10px 24px rgba(244,104,46,.35)",
+            boxShadow: `0 10px 24px ${BRAND_SHADOW(35)}`,
             opacity: !isGuest && (pending || pts <= 0) ? 0.6 : 1,
           }}
         >

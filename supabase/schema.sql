@@ -150,9 +150,10 @@ create table products (
   tagline        text,
   description    text,
   price          numeric(10,3) not null check (price >= 0),
-  image_url      text not null,               -- règle métier : photo obligatoire
-  gallery        text[] not null default '{}',
-  video_url      text,                        -- recommandé
+  image_url      text not null,               -- règle métier : photo de couverture obligatoire
+  gallery        text[] not null default '{}', -- photos additionnelles
+  video_url      text,                        -- vidéo principale (legacy, = videos[0])
+  videos         text[] not null default '{}', -- vidéos additionnelles (multi-vidéos)
   ingredients    text[] not null default '{}',
   allergens      text[] not null default '{}',
   kcal           integer,

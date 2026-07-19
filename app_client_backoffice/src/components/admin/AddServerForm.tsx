@@ -41,7 +41,7 @@ export default function AddServerForm() {
         <label htmlFor="server-code" style={{ display: "block", font: "600 12px var(--font)", color: "#1A1520", marginBottom: 8 }}>Code serveur</label>
         <div style={{ display: "flex", gap: 10 }}>
           <div style={{ flex: 1, height: 52, border: `1.5px solid ${colors.brand}`, borderRadius: 14, display: "flex", alignItems: "center", padding: "0 16px", gap: 11, background: "#FFF9F6" }}>
-            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke={colors.brand} strokeWidth="1.9"><rect x="3" y="4" width="18" height="16" rx="2.5" /><path d="M8 9h8M8 13h5" /></svg>
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" style={{ stroke: colors.brand }} strokeWidth="1.9"><rect x="3" y="4" width="18" height="16" rx="2.5" /><path d="M8 9h8M8 13h5" /></svg>
             <input
               id="server-code"
               name="code"

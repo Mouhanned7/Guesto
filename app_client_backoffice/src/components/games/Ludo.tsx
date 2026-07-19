@@ -257,7 +257,7 @@ export default function Ludo({
             <button
               key={n}
               onClick={() => setCount(n)}
-              style={{ width: 54, height: 54, borderRadius: 16, border: "none", background: count === n ? colors.brand : "rgba(255,255,255,.12)", color: "#fff", font: "800 20px var(--font)", boxShadow: count === n ? "0 8px 18px rgba(244,104,46,.4)" : "none" }}
+              style={{ width: 54, height: 54, borderRadius: 16, border: "none", background: count === n ? colors.brand : "rgba(255,255,255,.12)", color: "#fff", font: "800 20px var(--font)", boxShadow: count === n ? "0 8px 18px color-mix(in srgb, var(--brand, #F4682E) 40%, transparent)" : "none" }}
             >
               {n}
             </button>
@@ -275,7 +275,7 @@ export default function Ludo({
         </div>
 
         <div style={{ display: "flex", flexDirection: "column", gap: 12, width: "100%", maxWidth: 280, marginTop: 4 }}>
-          <button onClick={() => begin(count, true)} style={{ height: 54, borderRadius: 18, border: "none", background: colors.brand, color: "#fff", font: "700 15px var(--font)", boxShadow: "0 8px 18px rgba(244,104,46,.4)" }}>
+          <button onClick={() => begin(count, true)} style={{ height: 54, borderRadius: 18, border: "none", background: colors.brand, color: "#fff", font: "700 15px var(--font)", boxShadow: "0 8px 18px color-mix(in srgb, var(--brand, #F4682E) 40%, transparent)" }}>
             Contre l&apos;ordinateur
           </button>
           <button onClick={() => begin(count, false)} style={{ height: 54, borderRadius: 18, border: "none", background: "#fff", color: colors.ink, font: "700 15px var(--font)", boxShadow: "0 8px 18px rgba(0,0,0,.28)" }}>

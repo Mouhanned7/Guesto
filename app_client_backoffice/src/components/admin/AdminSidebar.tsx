@@ -64,6 +64,29 @@ const NAV: { href: string; label: string; icon: ReactNode; badge?: string }[] = 
   },
 ];
 
+const SUPPORT_NAV: { href: string; label: string; icon: ReactNode }[] = [
+  {
+    href: "/admin/formation",
+    label: "Formation",
+    icon: (
+      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9">
+        <path d="M12 4L2 9l10 5 10-5z" />
+        <path d="M6 11.5V17c0 1.5 2.7 3 6 3s6-1.5 6-3v-5.5" />
+      </svg>
+    ),
+  },
+  {
+    href: "/admin/contact",
+    label: "Contact",
+    icon: (
+      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9">
+        <path d="M21 12a8.5 8.5 0 01-12.4 7.5L3 21l1.5-5.6A8.5 8.5 0 1121 12z" />
+        <path d="M8 10h8M8 14h5" />
+      </svg>
+    ),
+  },
+];
+
 function isActive(path: string, href: string): boolean {
   return href === "/admin" ? path === "/admin" : path.startsWith(href);
 }
@@ -110,6 +133,33 @@ export default function AdminSidebar({ owner }: { owner: SidebarOwner }) {
                 {item.badge}
               </span>
             )}
+          </Link>
+        );
+      })}
+
+      <div style={{ font: "600 11px var(--font)", color: "#6b6570", letterSpacing: ".09em", padding: "20px 12px 10px" }}>SUPPORT</div>
+
+      {SUPPORT_NAV.map((item) => {
+        const active = isActive(path, item.href);
+        return (
+          <Link
+            key={item.href}
+            href={item.href}
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: 12,
+              padding: "11px 14px",
+              borderRadius: 13,
+              marginTop: item.href === "/admin/formation" ? 0 : 4,
+              color: active ? "#fff" : "#B9B2BE",
+              background: active ? "#F4682E" : "transparent",
+              boxShadow: active ? "0 8px 20px rgba(244,104,46,.35)" : "none",
+              font: "600 14px var(--font)",
+            }}
+          >
+            {item.icon}
+            {item.label}
           </Link>
         );
       })}

@@ -113,7 +113,7 @@ export default function QuizBattle({
         </div>
         <button
           onClick={() => setStarted(true)}
-          style={{ marginTop: 6, width: "100%", maxWidth: 260, height: 56, borderRadius: 18, border: "none", background: colors.brand, color: "#fff", font: "700 16px var(--font)", boxShadow: "0 8px 18px rgba(244,104,46,.4)" }}
+          style={{ marginTop: 6, width: "100%", maxWidth: 260, height: 56, borderRadius: 18, border: "none", background: colors.brand, color: "#fff", font: "700 16px var(--font)", boxShadow: "0 8px 18px color-mix(in srgb, var(--brand, #F4682E) 40%, transparent)" }}
         >
           Commencer
         </button>

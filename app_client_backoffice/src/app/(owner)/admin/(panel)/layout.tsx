@@ -1,6 +1,9 @@
 import { redirect } from "next/navigation";
 import AdminSidebar from "@/components/admin/AdminSidebar";
+import AdminSearch from "@/components/admin/AdminSearch";
+import AdminNotifications from "@/components/admin/AdminNotifications";
 import { getOwner } from "@/data/admin";
+import { getNotificationsInit } from "@/data/admin-notifications";
 import { getSession } from "@/lib/session";
 
 /** Desktop back-office shell: dark sidebar + light content with a top header. */
@@ -17,6 +20,10 @@ export default async function PanelLayout({ children }: { children: React.ReactN
   ]);
   if (!session) redirect("/admin/login");
   if (session.role !== "owner" || !owner) redirect("/admin/acces-refuse");
+
+  // Données initiales de la cloche (notifications de l'owner + tables pour
+  // libeller les événements Realtime). getOwner() est mémoïsé → pas de re-fetch.
+  const notif = await getNotificationsInit();
   const today = new Date().toLocaleDateString("fr-FR", {
     weekday: "long",
     day: "numeric",
@@ -35,20 +42,13 @@ export default async function PanelLayout({ children }: { children: React.ReactN
             <div style={{ font: "500 12px var(--font)", color: "#9A9299", textTransform: "capitalize" }}>{today}</div>
           </div>
           <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
-            <div style={{ width: 260, height: 42, background: "#F5F3F1", borderRadius: 12, display: "flex", alignItems: "center", gap: 10, padding: "0 14px" }}>
-              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#B0A8AE" strokeWidth="1.9">
-                <circle cx="11" cy="11" r="7" />
-                <path d="M21 21l-4-4" />
-              </svg>
-              <span style={{ font: "500 13px var(--font)", color: "#B0A8AE" }}>Rechercher…</span>
-            </div>
-            <div style={{ position: "relative", width: 42, height: 42, borderRadius: 12, background: "#F5F3F1", display: "flex", alignItems: "center", justifyContent: "center" }}>
-              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="#5C5560" strokeWidth="1.9">
-                <path d="M18 8a6 6 0 00-12 0c0 7-3 9-3 9h18s-3-2-3-9" />
-                <path d="M13.7 21a2 2 0 01-3.4 0" />
-              </svg>
-              <span style={{ position: "absolute", top: 9, right: 10, width: 8, height: 8, borderRadius: "50%", background: "#F4682E" }} />
-            </div>
+            <AdminSearch />
+            <AdminNotifications
+              ownerProfileId={notif.ownerProfileId}
+              restaurantId={notif.restaurantId}
+              initial={notif.notifications}
+              tables={notif.tables}
+            />
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={owner.avatar} alt={owner.name} style={{ width: 42, height: 42, borderRadius: 12, objectFit: "cover" }} />
           </div>

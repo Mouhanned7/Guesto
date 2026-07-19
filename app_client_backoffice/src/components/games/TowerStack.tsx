@@ -143,7 +143,7 @@ export default function TowerStack({
       <button
         onClick={drop}
         disabled={over}
-        style={{ height: 54, padding: "0 46px", borderRadius: 27, border: "none", background: colors.brand, color: "#fff", font: "700 16px var(--font)", boxShadow: "0 12px 26px rgba(244,104,46,.4)", opacity: over ? 0.6 : 1 }}
+        style={{ height: 54, padding: "0 46px", borderRadius: 27, border: "none", background: colors.brand, color: "#fff", font: "700 16px var(--font)", boxShadow: "0 12px 26px color-mix(in srgb, var(--brand, #F4682E) 40%, transparent)", opacity: over ? 0.6 : 1 }}
       >
         Poser
       </button>

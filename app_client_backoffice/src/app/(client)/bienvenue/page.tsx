@@ -3,7 +3,9 @@ import StatusBar from "@/components/device/StatusBar";
 import HomeIndicator from "@/components/device/HomeIndicator";
 import AutoAdvance from "@/components/navigation/AutoAdvance";
 import Icon from "@/components/ui/Icon";
-import { ASSET, IMG } from "@/data/images";
+import { IMG } from "@/data/images";
+import { colors } from "@/lib/theme";
+import { getRestaurant } from "@/data/restaurant";
 
 /**
  * Bulles positionnées en % de la zone disponible : l'écran s'adapte à toutes
@@ -18,7 +20,8 @@ const circles = [
   { right: "3%", bottom: "9%", w: "33%", bg: "#5a3a22", img: IMG.shrimpNoodles, anim: "floatA 6.8s ease-in-out -1.5s infinite" },
 ] as const;
 
-export default function WelcomePage() {
+export default async function WelcomePage() {
+  const restaurant = await getRestaurant();
   return (
     <AutoAdvance href="/menu" delayMs={5000}>
     <div
@@ -48,15 +51,17 @@ export default function WelcomePage() {
 
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
-        src={ASSET.logo}
-        alt="Canari"
+        src={restaurant.logo}
+        alt={restaurant.name}
         style={{
           position: "absolute",
           left: "50%",
           top: 46,
           transform: "translateX(-50%)",
-          width: 98,
-          height: "auto",
+          width: 88,
+          height: 88,
+          objectFit: "cover",
+          borderRadius: 20,
           zIndex: 6,
           filter: "drop-shadow(0 6px 18px rgba(0,0,0,.55))",
         }}
@@ -100,13 +105,13 @@ export default function WelcomePage() {
             margin: "0 0 20px",
             textAlign: "center",
             font: "800 34px/1.12 var(--font)",
-            color: "#F4682E",
+            color: colors.brand,
             textShadow: "0 2px 20px rgba(0,0,0,.45)",
           }}
         >
-          Welcome to
+          Bienvenue chez
           <br />
-          CANARI !
+          {restaurant.name} !
         </h1>
 
         <div style={{ display: "flex", flexDirection: "column", alignItems: "stretch", gap: 14 }}>
@@ -146,7 +151,7 @@ export default function WelcomePage() {
                 width: 38,
                 height: 38,
                 borderRadius: "50%",
-                background: "#F4682E",
+                background: colors.brand,
                 display: "flex",
                 alignItems: "center",
                 justifyContent: "center",

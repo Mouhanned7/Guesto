@@ -93,7 +93,7 @@ export default function GamesBoard({
   const visible = filter === "Tous" ? GAMES : GAMES.filter((g) => g.cat === filter);
 
   return (
-    <div style={{ position: "absolute", inset: 0, background: "linear-gradient(180deg,#FBDDD0 0%,#FCEAE2 17%,#F6F5F4 30%)" }}>
+    <div style={{ position: "absolute", inset: 0, background: `linear-gradient(180deg, ${colors.peachA} 0%, ${colors.peachB} 17%, #F6F5F4 30%)` }}>
       <div className="noscroll" style={{ position: "absolute", inset: 0, overflowY: "auto", paddingBottom: 30 }}>
         <StatusBar />
 
@@ -140,7 +140,7 @@ export default function GamesBoard({
                   background: on ? colors.brand : "#fff",
                   color: on ? "#fff" : "#7a7a7a",
                   font: "600 13px var(--font)",
-                  boxShadow: on ? "0 6px 14px rgba(244,104,46,.3)" : "0 4px 12px rgba(0,0,0,.05)",
+                  boxShadow: on ? "0 6px 14px color-mix(in srgb, var(--brand, #F4682E) 30%, transparent)" : "0 4px 12px rgba(0,0,0,.05)",
                 }}
               >
                 {f}

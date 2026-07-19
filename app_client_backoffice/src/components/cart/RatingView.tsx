@@ -34,16 +34,15 @@ export default function RatingView({
   const handleSubmit = () => {
     setError(null);
     startSaving(async () => {
-      // Note globale = moyenne restaurant + service.
-      const overall = (restaurant + service) / 2;
-      const res = await submitRating(overall, comment, orderId);
+      // Note restaurant → restaurant ; note service → serveur de la commande.
+      const res = await submitRating(restaurant, service, comment, orderId);
       if (res.error) setError(res.error);
       else router.push("/points");
     });
   };
 
   return (
-    <div style={{ position: "absolute", inset: 0, background: "linear-gradient(180deg,#FBDDD0 0%,#FCEAE2 17%,#F6F5F4 30%)" }}>
+    <div style={{ position: "absolute", inset: 0, background: "linear-gradient(180deg,color-mix(in srgb, var(--brand, #F4682E) 24%, #fff) 0%,color-mix(in srgb, var(--brand, #F4682E) 12%, #fff) 17%,#F6F5F4 30%)" }}>
       <div className="noscroll" style={{ position: "absolute", inset: 0, overflowY: "auto", paddingBottom: 104 }}>
         <StatusBar />
 
@@ -123,7 +122,7 @@ export default function RatingView({
         <button
           onClick={handleSubmit}
           disabled={saving}
-          style={{ width: "100%", height: 58, borderRadius: 30, border: "none", background: colors.brand, color: "#fff", font: "700 16px var(--font)", boxShadow: "0 10px 24px rgba(244,104,46,.35)", opacity: saving ? 0.7 : 1 }}
+          style={{ width: "100%", height: 58, borderRadius: 30, border: "none", background: colors.brand, color: "#fff", font: "700 16px var(--font)", boxShadow: "0 10px 24px color-mix(in srgb, var(--brand, #F4682E) 35%, transparent)", opacity: saving ? 0.7 : 1 }}
         >
           {saving ? "Envoi…" : "Envoyer mon avis"}
         </button>

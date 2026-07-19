@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useEffect } from "react";
+import { useActionState, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { colors } from "@/lib/theme";
@@ -25,10 +25,211 @@ const label: React.CSSProperties = {
   color: "#1A1520",
   margin: "14px 0 7px",
 };
+const fileInput: React.CSSProperties = {
+  ...input,
+  height: "auto",
+  padding: "10px 12px",
+  font: "500 12px var(--font)",
+  color: "#5C5560",
+};
+const sectionCard: React.CSSProperties = {
+  margin: "12px 0 0",
+  padding: 14,
+  borderRadius: 14,
+  background: "#F9F7F5",
+  border: "1px solid #EFEAE5",
+};
+
+// ----------------------------------------------------------------------------
+// Petites briques réutilisables (aperçu + suppression d'un média)
+// ----------------------------------------------------------------------------
+
+/** Vignette carrée d'un média (photo ou vidéo). Cadre neutre si vide. */
+function MediaThumb({ kind, src, size = 44 }: { kind: "image" | "video"; src: string; size?: number }) {
+  const box: React.CSSProperties = {
+    width: size,
+    height: size,
+    borderRadius: 10,
+    flex: "none",
+    overflow: "hidden",
+    background: "#ECE8E4",
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+  };
+  if (!src)
+    return (
+      <div style={box}>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#B0A8AE" strokeWidth="2">
+          {kind === "image" ? (
+            <>
+              <rect x="3" y="3" width="18" height="18" rx="3" />
+              <circle cx="9" cy="9" r="1.6" />
+              <path d="M21 15l-5-5L5 21" />
+            </>
+          ) : (
+            <>
+              <rect x="3" y="5" width="18" height="14" rx="3" />
+              <path d="M10 9l5 3-5 3z" />
+            </>
+          )}
+        </svg>
+      </div>
+    );
+  return kind === "image" ? (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img src={src} alt="" style={{ ...box, objectFit: "cover" }} />
+  ) : (
+    <div style={{ ...box, position: "relative" }}>
+      <video src={src} muted playsInline style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+      <span style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", background: "rgba(0,0,0,.25)" }}>
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="#fff"><path d="M8 5v14l11-7z" /></svg>
+      </span>
+    </div>
+  );
+}
+
+/** Bouton rond « retirer » (X) — couleur danger. */
+function RemoveButton({ onClick, title = "Retirer" }: { onClick: () => void; title?: string }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={title}
+      title={title}
+      style={{
+        width: 26,
+        height: 26,
+        flex: "none",
+        borderRadius: "50%",
+        border: "none",
+        cursor: "pointer",
+        background: "#FDECEC",
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+      }}
+    >
+      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" style={{ stroke: colors.danger }} strokeWidth="2.6" strokeLinecap="round">
+        <path d="M6 6l12 12M18 6L6 18" />
+      </svg>
+    </button>
+  );
+}
 
 /**
- * Création / édition d'un produit. Règle Guesto : pas de produit sans photo
- * (URL ou fichier uploadé vers Storage) — vérifiée aussi côté action.
+ * Gestionnaire d'une liste de médias (photos OU vidéos) :
+ *  - champs URL répétables (ajout / suppression / aperçu),
+ *  - input file `multiple` (aperçu + suppression individuelle des fichiers).
+ * Les URLs sont soumises sous `urlName`, les fichiers sous `fileName`.
+ */
+function MediaList({
+  kind,
+  urlName,
+  fileName,
+  initial,
+}: {
+  kind: "image" | "video";
+  urlName: string;
+  fileName: string;
+  initial: string[];
+}) {
+  const [urls, setUrls] = useState<string[]>(initial);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [files, setFiles] = useState<File[]>([]);
+
+  const previews = useMemo(
+    () => files.map((f) => ({ name: f.name, url: URL.createObjectURL(f) })),
+    [files],
+  );
+  useEffect(() => () => previews.forEach((p) => URL.revokeObjectURL(p.url)), [previews]);
+
+  const syncFiles = () => setFiles(Array.from(fileRef.current?.files ?? []));
+  const removeFile = (idx: number) => {
+    if (!fileRef.current) return;
+    const dt = new DataTransfer();
+    Array.from(fileRef.current.files ?? []).forEach((f, i) => {
+      if (i !== idx) dt.items.add(f);
+    });
+    fileRef.current.files = dt.files; // rebâtit la sélection soumise avec le formulaire
+    setFiles(Array.from(dt.files));
+  };
+
+  const noun = kind === "image" ? "photo" : "vidéo";
+
+  return (
+    <div>
+      {/* URLs répétables */}
+      <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+        {urls.map((u, i) => (
+          <div key={i} style={{ display: "flex", gap: 8, alignItems: "center" }}>
+            <MediaThumb kind={kind} src={u.trim()} size={40} />
+            <input
+              name={urlName}
+              value={u}
+              onChange={(e) => setUrls((prev) => prev.map((x, j) => (j === i ? e.target.value : x)))}
+              placeholder="https://…"
+              style={{ ...input, height: 40 }}
+            />
+            <RemoveButton onClick={() => setUrls((prev) => prev.filter((_, j) => j !== i))} />
+          </div>
+        ))}
+      </div>
+
+      <button
+        type="button"
+        onClick={() => setUrls((prev) => [...prev, ""])}
+        style={{
+          marginTop: urls.length ? 8 : 0,
+          height: 38,
+          width: "100%",
+          borderRadius: 11,
+          borderWidth: 1,
+          borderStyle: "dashed",
+          borderColor: colors.brand,
+          background: "transparent",
+          color: colors.brand,
+          font: "600 12px var(--font)",
+          cursor: "pointer",
+        }}
+      >
+        + Ajouter une {noun} par URL
+      </button>
+
+      {/* Upload multiple */}
+      <label style={{ ...label, margin: "12px 0 6px", color: "#5C5560", fontWeight: 500 }}>
+        …ou téléverser {kind === "image" ? "des photos" : "des vidéos"} (plusieurs possibles)
+      </label>
+      <input
+        ref={fileRef}
+        name={fileName}
+        type="file"
+        accept={kind === "image" ? "image/*" : "video/*"}
+        multiple
+        onChange={syncFiles}
+        style={fileInput}
+      />
+
+      {previews.length > 0 && (
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 10 }}>
+          {previews.map((p, i) => (
+            <div key={i} style={{ position: "relative" }}>
+              <MediaThumb kind={kind} src={p.url} size={52} />
+              <div style={{ position: "absolute", top: -8, right: -8 }}>
+                <RemoveButton onClick={() => removeFile(i)} title={`Retirer ${p.name}`} />
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Création / édition d'un produit. Règle Guesto : pas de produit sans photo de
+ * couverture (URL ou fichier uploadé vers Storage) — vérifiée aussi côté action.
+ * Plusieurs photos (gallery[]) et plusieurs vidéos (videos[]) sont possibles.
  * Ouvert via /admin/menu?produit=nouveau|<id> ; fermé par navigation.
  */
 export default function ProductForm({
@@ -43,9 +244,37 @@ export default function ProductForm({
   const router = useRouter();
   const [state, formAction, pending] = useActionState<ActionState, FormData>(saveProduct, {});
 
+  // Couverture (unique, obligatoire) : URL ou fichier.
+  const [coverUrl, setCoverUrl] = useState(product?.imageUrl ?? "");
+  const coverFileRef = useRef<HTMLInputElement>(null);
+  const [coverFile, setCoverFile] = useState<{ name: string; url: string } | null>(null);
+
+  // Valeurs initiales des listes (édition).
+  const initialGallery = product?.gallery ?? [];
+  const initialVideos = product?.videos.length
+    ? product.videos
+    : product?.videoUrl
+      ? [product.videoUrl]
+      : [];
+
   useEffect(() => {
     if (state.success) router.push("/admin/menu");
   }, [state.success, router]);
+
+  useEffect(() => () => { if (coverFile) URL.revokeObjectURL(coverFile.url); }, [coverFile]);
+
+  const onCoverFile = () => {
+    const f = coverFileRef.current?.files?.[0];
+    if (coverFile) URL.revokeObjectURL(coverFile.url);
+    setCoverFile(f ? { name: f.name, url: URL.createObjectURL(f) } : null);
+  };
+  const clearCoverFile = () => {
+    if (coverFileRef.current) coverFileRef.current.value = "";
+    if (coverFile) URL.revokeObjectURL(coverFile.url);
+    setCoverFile(null);
+  };
+
+  const coverPreview = coverFile?.url ?? coverUrl.trim();
 
   return (
     <div style={{ position: "fixed", inset: 0, zIndex: 70, display: "flex", justifyContent: "center", alignItems: "center" }}>
@@ -92,7 +321,7 @@ export default function ProductForm({
           <textarea id="p-desc" name="description" rows={3} defaultValue={product?.description ?? ""} placeholder="Préparation, accompagnements…" style={{ ...input, height: "auto", padding: "12px 14px", resize: "vertical", fontFamily: "var(--font)" }} />
 
           {/* section ingrédients */}
-          <div style={{ margin: "18px 0 0", padding: "14px", borderRadius: 14, background: "#F9F7F5" }}>
+          <div style={sectionCard}>
             <div style={{ font: "700 12px var(--font)", color: "#1A1520", letterSpacing: ".04em" }}>INGRÉDIENTS</div>
             <label htmlFor="p-ingredients" style={{ ...label, margin: "10px 0 7px", color: "#5C5560", fontWeight: 500 }}>
               Séparés par des virgules — affichés sur la fiche produit de l&apos;app client.
@@ -106,14 +335,52 @@ export default function ProductForm({
             />
           </div>
 
-          <label htmlFor="p-image" style={label}>Photo — obligatoire (URL)</label>
-          <input id="p-image" name="imageUrl" defaultValue={product?.imageUrl ?? ""} placeholder="https://…" style={input} />
+          {/* ---------- section MÉDIAS ---------- */}
+          <div style={{ ...sectionCard, background: "#FFF" }}>
+            <div style={{ font: "700 12px var(--font)", color: "#1A1520", letterSpacing: ".04em" }}>MÉDIAS</div>
+            <div style={{ font: "500 11px/1.5 var(--font)", color: "#8B8289", marginTop: 4 }}>
+              Une photo de couverture est obligatoire. Ajoutez autant de photos et de vidéos que vous voulez, par URL ou par upload.
+            </div>
 
-          <label htmlFor="p-file" style={label}>…ou téléverser une photo (remplace l&apos;URL)</label>
-          <input id="p-file" name="imageFile" type="file" accept="image/*" style={{ ...input, padding: "11px 14px", height: "auto" }} />
+            {/* Couverture (obligatoire) */}
+            <label style={{ ...label, margin: "14px 0 7px" }}>Photo de couverture — obligatoire</label>
+            <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
+              <MediaThumb kind="image" src={coverPreview} size={52} />
+              <input
+                name="imageUrl"
+                value={coverUrl}
+                onChange={(e) => setCoverUrl(e.target.value)}
+                placeholder="https://… (ou téléversez ci-dessous)"
+                style={{ ...input, height: 44 }}
+              />
+            </div>
+            <div style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 8 }}>
+              <input
+                ref={coverFileRef}
+                name="imageFile"
+                type="file"
+                accept="image/*"
+                onChange={onCoverFile}
+                style={{ ...fileInput, flex: 1 }}
+              />
+              {coverFile && <RemoveButton onClick={clearCoverFile} title="Retirer le fichier" />}
+            </div>
+            {coverFile && (
+              <div style={{ font: "500 11px var(--font)", color: "#5C5560", marginTop: 6 }}>
+                Le fichier « {coverFile.name} » remplacera l&apos;URL de couverture.
+              </div>
+            )}
 
-          <label htmlFor="p-video" style={label}>Vidéo (URL, recommandé)</label>
-          <input id="p-video" name="videoUrl" defaultValue={product?.videoUrl ?? ""} placeholder="https://…" style={input} />
+            {/* Photos additionnelles → gallery[] */}
+            <div style={{ height: 1, background: "#EFEAE5", margin: "16px 0" }} />
+            <label style={{ ...label, margin: "0 0 8px" }}>Photos additionnelles</label>
+            <MediaList kind="image" urlName="galleryUrl" fileName="galleryFiles" initial={initialGallery} />
+
+            {/* Vidéos → videos[] */}
+            <div style={{ height: 1, background: "#EFEAE5", margin: "16px 0" }} />
+            <label style={{ ...label, margin: "0 0 8px" }}>Vidéos (recommandé)</label>
+            <MediaList kind="video" urlName="videoUrl" fileName="videoFiles" initial={initialVideos} />
+          </div>
 
           <label htmlFor="p-badge" style={label}>Badge promo (optionnel — met le plat « À la une »)</label>
           <input id="p-badge" name="badge" defaultValue={product?.badge ?? ""} placeholder="-30%, Nouveau, Menu du jour…" style={input} />
@@ -127,7 +394,7 @@ export default function ProductForm({
           <button
             type="submit"
             disabled={pending}
-            style={{ width: "100%", height: 48, marginTop: 18, borderRadius: 13, border: "none", cursor: pending ? "default" : "pointer", background: colors.brand, color: "#fff", font: "700 14px var(--font)", boxShadow: "0 10px 22px rgba(244,104,46,.3)", opacity: pending ? 0.75 : 1 }}
+            style={{ width: "100%", height: 48, marginTop: 18, borderRadius: 13, border: "none", cursor: pending ? "default" : "pointer", background: colors.brand, color: "#fff", font: "700 14px var(--font)", boxShadow: "0 10px 22px color-mix(in srgb, var(--brand, #F4682E) 30%, transparent)", opacity: pending ? 0.75 : 1 }}
           >
             {pending ? "Enregistrement…" : product ? "Enregistrer les modifications" : "Ajouter au menu"}
           </button>

@@ -68,9 +68,9 @@ export default function PaymentView({
       id: "cash",
       title: "Espèces",
       sub: "Payer au comptoir",
-      iconBg: "#FCEAE2",
+      iconBg: "color-mix(in srgb, var(--brand, #F4682E) 12%, #fff)",
       icon: (
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#F4682E" strokeWidth="1.8">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" strokeWidth="1.8" style={{ stroke: colors.brand }}>
           <rect x="2" y="6" width="20" height="12" rx="2" />
           <circle cx="12" cy="12" r="2.6" />
         </svg>
@@ -93,7 +93,7 @@ export default function PaymentView({
   };
 
   return (
-    <div style={{ position: "absolute", inset: 0, background: "linear-gradient(180deg,#FBDDD0 0%,#FCEAE2 17%,#F6F5F4 30%)" }}>
+    <div style={{ position: "absolute", inset: 0, background: "linear-gradient(180deg,color-mix(in srgb, var(--brand, #F4682E) 24%, #fff) 0%,color-mix(in srgb, var(--brand, #F4682E) 12%, #fff) 17%,#F6F5F4 30%)" }}>
       <StatusBar />
 
       {/* header */}
@@ -163,7 +163,7 @@ export default function PaymentView({
         <button
           onClick={handlePay}
           disabled={paying || total <= 0}
-          style={{ width: "100%", height: 58, borderRadius: 30, border: "none", background: colors.brand, color: "#fff", font: "700 16px var(--font)", boxShadow: "0 10px 24px rgba(244,104,46,.35)", opacity: paying || total <= 0 ? 0.6 : 1 }}
+          style={{ width: "100%", height: 58, borderRadius: 30, border: "none", background: colors.brand, color: "#fff", font: "700 16px var(--font)", boxShadow: "0 10px 24px color-mix(in srgb, var(--brand, #F4682E) 35%, transparent)", opacity: paying || total <= 0 ? 0.6 : 1 }}
         >
           {paying ? "Traitement…" : `Payer • ${price(total)}`}
         </button>
