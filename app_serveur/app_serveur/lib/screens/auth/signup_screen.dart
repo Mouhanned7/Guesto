@@ -1,10 +1,63 @@
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' show AuthException;
+import 'package:app_serveur/data/session.dart';
 import 'package:app_serveur/theme/app_colors.dart';
 import 'package:app_serveur/widgets/widgets.dart';
 
-/// Inscription serveur (maquette « inscription serveur »).
-class SignupScreen extends StatelessWidget {
+/// Inscription serveur (maquette « inscription serveur »), branchée sur Supabase Auth.
+class SignupScreen extends StatefulWidget {
   const SignupScreen({super.key});
+
+  @override
+  State<SignupScreen> createState() => _SignupScreenState();
+}
+
+class _SignupScreenState extends State<SignupScreen> {
+  final _name = TextEditingController(text: 'Sofiane Rahmani');
+  final _cin = TextEditingController(text: 'AB 128 4471');
+  final _phone = TextEditingController(text: '+216 24 118 407');
+  final _email = TextEditingController();
+  final _password = TextEditingController();
+  bool _loading = false;
+
+  @override
+  void dispose() {
+    _name.dispose();
+    _cin.dispose();
+    _phone.dispose();
+    _email.dispose();
+    _password.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    if (_loading) return;
+    if (_email.text.trim().isEmpty || _password.text.length < 6) {
+      _toast('Renseignez un e-mail et un mot de passe (6+ caractères).');
+      return;
+    }
+    setState(() => _loading = true);
+    try {
+      await Session.signUpServer(
+        email: _email.text,
+        password: _password.text,
+        fullName: _name.text.trim(),
+        cin: _cin.text,
+        phone: _phone.text.trim(),
+      );
+      if (!mounted) return;
+      Navigator.pushNamed(context, '/verify');
+    } on AuthException catch (e) {
+      _toast(e.message);
+    } catch (_) {
+      _toast('Inscription impossible. Réessayez.');
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  void _toast(String m) => ScaffoldMessenger.of(context)
+      .showSnackBar(SnackBar(content: Text(m), backgroundColor: AppColors.danger));
 
   @override
   Widget build(BuildContext context) {
@@ -20,13 +73,13 @@ class SignupScreen extends StatelessWidget {
               padding: const EdgeInsets.fromLTRB(24, 20, 24, 24),
               children: [
                 _label('Nom complet'),
-                _field(icon: Icons.person_outline, initial: 'Sofiane Rahmani'),
+                _field(icon: Icons.person_outline, controller: _name),
                 const SizedBox(height: 16),
                 _label('CIN (n° carte d\'identité)'),
                 _field(
                   icon: Icons.badge_outlined,
                   iconColor: AppColors.brand,
-                  initial: 'AB 128 4471',
+                  controller: _cin,
                   letterSpacing: 1,
                   bordered: true,
                   trailing: Row(
@@ -45,24 +98,26 @@ class SignupScreen extends StatelessWidget {
                 ),
                 const SizedBox(height: 16),
                 _label('Téléphone'),
-                _field(icon: Icons.phone_outlined, initial: '+33 6 12 34 56 78'),
+                _field(icon: Icons.phone_outlined, controller: _phone),
                 const SizedBox(height: 16),
                 _label('Email'),
-                _field(icon: Icons.mail_outline, initial: 'sofiane@email.com'),
+                _field(icon: Icons.mail_outline, controller: _email, hint: 'vous@exemple.com'),
                 const SizedBox(height: 16),
                 _label('Mot de passe'),
-                _field(icon: Icons.lock_outline, initial: '••••••••', letterSpacing: 3, obscured: true),
+                _field(icon: Icons.lock_outline, controller: _password, hint: '••••••••', obscured: true),
                 const SizedBox(height: 22),
                 Material(
                   color: AppColors.brand,
                   borderRadius: BorderRadius.circular(15),
                   child: InkWell(
                     borderRadius: BorderRadius.circular(15),
-                    onTap: () => Navigator.pushNamed(context, '/verify'),
-                    child: const SizedBox(
+                    onTap: _loading ? null : _submit,
+                    child: SizedBox(
                       height: 54,
                       child: Center(
-                        child: Text('Créer mon compte', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: Colors.white)),
+                        child: _loading
+                            ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.4, color: Colors.white))
+                            : const Text('Créer mon compte', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: Colors.white)),
                       ),
                     ),
                   ),
@@ -97,7 +152,8 @@ class SignupScreen extends StatelessWidget {
 
   Widget _field({
     required IconData icon,
-    required String initial,
+    TextEditingController? controller,
+    String? hint,
     Color iconColor = AppColors.textFaint,
     double letterSpacing = 0,
     bool bordered = false,
@@ -117,11 +173,17 @@ class SignupScreen extends StatelessWidget {
           Icon(icon, size: 18, color: iconColor),
           const SizedBox(width: 11),
           Expanded(
-            child: TextFormField(
-              initialValue: initial,
+            child: TextField(
+              controller: controller,
               obscureText: obscured,
+              cursorColor: AppColors.brand,
               style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: AppColors.textPrimary, letterSpacing: letterSpacing),
-              decoration: const InputDecoration(border: InputBorder.none, isDense: true),
+              decoration: InputDecoration(
+                border: InputBorder.none,
+                isDense: true,
+                hintText: hint,
+                hintStyle: const TextStyle(fontSize: 14, color: AppColors.textMuted, fontWeight: FontWeight.w500),
+              ),
             ),
           ),
           ?trailing,

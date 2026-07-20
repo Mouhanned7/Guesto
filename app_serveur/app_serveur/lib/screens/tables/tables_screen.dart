@@ -1,143 +1,149 @@
 import 'package:flutter/material.dart';
-import 'package:app_serveur/data/app_images.dart';
-import 'package:app_serveur/data/mock_data.dart';
+import 'package:app_serveur/data/server_repository.dart';
+import 'package:app_serveur/models/models.dart';
 import 'package:app_serveur/theme/app_colors.dart';
 import 'package:app_serveur/widgets/widgets.dart';
 import 'package:app_serveur/screens/orders/order_detail_screen.dart';
 
-/// Onglet "Tables" — écran d'accueil du serveur (maquette « tables screen »).
-class TablesScreen extends StatelessWidget {
+/// Onglet « Tables » — plan de salle temps réel du serveur (données Supabase).
+class TablesScreen extends StatefulWidget {
   const TablesScreen({super.key});
 
-  static const _tiles = [
-    _TableTile('T1', 'Ali · 4p', true, Color(0xFF171C23)),
-    _TableTile('T2', 'Sara · 2p', true, AppColors.amber),
-    _TableTile('T3', 'Libre', false, AppColors.successDeep),
-    _TableTile('T4', 'Omar · 6p', true, Color(0xFF171C23)),
-    _TableTile('T5', 'Libre', false, AppColors.successDeep),
-    _TableTile('T6', 'Libre', false, AppColors.successDeep),
-  ];
+  @override
+  State<TablesScreen> createState() => _TablesScreenState();
+}
+
+class _TablesScreenState extends State<TablesScreen> {
+  final _repo = ServerRepo.instance;
+  final _stream = ServerRepo.instance.tablesStream();
+  String _greetingName = '';
+  String _avatarUrl = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _loadHeader();
+  }
+
+  Future<void> _loadHeader() async {
+    try {
+      final p = await _repo.myProfile();
+      if (!mounted) return;
+      setState(() {
+        _greetingName = p.name.split(' ').first;
+        _avatarUrl = p.avatar;
+      });
+    } catch (_) {/* header reste générique */}
+  }
+
+  String get _greeting {
+    final h = DateTime.now().hour;
+    final period = (h >= 18 || h < 5) ? 'Bonsoir' : 'Bonjour';
+    return _greetingName.isEmpty ? period : '$period, $_greetingName';
+  }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppColors.bgDeep,
       body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.only(bottom: 24),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // ---- header : salutation + cloche + avatar --------------------
-              Padding(
-                padding: const EdgeInsets.fromLTRB(24, 18, 24, 0),
-                child: Row(
-                  children: [
-                    const Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text('Bonsoir, Karim', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: AppColors.textWarm)),
-                          SizedBox(height: 2),
-                          Text('Tables', style: TextStyle(fontSize: 23, fontWeight: FontWeight.w700, color: Colors.white)),
-                        ],
+        child: StreamBuilder<List<TableModel>>(
+          stream: _stream,
+          builder: (context, snap) {
+            final tables = snap.data ?? const <TableModel>[];
+            final occupied = tables.where((t) => t.status != TableStatus.free).length;
+            final free = tables.length - occupied;
+            final toServe = tables
+                .where((t) => t.status == TableStatus.ordering || t.status == TableStatus.awaitingPayment)
+                .length;
+
+            return SingleChildScrollView(
+              padding: const EdgeInsets.only(bottom: 24),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _header(),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(24, 18, 24, 0),
+                    child: Row(
+                      children: [
+                        _statCard('$occupied', 'Occupées', highlight: true),
+                        const SizedBox(width: 12),
+                        _statCard('$free', 'Libres'),
+                        const SizedBox(width: 12),
+                        _statCard('$toServe', 'À servir'),
+                      ],
+                    ),
+                  ),
+                  if (snap.connectionState == ConnectionState.waiting)
+                    const Padding(
+                      padding: EdgeInsets.only(top: 80),
+                      child: Center(child: CircularProgressIndicator(color: AppColors.brand)),
+                    )
+                  else if (tables.isEmpty)
+                    const Padding(
+                      padding: EdgeInsets.fromLTRB(24, 60, 24, 0),
+                      child: EmptyState(
+                        icon: Icons.table_restaurant_outlined,
+                        title: 'Aucune table',
+                        subtitle: "Vous n'êtes assigné à aucune salle pour le moment.",
+                      ),
+                    )
+                  else
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(24, 20, 24, 0),
+                      child: GridView.builder(
+                        shrinkWrap: true,
+                        physics: const NeverScrollableScrollPhysics(),
+                        padding: EdgeInsets.zero,
+                        itemCount: tables.length,
+                        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                          crossAxisCount: 3,
+                          crossAxisSpacing: 12,
+                          mainAxisSpacing: 12,
+                        ),
+                        itemBuilder: (context, i) => _tableCard(tables[i]),
                       ),
                     ),
-                    _bellButton(context),
-                    const SizedBox(width: 10),
-                    AppImage(Img.avatarOmar, width: 44, height: 44, radius: 14),
-                  ],
-                ),
+                ],
               ),
-              // ---- rangée de stats -----------------------------------------
-              Padding(
-                padding: const EdgeInsets.fromLTRB(24, 18, 24, 0),
-                child: Row(
-                  children: [
-                    _statCard('7', 'Occupées', highlight: true),
-                    const SizedBox(width: 12),
-                    _statCard('5', 'Libres'),
-                    const SizedBox(width: 12),
-                    _statCard('4', 'À servir'),
-                  ],
-                ),
-              ),
-              // ---- grille de tables ----------------------------------------
-              Padding(
-                padding: const EdgeInsets.fromLTRB(24, 20, 24, 0),
-                child: GridView.builder(
-                  shrinkWrap: true,
-                  physics: const NeverScrollableScrollPhysics(),
-                  padding: EdgeInsets.zero,
-                  itemCount: _tiles.length,
-                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: 3,
-                    crossAxisSpacing: 12,
-                    mainAxisSpacing: 12,
-                  ),
-                  itemBuilder: (context, i) => _tableCard(context, _tiles[i]),
-                ),
-              ),
-              // ---- nommer la table -----------------------------------------
-              Padding(
-                padding: const EdgeInsets.fromLTRB(24, 22, 24, 0),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-                  decoration: BoxDecoration(color: AppColors.surfaceOnDeep, borderRadius: BorderRadius.circular(20)),
-                  child: const Row(
-                    children: [
-                      Icon(Icons.person_outline, size: 22, color: AppColors.brand),
-                      SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text('Nommer la table T2', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: Colors.white)),
-                            SizedBox(height: 1),
-                            Text('Associer un client / réservation', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: AppColors.textWarm)),
-                          ],
-                        ),
-                      ),
-                      Icon(Icons.chevron_right, size: 22, color: AppColors.textWarm),
-                    ],
-                  ),
-                ),
-              ),
-            ],
-          ),
+            );
+          },
         ),
       ),
     );
   }
 
-  Widget _bellButton(BuildContext context) {
-    return Stack(
-      clipBehavior: Clip.none,
-      children: [
-        SquareIconBox(
-          Icons.notifications_none,
-          size: 44,
-          radius: 14,
-          background: AppColors.surfaceOnDeep,
-          onTap: () => Navigator.pushNamed(context, '/notifications'),
-        ),
-        Positioned(
-          top: -3,
-          right: -3,
-          child: Container(
-            constraints: const BoxConstraints(minWidth: 16),
-            height: 16,
-            padding: const EdgeInsets.symmetric(horizontal: 3),
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: AppColors.brand,
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: AppColors.bgDeep, width: 2),
+  Widget _header() {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(24, 18, 24, 0),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(_greeting, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: AppColors.textWarm)),
+                const SizedBox(height: 2),
+                const Text('Tables', style: TextStyle(fontSize: 23, fontWeight: FontWeight.w700, color: Colors.white)),
+              ],
             ),
-            child: const Text('4', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: Colors.white, height: 1)),
           ),
-        ),
-      ],
+          SquareIconBox(
+            Icons.notifications_none,
+            size: 44,
+            radius: 14,
+            background: AppColors.surfaceOnDeep,
+            onTap: () => Navigator.pushNamed(context, '/notifications'),
+          ),
+          const SizedBox(width: 10),
+          InkWell(
+            borderRadius: BorderRadius.circular(14),
+            onTap: () => Navigator.pushNamed(context, '/profile'),
+            child: Avatar(url: _avatarUrl, name: _greetingName.isEmpty ? 'S' : _greetingName, size: 44),
+          ),
+        ],
+      ),
     );
   }
 
@@ -167,18 +173,25 @@ class TablesScreen extends StatelessWidget {
     );
   }
 
-  Widget _tableCard(BuildContext context, _TableTile t) {
+  Color _dotColor(TableStatus s) => switch (s) {
+        TableStatus.free => AppColors.successDeep,
+        TableStatus.awaitingPayment => AppColors.amber,
+        _ => const Color(0xFF171C23),
+      };
+
+  Widget _tableCard(TableModel t) {
+    final occupied = t.status != TableStatus.free;
     return Material(
-      color: t.occupied ? AppColors.brand : AppColors.surfaceOnDeep,
+      color: occupied ? AppColors.brand : AppColors.surfaceOnDeep,
       borderRadius: BorderRadius.circular(18),
       child: InkWell(
         borderRadius: BorderRadius.circular(18),
-        onTap: t.occupied
-            ? () => Navigator.push(
+        onTap: t.activeOrderId == null
+            ? null
+            : () => Navigator.push(
                   context,
-                  MaterialPageRoute(builder: (_) => OrderDetailScreen(order: MockData.orders.first)),
-                )
-            : null,
+                  MaterialPageRoute(builder: (_) => OrderDetailScreen(orderId: t.activeOrderId!)),
+                ),
         child: Padding(
           padding: const EdgeInsets.all(11),
           child: Column(
@@ -188,8 +201,8 @@ class TablesScreen extends StatelessWidget {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Icon(Icons.table_restaurant_outlined, size: 18, color: t.occupied ? Colors.white : const Color(0xFF5D574F)),
-                  Container(width: 8, height: 8, decoration: BoxDecoration(shape: BoxShape.circle, color: t.dot)),
+                  Icon(Icons.table_restaurant_outlined, size: 18, color: occupied ? Colors.white : const Color(0xFF5D574F)),
+                  Container(width: 8, height: 8, decoration: BoxDecoration(shape: BoxShape.circle, color: _dotColor(t.status))),
                 ],
               ),
               Column(
@@ -197,11 +210,11 @@ class TablesScreen extends StatelessWidget {
                 children: [
                   Text(t.label, style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w700, color: Colors.white)),
                   Text(
-                    t.sub,
+                    occupied ? '${t.guests} couv.' : 'Libre',
                     style: TextStyle(
                       fontSize: 11,
                       fontWeight: FontWeight.w500,
-                      color: t.occupied ? Colors.white.withValues(alpha: 0.85) : AppColors.textWarm,
+                      color: occupied ? Colors.white.withValues(alpha: 0.85) : AppColors.textWarm,
                     ),
                   ),
                 ],
@@ -212,12 +225,4 @@ class TablesScreen extends StatelessWidget {
       ),
     );
   }
-}
-
-class _TableTile {
-  final String label;
-  final String sub;
-  final bool occupied;
-  final Color dot;
-  const _TableTile(this.label, this.sub, this.occupied, this.dot);
 }

@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'data/supabase_config.dart';
 import 'theme/app_theme.dart';
 import 'navigation/main_shell.dart';
 import 'screens/splash/splash_screen.dart';
@@ -11,15 +13,19 @@ import 'screens/verification/verification_pending_screen.dart';
 import 'screens/invitations/invitations_screen.dart';
 import 'screens/orders/server_menu_screen.dart';
 import 'screens/orders/history_screen.dart';
-import 'screens/profile/cv_screen.dart';
+import 'screens/profile/profile_screen.dart';
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
     statusBarColor: Colors.transparent,
     statusBarIconBrightness: Brightness.light,
     statusBarBrightness: Brightness.dark,
   ));
+  await Supabase.initialize(
+    url: SupabaseConfig.url,
+    publishableKey: SupabaseConfig.anonKey,
+  );
   runApp(const GuestoServeurApp());
 }
 
@@ -52,7 +58,7 @@ class GuestoServeurApp extends StatelessWidget {
         '/server-menu': (_) => const ServerMenuScreen(),
         '/history': (_) => const HistoryScreen(),
         '/orders': (_) => const HistoryScreen(),
-        '/profile': (_) => const CvScreen(),
+        '/profile': (_) => const ProfileScreen(),
       },
     );
   }

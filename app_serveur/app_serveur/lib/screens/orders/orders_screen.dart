@@ -167,7 +167,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
         SurfaceCard(
           onTap: () => Navigator.push(
             context,
-            MaterialPageRoute(builder: (_) => OrderDetailScreen(order: o)),
+            MaterialPageRoute(builder: (_) => OrderDetailScreen(orderId: o.id)),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,

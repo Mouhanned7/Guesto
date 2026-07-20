@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' show AuthException;
+import 'package:app_serveur/data/session.dart';
 import 'package:app_serveur/theme/app_colors.dart';
 import 'package:app_serveur/theme/app_theme.dart';
 import 'package:app_serveur/widgets/widgets.dart';
@@ -13,9 +15,46 @@ class LoginScreen extends StatefulWidget {
 
 class _LoginScreenState extends State<LoginScreen> {
   bool _obscure = true;
+  bool _loading = false;
+  // Pré-rempli avec le compte serveur de test (seed) pour faciliter l'essai.
+  final _email = TextEditingController(text: 'server2@guesto.tn');
+  final _password = TextEditingController(text: 'guesto123');
 
-  void _enter() =>
+  @override
+  void dispose() {
+    _email.dispose();
+    _password.dispose();
+    super.dispose();
+  }
+
+  Future<void> _enter() async {
+    if (_loading) return;
+    setState(() => _loading = true);
+    try {
+      await Session.signIn(_email.text, _password.text);
+      if (!mounted) return;
       Navigator.pushNamedAndRemoveUntil(context, '/home', (r) => false);
+    } on AuthException catch (e) {
+      _showError(e.message);
+    } catch (_) {
+      _showError('Connexion impossible. Vérifiez votre réseau.');
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  void _showError(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message), backgroundColor: AppColors.danger),
+    );
+  }
+
+  void _googleSoon() {
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Connexion Google — bientôt disponible')),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -63,10 +102,11 @@ class _LoginScreenState extends State<LoginScreen> {
                           style: AppText.small),
                       const SizedBox(height: 28),
                       // Fields
-                      const _LoginField(
+                      _LoginField(
                         label: 'Email',
                         hint: 'vous@exemple.com',
                         icon: Icons.mail_outline,
+                        controller: _email,
                         keyboardType: TextInputType.emailAddress,
                       ),
                       const SizedBox(height: 16),
@@ -74,6 +114,7 @@ class _LoginScreenState extends State<LoginScreen> {
                         label: 'Mot de passe',
                         hint: '••••••••',
                         icon: Icons.lock_outline,
+                        controller: _password,
                         obscure: _obscure,
                         trailing: IconButton(
                           onPressed: () => setState(() => _obscure = !_obscure),
@@ -104,9 +145,9 @@ class _LoginScreenState extends State<LoginScreen> {
                       ),
                       const SizedBox(height: 24),
                       PrimaryButton(
-                        label: 'Se connecter',
+                        label: _loading ? 'Connexion…' : 'Se connecter',
                         icon: Icons.arrow_forward,
-                        onPressed: _enter,
+                        onPressed: _loading ? null : _enter,
                       ),
                       const SizedBox(height: 22),
                       // Divider with "ou"
@@ -128,7 +169,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       GhostButton(
                         label: 'Continuer avec Google',
                         icon: Icons.g_mobiledata,
-                        onPressed: _enter,
+                        onPressed: _googleSoon,
                       ),
                       const SizedBox(height: 28),
                       // Bottom sign-up prompt
@@ -173,6 +214,7 @@ class _LoginField extends StatelessWidget {
   final bool obscure;
   final TextInputType? keyboardType;
   final Widget? trailing;
+  final TextEditingController? controller;
 
   const _LoginField({
     required this.label,
@@ -181,6 +223,7 @@ class _LoginField extends StatelessWidget {
     this.obscure = false,
     this.keyboardType,
     this.trailing,
+    this.controller,
   });
 
   @override
@@ -204,6 +247,7 @@ class _LoginField extends StatelessWidget {
             border: Border.all(color: AppColors.line),
           ),
           child: TextField(
+            controller: controller,
             obscureText: obscure,
             keyboardType: keyboardType,
             style: const TextStyle(

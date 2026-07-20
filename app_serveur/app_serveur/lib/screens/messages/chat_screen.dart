@@ -1,113 +1,92 @@
 import 'package:flutter/material.dart';
+import 'package:app_serveur/data/server_repository.dart';
 import 'package:app_serveur/models/models.dart';
 import 'package:app_serveur/theme/app_colors.dart';
 import 'package:app_serveur/widgets/widgets.dart';
 
-/// Conversation avec un client (maquette « messagerie client »).
-class ChatScreen extends StatelessWidget {
+/// Conversation avec un client — messages en temps réel (Supabase Realtime).
+class ChatScreen extends StatefulWidget {
   final ChatThread thread;
   const ChatScreen({super.key, required this.thread});
 
-  String get _tableName => 'Table ${thread.tableLabel.replaceFirst('T', '')}';
+  @override
+  State<ChatScreen> createState() => _ChatScreenState();
+}
+
+class _ChatScreenState extends State<ChatScreen> {
+  final _repo = ServerRepo.instance;
+  final _input = TextEditingController();
+  final _scroll = ScrollController();
+  late final Stream<List<ChatMessage>> _messages =
+      _repo.messagesStream(widget.thread.id);
+  bool _sending = false;
+
+  String get _tableName => 'Table ${widget.thread.tableLabel.replaceFirst('T', '')}';
+
+  @override
+  void dispose() {
+    _input.dispose();
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  Future<void> _send([String? preset]) async {
+    final text = (preset ?? _input.text).trim();
+    if (text.isEmpty || _sending) return;
+    setState(() => _sending = true);
+    _input.clear();
+    try {
+      await _repo.sendMessage(widget.thread.id, text);
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Envoi impossible'), backgroundColor: AppColors.danger),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _sending = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      backgroundColor: AppColors.bg,
       body: Column(
         children: [
-          // ---- header sombre -----------------------------------------------
-          Container(
-            width: double.infinity,
-            padding: EdgeInsets.fromLTRB(24, MediaQuery.of(context).padding.top + 14, 24, 16),
-            decoration: const BoxDecoration(
-              color: AppColors.bgDeep,
-              borderRadius: BorderRadius.vertical(bottom: Radius.circular(26)),
-            ),
-            child: Row(
-              children: [
-                InkWell(
-                  onTap: () => Navigator.of(context).maybePop(),
-                  child: const Icon(Icons.arrow_back_ios_new, size: 20, color: Colors.white),
-                ),
-                const SizedBox(width: 12),
-                AppImage(thread.avatar ?? '', width: 42, height: 42, radius: 14),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('${thread.name} · $_tableName',
-                          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: Colors.white)),
-                      const SizedBox(height: 2),
-                      Row(
-                        children: [
-                          Container(width: 7, height: 7, decoration: const BoxDecoration(shape: BoxShape.circle, color: AppColors.success)),
-                          const SizedBox(width: 5),
-                          const Text('En ligne', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: AppColors.success)),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-          // ---- fil de messages ---------------------------------------------
+          _header(),
           Expanded(
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(20, 18, 20, 12),
-              children: [
-                Center(
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-                    decoration: BoxDecoration(color: const Color(0xFF272E37), borderRadius: BorderRadius.circular(11)),
-                    child: const Text("Aujourd'hui", style: TextStyle(fontSize: 11, fontWeight: FontWeight.w500, color: AppColors.textMuted)),
-                  ),
-                ),
-                const SizedBox(height: 12),
-                for (final m in thread.messages) ...[_bubble(m), const SizedBox(height: 12)],
-              ],
-            ),
-          ),
-          // ---- réserver une table ------------------------------------------
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 12),
-              decoration: BoxDecoration(
-                color: AppColors.bgDeep,
-                borderRadius: BorderRadius.circular(18),
-                border: Border.all(color: AppColors.brand.withValues(alpha: 0.4)),
-              ),
-              child: Row(
-                children: [
-                  Container(
-                    width: 38,
-                    height: 38,
-                    decoration: BoxDecoration(color: AppColors.tint(AppColors.brand), borderRadius: BorderRadius.circular(12)),
-                    child: const Icon(Icons.calendar_today_outlined, size: 19, color: AppColors.brand),
-                  ),
-                  const SizedBox(width: 12),
-                  const Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text('Réserver une table', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.textPrimary)),
-                        SizedBox(height: 1),
-                        Text('Pour ce client · ce soir', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w500, color: AppColors.textWarm)),
-                      ],
+            child: StreamBuilder<List<ChatMessage>>(
+              stream: _messages,
+              builder: (context, snap) {
+                final msgs = snap.data ?? widget.thread.messages;
+                WidgetsBinding.instance.addPostFrameCallback((_) {
+                  if (_scroll.hasClients) {
+                    _scroll.animateTo(_scroll.position.maxScrollExtent,
+                        duration: const Duration(milliseconds: 250), curve: Curves.easeOut);
+                  }
+                });
+                if (snap.connectionState == ConnectionState.waiting && msgs.isEmpty) {
+                  return const Center(child: CircularProgressIndicator(color: AppColors.brand));
+                }
+                return ListView(
+                  controller: _scroll,
+                  padding: const EdgeInsets.fromLTRB(20, 18, 20, 12),
+                  children: [
+                    Center(
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                        decoration: BoxDecoration(color: const Color(0xFF272E37), borderRadius: BorderRadius.circular(11)),
+                        child: const Text("Aujourd'hui", style: TextStyle(fontSize: 11, fontWeight: FontWeight.w500, color: AppColors.textMuted)),
+                      ),
                     ),
-                  ),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
-                    decoration: BoxDecoration(color: AppColors.brand, borderRadius: BorderRadius.circular(14)),
-                    child: const Text('Réserver', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Colors.white)),
-                  ),
-                ],
-              ),
+                    const SizedBox(height: 12),
+                    for (final m in msgs) ...[_bubble(m), const SizedBox(height: 12)],
+                  ],
+                );
+              },
             ),
           ),
-          // ---- réponses rapides --------------------------------------------
           SizedBox(
             height: 34,
             child: ListView(
@@ -123,36 +102,95 @@ class ChatScreen extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 10),
-          // ---- barre de saisie ---------------------------------------------
-          Container(
-            padding: EdgeInsets.fromLTRB(18, 12, 18, MediaQuery.of(context).padding.bottom + 14),
-            decoration: const BoxDecoration(color: AppColors.surface),
-            child: Row(
+          _inputBar(),
+        ],
+      ),
+    );
+  }
+
+  Widget _header() {
+    return Container(
+      width: double.infinity,
+      padding: EdgeInsets.fromLTRB(24, MediaQuery.of(context).padding.top + 14, 24, 16),
+      decoration: const BoxDecoration(
+        color: AppColors.bgDeep,
+        borderRadius: BorderRadius.vertical(bottom: Radius.circular(26)),
+      ),
+      child: Row(
+        children: [
+          InkWell(
+            onTap: () => Navigator.of(context).maybePop(),
+            child: const Icon(Icons.arrow_back_ios_new, size: 20, color: Colors.white),
+          ),
+          const SizedBox(width: 12),
+          Avatar(url: widget.thread.avatar, name: widget.thread.name, size: 42),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Container(
-                  width: 42,
-                  height: 42,
-                  decoration: const BoxDecoration(shape: BoxShape.circle, color: AppColors.bg),
-                  child: const Icon(Icons.add, size: 20, color: AppColors.textMuted),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Container(
-                    height: 42,
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    alignment: Alignment.centerLeft,
-                    decoration: BoxDecoration(color: AppColors.bg, borderRadius: BorderRadius.circular(21)),
-                    child: const Text('Écrire un message…', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w400, color: AppColors.textHint)),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Container(
-                  width: 46,
-                  height: 46,
-                  decoration: const BoxDecoration(shape: BoxShape.circle, color: AppColors.brand),
-                  child: const Icon(Icons.send_rounded, size: 20, color: Colors.white),
+                Text('${widget.thread.name} · $_tableName',
+                    style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: Colors.white)),
+                const SizedBox(height: 2),
+                Row(
+                  children: [
+                    Container(width: 7, height: 7, decoration: const BoxDecoration(shape: BoxShape.circle, color: AppColors.success)),
+                    const SizedBox(width: 5),
+                    const Text('En ligne', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: AppColors.success)),
+                  ],
                 ),
               ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _inputBar() {
+    return Container(
+      padding: EdgeInsets.fromLTRB(18, 12, 18, MediaQuery.of(context).padding.bottom + 14),
+      decoration: const BoxDecoration(color: AppColors.surface),
+      child: Row(
+        children: [
+          Container(
+            width: 42,
+            height: 42,
+            decoration: const BoxDecoration(shape: BoxShape.circle, color: AppColors.bg),
+            child: const Icon(Icons.add, size: 20, color: AppColors.textMuted),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Container(
+              height: 42,
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              decoration: BoxDecoration(color: AppColors.bg, borderRadius: BorderRadius.circular(21)),
+              child: Center(
+                child: TextField(
+                  controller: _input,
+                  style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w400, color: AppColors.textPrimary),
+                  cursorColor: AppColors.brand,
+                  textInputAction: TextInputAction.send,
+                  onSubmitted: (_) => _send(),
+                  decoration: const InputDecoration(
+                    isDense: true,
+                    border: InputBorder.none,
+                    hintText: 'Écrire un message…',
+                    hintStyle: TextStyle(fontSize: 13, fontWeight: FontWeight.w400, color: AppColors.textHint),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 10),
+          InkWell(
+            onTap: _send,
+            customBorder: const CircleBorder(),
+            child: Container(
+              width: 46,
+              height: 46,
+              decoration: const BoxDecoration(shape: BoxShape.circle, color: AppColors.brand),
+              child: const Icon(Icons.send_rounded, size: 20, color: Colors.white),
             ),
           ),
         ],
@@ -204,10 +242,13 @@ class ChatScreen extends StatelessWidget {
   }
 
   Widget _quickReply(String label) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-      decoration: BoxDecoration(color: AppColors.surface, borderRadius: BorderRadius.circular(18)),
-      child: Text(label, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: AppColors.textSecondary)),
+    return GestureDetector(
+      onTap: () => _send(label),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+        decoration: BoxDecoration(color: AppColors.surface, borderRadius: BorderRadius.circular(18)),
+        child: Text(label, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: AppColors.textSecondary)),
+      ),
     );
   }
 }

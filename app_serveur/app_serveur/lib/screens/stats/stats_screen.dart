@@ -1,12 +1,53 @@
 import 'package:flutter/material.dart';
-import 'package:app_serveur/data/app_images.dart';
 import 'package:app_serveur/theme/app_colors.dart';
 import 'package:app_serveur/widgets/widgets.dart';
+import 'package:app_serveur/models/models.dart';
+import 'package:app_serveur/data/server_repository.dart';
 import 'package:app_serveur/screens/orders/history_screen.dart';
 
+/// Données agrégées de l'écran Stats (profil + compteurs + avis).
+typedef _StatsData = ({
+  ServerProfile? profile,
+  ({int today, int week, int total, int served, int inProgress}) stats,
+  List<Review> reviews,
+});
+
 /// Onglet "Stats" — performance & avis (maquette « analytics & reviews »).
-class StatsScreen extends StatelessWidget {
+class StatsScreen extends StatefulWidget {
   const StatsScreen({super.key});
+
+  @override
+  State<StatsScreen> createState() => _StatsScreenState();
+}
+
+class _StatsScreenState extends State<StatsScreen> {
+  late Future<_StatsData> _future;
+
+  @override
+  void initState() {
+    super.initState();
+    _future = _load();
+  }
+
+  /// Charge le profil, les compteurs de commandes et les avis. Toute erreur est
+  /// absorbée silencieusement (valeurs à 0 / listes vides).
+  Future<_StatsData> _load() async {
+    final repo = ServerRepo.instance;
+    final results = await Future.wait([
+      repo.myProfile().then<ServerProfile?>((p) => p).catchError((_) => null),
+      repo.orderStats().then<({int today, int week, int total, int served, int inProgress})>(
+        (s) => s,
+      ).catchError(
+        (_) => (today: 0, week: 0, total: 0, served: 0, inProgress: 0),
+      ),
+      repo.reviews().then<List<Review>>((r) => r).catchError((_) => <Review>[]),
+    ]);
+    return (
+      profile: results[0] as ServerProfile?,
+      stats: results[1] as ({int today, int week, int total, int served, int inProgress}),
+      reviews: results[2] as List<Review>,
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -32,29 +73,45 @@ class StatsScreen extends StatelessWidget {
               ),
             ),
             Expanded(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.only(bottom: 20),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    _revenueCard(),
-                    _myOrders(context),
-                    _smallStats(),
-                    _sectionHeader('Avis récents', 'Voir tout'),
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(24, 12, 24, 0),
-                      child: Column(
-                        children: [
-                          _reviewCard(Img.avatarLeilaM, 'Leïla M.', 'Table 2 · Biryani', '★★★★★',
-                              '« Service rapide et le biryani était parfait. On revient ! »'),
-                          const SizedBox(height: 11),
-                          _reviewCard(Img.avatarYanisB, 'Yanis B.', 'Table 7 · Noodles', '★★★★☆',
-                              '« Très bon, un peu d\'attente mais l\'accueil était top. »'),
+              child: FutureBuilder<_StatsData>(
+                future: _future,
+                builder: (context, snapshot) {
+                  if (snapshot.connectionState != ConnectionState.done) {
+                    return const Center(
+                      child: CircularProgressIndicator(color: AppColors.brand),
+                    );
+                  }
+                  final data = snapshot.data;
+                  final stats = data?.stats ??
+                      (today: 0, week: 0, total: 0, served: 0, inProgress: 0);
+                  final profile = data?.profile;
+                  final reviews = data?.reviews ?? const <Review>[];
+                  return SingleChildScrollView(
+                    padding: const EdgeInsets.only(bottom: 20),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        _revenueCard(),
+                        _myOrders(context, stats),
+                        _smallStats(profile),
+                        if (reviews.isNotEmpty) ...[
+                          _sectionHeader('Avis récents', 'Voir tout'),
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(24, 12, 24, 0),
+                            child: Column(
+                              children: [
+                                for (final r in reviews.take(3)) ...[
+                                  _reviewCard(r),
+                                  if (r != reviews.take(3).last) const SizedBox(height: 11),
+                                ],
+                              ],
+                            ),
+                          ),
                         ],
-                      ),
+                      ],
                     ),
-                  ],
-                ),
+                  );
+                },
               ),
             ),
           ],
@@ -63,7 +120,7 @@ class StatsScreen extends StatelessWidget {
     );
   }
 
-  // ---- carte revenu + mini bar chart --------------------------------------
+  // ---- carte revenu + mini bar chart (décoratif) --------------------------
   Widget _revenueCard() {
     const bars = [
       (0.42, false), (0.58, false), (0.50, false), (0.74, true), (0.64, false), (0.88, true), (1.0, true),
@@ -115,7 +172,10 @@ class StatsScreen extends StatelessWidget {
   }
 
   // ---- mes commandes -------------------------------------------------------
-  Widget _myOrders(BuildContext context) {
+  Widget _myOrders(
+    BuildContext context,
+    ({int today, int week, int total, int served, int inProgress}) stats,
+  ) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(24, 16, 24, 0),
       child: Column(
@@ -125,11 +185,11 @@ class StatsScreen extends StatelessWidget {
           const SizedBox(height: 10),
           Row(
             children: [
-              _orderStat('12', "Aujourd'hui", gradient: true),
+              _orderStat('${stats.today}', "Aujourd'hui", gradient: true),
               const SizedBox(width: 10),
-              _orderStat('68', 'Cette semaine'),
+              _orderStat('${stats.week}', 'Cette semaine'),
               const SizedBox(width: 10),
-              _orderStat('210', 'Total'),
+              _orderStat('${stats.total}', 'Total'),
             ],
           ),
           const SizedBox(height: 10),
@@ -150,8 +210,8 @@ class StatsScreen extends StatelessWidget {
                       child: const Icon(Icons.check, size: 16, color: AppColors.success),
                     ),
                     const SizedBox(width: 9),
-                    const Expanded(
-                      child: Text('9 servies · 3 en cours', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.textPrimary)),
+                    Expanded(
+                      child: Text('${stats.served} servies · ${stats.inProgress} en cours', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.textPrimary)),
                     ),
                     const Text('Voir', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.brand)),
                   ],
@@ -189,7 +249,9 @@ class StatsScreen extends StatelessWidget {
   }
 
   // ---- note moyenne / avis clients -----------------------------------------
-  Widget _smallStats() {
+  Widget _smallStats(ServerProfile? profile) {
+    final rating = (profile?.rating ?? 0).toStringAsFixed(1);
+    final reviewCount = profile?.reviewCount ?? 0;
     return Padding(
       padding: const EdgeInsets.fromLTRB(24, 14, 24, 0),
       child: Row(
@@ -200,16 +262,16 @@ class StatsScreen extends StatelessWidget {
               decoration: BoxDecoration(color: AppColors.surface, borderRadius: BorderRadius.circular(18)),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
-                children: const [
+                children: [
                   Row(
                     children: [
-                      Icon(Icons.star, size: 16, color: AppColors.star),
-                      SizedBox(width: 5),
-                      Text('4.8', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: AppColors.textPrimary)),
+                      const Icon(Icons.star, size: 16, color: AppColors.star),
+                      const SizedBox(width: 5),
+                      Text(rating, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: AppColors.textPrimary)),
                     ],
                   ),
-                  SizedBox(height: 2),
-                  Text('Note moyenne', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: AppColors.textMuted)),
+                  const SizedBox(height: 2),
+                  const Text('Note moyenne', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: AppColors.textMuted)),
                 ],
               ),
             ),
@@ -221,10 +283,10 @@ class StatsScreen extends StatelessWidget {
               decoration: BoxDecoration(color: AppColors.surface, borderRadius: BorderRadius.circular(18)),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
-                children: const [
-                  Text('126', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: AppColors.textPrimary)),
-                  SizedBox(height: 2),
-                  Text('Avis clients', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: AppColors.textMuted)),
+                children: [
+                  Text('$reviewCount', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: AppColors.textPrimary)),
+                  const SizedBox(height: 2),
+                  const Text('Avis clients', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: AppColors.textMuted)),
                 ],
               ),
             ),
@@ -248,7 +310,16 @@ class StatsScreen extends StatelessWidget {
     );
   }
 
-  Widget _reviewCard(String avatar, String name, String sub, String stars, String quote) {
+  /// Étoiles pleines/vides à partir d'une note (ex. 4.0 → ★★★★☆).
+  String _starsFor(double rating) {
+    final full = rating.round().clamp(0, 5);
+    return '★' * full + '☆' * (5 - full);
+  }
+
+  Widget _reviewCard(Review review) {
+    final sub = review.timeAgo.isEmpty
+        ? review.restaurant
+        : (review.restaurant.isEmpty ? review.timeAgo : '${review.restaurant} · ${review.timeAgo}');
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 13),
@@ -258,22 +329,22 @@ class StatsScreen extends StatelessWidget {
         children: [
           Row(
             children: [
-              AppImage(avatar, width: 34, height: 34, radius: 17),
+              Avatar(url: review.avatar, name: review.author, size: 34),
               const SizedBox(width: 10),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(name, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.textPrimary)),
+                    Text(review.author, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.textPrimary)),
                     Text(sub, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w500, color: AppColors.textMuted)),
                   ],
                 ),
               ),
-              Text(stars, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: AppColors.star)),
+              Text(_starsFor(review.rating), style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: AppColors.star)),
             ],
           ),
           const SizedBox(height: 8),
-          Text(quote, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w400, color: AppColors.textSecondary, height: 1.45)),
+          Text(review.comment, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w400, color: AppColors.textSecondary, height: 1.45)),
         ],
       ),
     );

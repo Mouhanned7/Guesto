@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:app_serveur/data/session.dart';
 import 'package:app_serveur/theme/app_colors.dart';
 import 'package:app_serveur/theme/app_theme.dart';
 
@@ -18,7 +19,8 @@ class _SplashScreenState extends State<SplashScreen> {
   void initState() {
     super.initState();
     _timer = Timer(const Duration(milliseconds: 1600), () {
-      if (mounted) Navigator.pushReplacementNamed(context, '/login');
+      if (!mounted) return;
+      Navigator.pushReplacementNamed(context, Session.isLoggedIn ? '/home' : '/login');
     });
   }
 
