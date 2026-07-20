@@ -17,24 +17,31 @@ class ServerRepo {
 
   // Restaurant courant (premier lien actif) — mis en cache.
   String? _restaurantId;
+  // Tables assignées au serveur par le back-office (vide = toutes les tables).
+  List<String> _assignedTables = const [];
 
-  /// Résout et met en cache le restaurant actif du serveur connecté.
+  /// Résout et met en cache le restaurant actif du serveur + ses tables assignées.
   Future<String?> restaurantId() async {
     if (_restaurantId != null) return _restaurantId;
     final me = Session.serverId;
     if (me == null) return null;
     final rows = await _db
         .from('server_restaurant_links')
-        .select('restaurant_id')
+        .select('restaurant_id, assigned_tables')
         .eq('server_id', me)
         .eq('status', 'active')
         .limit(1);
     if (rows.isEmpty) return null;
     _restaurantId = rows.first['restaurant_id'] as String;
+    _assignedTables =
+        ((rows.first['assigned_tables'] as List?) ?? const []).cast<String>();
     return _restaurantId;
   }
 
-  void clearCache() => _restaurantId = null;
+  void clearCache() {
+    _restaurantId = null;
+    _assignedTables = const [];
+  }
 
   // ---------------------------------------------------------------------------
   // RESTAURANT
@@ -203,8 +210,14 @@ class ServerRepo {
       _db.from('tables').select('id, label, seats').eq('restaurant_id', rid).order('label'),
       fetchOrders(),
     ]);
-    final tableRows = results[0] as List;
+    var tableRows = results[0] as List;
     final orders = results[1] as List<Order>;
+
+    // Ne garder que les tables assignées au serveur (si le back-office en a défini).
+    if (_assignedTables.isNotEmpty) {
+      final allowed = _assignedTables.toSet();
+      tableRows = tableRows.where((t) => allowed.contains(t['id'])).toList();
+    }
 
     // Dernière commande active par table.
     final activeByTable = <String, Order>{};

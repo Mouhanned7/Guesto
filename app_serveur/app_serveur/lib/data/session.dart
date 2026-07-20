@@ -12,11 +12,25 @@ class Session {
   /// UUID du serveur connecté (= id du profil = id de la ligne `servers`).
   static String? get serverId => user?.id;
 
+  /// Schéma de redirection OAuth (déclaré dans iOS Info.plist / Android manifest).
+  static const oauthRedirect = 'io.guesto.serveur://login-callback';
+
   /// Connexion email / mot de passe.
   static Future<void> signIn(String email, String password) async {
     await client.auth.signInWithPassword(
       email: email.trim(),
       password: password,
+    );
+  }
+
+  /// Connexion OAuth Google (ouvre le navigateur, la session revient par deep link).
+  /// ⚠️ Nécessite : provider Google activé dans le dashboard Supabase + l'URL
+  /// `io.guesto.serveur://login-callback` ajoutée aux redirections autorisées.
+  static Future<bool> signInWithGoogle() {
+    return client.auth.signInWithOAuth(
+      OAuthProvider.google,
+      redirectTo: oauthRedirect,
+      authScreenLaunchMode: LaunchMode.externalApplication,
     );
   }
 

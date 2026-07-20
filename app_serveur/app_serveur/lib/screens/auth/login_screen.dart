@@ -1,5 +1,6 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
-import 'package:supabase_flutter/supabase_flutter.dart' show AuthException;
+import 'package:supabase_flutter/supabase_flutter.dart' hide Session;
 import 'package:app_serveur/data/session.dart';
 import 'package:app_serveur/theme/app_colors.dart';
 import 'package:app_serveur/theme/app_theme.dart';
@@ -16,12 +17,30 @@ class LoginScreen extends StatefulWidget {
 class _LoginScreenState extends State<LoginScreen> {
   bool _obscure = true;
   bool _loading = false;
+  bool _navigated = false;
+  StreamSubscription<AuthState>? _authSub;
   // Pré-rempli avec le compte serveur de test (seed) pour faciliter l'essai.
   final _email = TextEditingController(text: 'server2@guesto.tn');
   final _password = TextEditingController(text: 'guesto123');
 
   @override
+  void initState() {
+    super.initState();
+    // Retour de connexion (email/mdp ou OAuth Google via deep link) → accueil.
+    _authSub = Session.client.auth.onAuthStateChange.listen((data) {
+      if (data.event == AuthChangeEvent.signedIn) _goHome();
+    });
+  }
+
+  void _goHome() {
+    if (_navigated || !mounted) return;
+    _navigated = true;
+    Navigator.pushNamedAndRemoveUntil(context, '/home', (r) => false);
+  }
+
+  @override
   void dispose() {
+    _authSub?.cancel();
     _email.dispose();
     _password.dispose();
     super.dispose();
@@ -32,8 +51,7 @@ class _LoginScreenState extends State<LoginScreen> {
     setState(() => _loading = true);
     try {
       await Session.signIn(_email.text, _password.text);
-      if (!mounted) return;
-      Navigator.pushNamedAndRemoveUntil(context, '/home', (r) => false);
+      _goHome();
     } on AuthException catch (e) {
       _showError(e.message);
     } catch (_) {
@@ -50,10 +68,15 @@ class _LoginScreenState extends State<LoginScreen> {
     );
   }
 
-  void _googleSoon() {
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Connexion Google — bientôt disponible')),
-    );
+  Future<void> _google() async {
+    try {
+      await Session.signInWithGoogle();
+      // La session revient via deep link → _authSub navigue vers l'accueil.
+    } on AuthException catch (e) {
+      _showError(e.message);
+    } catch (_) {
+      _showError('Connexion Google indisponible (à activer côté Supabase).');
+    }
   }
 
   @override
@@ -169,7 +192,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       GhostButton(
                         label: 'Continuer avec Google',
                         icon: Icons.g_mobiledata,
-                        onPressed: _googleSoon,
+                        onPressed: _google,
                       ),
                       const SizedBox(height: 28),
                       // Bottom sign-up prompt
