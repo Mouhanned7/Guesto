@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState, useEffect, useState } from "react";
-import { colors } from "@/lib/theme";
+import { colors, FONT_CSS } from "@/lib/theme";
 import { saveTheme, type ActionState } from "@/lib/admin-actions";
 import type { RestaurantTheme } from "@/data/admin";
 
@@ -22,9 +22,9 @@ const card: React.CSSProperties = { background: "#fff", borderRadius: 18, paddin
 const PRIMARY = ["#F4682E", "#2A6FDB", "#1F8A5B", "#8A4FBE"];
 const SECONDARY = ["#F8964F", "#15100C", "#FBC02D", "#E7DFD9"];
 const FONTS = [
-  { name: "Poppins", css: "var(--font)", hint: "Actuelle" },
-  { name: "Playfair", css: "Georgia, serif", hint: "Serif élégant" },
-  { name: "Mono", css: "'Courier New', monospace", hint: "Moderne" },
+  { name: "Poppins", css: FONT_CSS.Poppins, hint: "Actuelle" },
+  { name: "Playfair", css: FONT_CSS.Playfair, hint: "Serif élégant" },
+  { name: "Mono", css: FONT_CSS.Mono, hint: "Moderne" },
 ];
 
 function Swatches({
@@ -54,21 +54,30 @@ function Swatches({
 /**
  * Personnalisation de l'app client : nom du restaurant, couleurs, police,
  * logo — persistée dans restaurants (name, theme jsonb, accent_color,
- * logo_url). L'aperçu affiche la véritable app client (/menu) dans un cadre
- * téléphone, rechargée à chaque publication.
+ * logo_url). L'aperçu affiche une maquette statique du menu client
+ * (/admin/theme-preview) dans un cadre téléphone, mise à jour en direct à
+ * chaque réglage — aucun appel Supabase, donc jamais de boucle de
+ * rechargement même si le réseau flanche.
  */
 export default function ThemeEditor({ initial }: { initial: RestaurantTheme }) {
   const [primary, setPrimary] = useState(initial.primary);
   const [secondary, setSecondary] = useState(initial.secondary);
   const [font, setFont] = useState(initial.font);
+  const [name, setName] = useState(initial.restaurantName);
   const [logoPreview, setLogoPreview] = useState<string>(initial.logoUrl);
   const [state, formAction, pending] = useActionState<ActionState, FormData>(saveTheme, {});
-  // Recharge l'app client de l'aperçu après chaque publication réussie.
-  const [previewKey, setPreviewKey] = useState(0);
 
+  // Le nom est débouncé (400 ms) pour ne pas recharger l'iframe à chaque
+  // frappe ; les couleurs/police/logo, eux, s'appliquent immédiatement.
+  const [previewName, setPreviewName] = useState(initial.restaurantName);
   useEffect(() => {
-    if (state.success) setPreviewKey((k) => k + 1);
-  }, [state]);
+    const timer = setTimeout(() => setPreviewName(name), 400);
+    return () => clearTimeout(timer);
+  }, [name]);
+
+  const previewSrc =
+    "/admin/theme-preview?" +
+    new URLSearchParams({ primary, secondary, font, name: previewName, logo: logoPreview }).toString();
 
   const initialLetter = (initial.restaurantName || "G").charAt(0).toUpperCase();
 
@@ -104,7 +113,8 @@ export default function ThemeEditor({ initial }: { initial: RestaurantTheme }) {
               id="resto-name"
               name="name"
               required
-              defaultValue={initial.restaurantName}
+              value={name}
+              onChange={(e) => setName(e.target.value)}
               placeholder="Le Petit Tunis"
               style={inputStyle}
             />
@@ -171,30 +181,24 @@ export default function ThemeEditor({ initial }: { initial: RestaurantTheme }) {
           </div>
         </div>
 
-        {/* aperçu : la véritable app client dans un cadre téléphone */}
+        {/* aperçu : maquette du menu client, mise à jour en direct */}
         <div style={{ background: "#EDE8E3", borderRadius: 22, padding: 26, display: "flex", flexDirection: "column", alignItems: "center" }}>
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", alignSelf: "stretch", marginBottom: 16 }}>
-            <span style={{ font: "600 12px var(--font)", color: "#9A9299" }}>APERÇU · APP CLIENT RÉELLE</span>
-            <button
-              type="button"
-              onClick={() => setPreviewKey((k) => k + 1)}
-              title="Recharger l'aperçu"
-              style={{ display: "flex", alignItems: "center", gap: 6, padding: "6px 12px", borderRadius: 10, border: "none", cursor: "pointer", background: "#fff", color: "#5C5560", font: "600 11px var(--font)" }}
-            >
-              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4"><path d="M21 12a9 9 0 11-2.6-6.4M21 4v5h-5" /></svg>
-              Recharger
-            </button>
+            <span style={{ font: "600 12px var(--font)", color: "#9A9299" }}>APERÇU · MENU CLIENT</span>
+            <span style={{ display: "flex", alignItems: "center", gap: 6, padding: "6px 12px", borderRadius: 10, background: "#fff", color: "#5C5560", font: "600 11px var(--font)" }}>
+              <span style={{ width: 7, height: 7, borderRadius: "50%", background: colors.success }} />
+              En direct
+            </span>
           </div>
           <div style={{ width: 254, height: 524, background: "#fff", borderRadius: 34, boxShadow: "0 20px 50px rgba(23,19,28,.22)", border: "7px solid #17131C", overflow: "hidden", position: "relative" }}>
             <iframe
-              key={previewKey}
-              src="/menu"
-              title="Aperçu de l'app client"
+              src={previewSrc}
+              title="Aperçu du menu client"
               style={{ width: 390, height: 800, border: "none", transform: "scale(0.6155)", transformOrigin: "top left", background: "#fff" }}
             />
           </div>
           <div style={{ font: "400 11px/1.5 var(--font)", color: "#9A9299", marginTop: 14, textAlign: "center", maxWidth: 260 }}>
-            L&apos;aperçu montre le thème publié — cliquez « Publier le thème » puis « Recharger » pour voir vos changements
+            L&apos;aperçu reflète vos réglages en direct — cliquez « Publier le thème » pour les appliquer à l&apos;app client
             {logoPreview ? "" : ` (logo actuel : lettre « ${initialLetter} »)`}.
           </div>
         </div>

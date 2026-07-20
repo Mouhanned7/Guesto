@@ -533,12 +533,17 @@ export interface AdminProduct {
   /** Prix promotionnel (null = pas d'offre) → section « Offres ». */
   promoPrice: number | null;
   image: string;
-  imageUrl: string; // URL brute (formulaire d'édition)
+  imageUrl: string; // couverture — URL brute (formulaire d'édition)
+  /** Photos additionnelles (URLs brutes) → gallery[]. */
+  gallery: string[];
   available: boolean;
   categoryId: string | null;
   tagline: string;
   description: string;
+  /** Vidéo principale (legacy, = videos[0]). */
   videoUrl: string;
+  /** Toutes les vidéos (URLs brutes) → videos[]. Vide si le patch product-media.sql n'est pas appliqué. */
+  videos: string[];
   ingredients: string[];
   /** Badge promo (ex. « -30% », « Nouveau ») → alimente l'offre « À la une ». */
   badge: string;
@@ -560,7 +565,7 @@ export async function getAdminMenu(): Promise<{
     supabase
       .from("products")
       .select(
-        "id, slug, name, price, promo_price, image_url, is_available, category_id, sort_order, tagline, description, video_url, ingredients, badge",
+        "id, slug, name, price, promo_price, image_url, gallery, is_available, category_id, sort_order, tagline, description, video_url, ingredients, badge",
       )
       .eq("restaurant_id", owner.restaurantId)
       .order("sort_order"),
@@ -571,6 +576,22 @@ export async function getAdminMenu(): Promise<{
       `Chargement du menu impossible : ${(catsRes.error ?? prodsRes.error)!.message}`,
     );
 
+  // Lecture DÉFENSIVE de `videos` (colonne ajoutée par supabase/product-media.sql).
+  // Requête séparée : si la colonne n'existe pas encore, on retombe sur {} sans
+  // faire échouer tout le chargement du menu.
+  const videosById = new Map<string, string[]>();
+  try {
+    const { data: vids, error: vErr } = await supabase
+      .from("products")
+      .select("id, videos")
+      .eq("restaurant_id", owner.restaurantId);
+    if (!vErr && vids)
+      for (const v of vids as { id: string; videos: string[] | null }[])
+        if (Array.isArray(v.videos)) videosById.set(v.id, v.videos);
+  } catch {
+    /* colonne `videos` absente (patch non appliqué) → dégradation gracieuse */
+  }
+
   const products = (prodsRes.data ?? []).map((p) => ({
     id: p.id,
     slug: p.slug,
@@ -579,11 +600,13 @@ export async function getAdminMenu(): Promise<{
     promoPrice: p.promo_price === null ? null : Number(p.promo_price),
     image: toWebp(p.image_url ?? IMG.food1),
     imageUrl: p.image_url ?? "",
+    gallery: (p.gallery ?? []) as string[],
     available: p.is_available,
     categoryId: p.category_id,
     tagline: p.tagline ?? "",
     description: p.description ?? "",
     videoUrl: p.video_url ?? "",
+    videos: videosById.get(p.id) ?? [],
     ingredients: (p.ingredients ?? []) as string[],
     badge: p.badge ?? "",
   }));

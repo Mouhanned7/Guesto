@@ -215,7 +215,7 @@ export default function TicTacToe({
       {roundOver && (
         <button
           onClick={nextRound}
-          style={{ marginTop: 4, height: 50, padding: "0 30px", borderRadius: 25, border: "none", background: colors.brand, color: "#fff", font: "700 15px var(--font)", boxShadow: "0 8px 18px rgba(244,104,46,.4)" }}
+          style={{ marginTop: 4, height: 50, padding: "0 30px", borderRadius: 25, border: "none", background: colors.brand, color: "#fff", font: "700 15px var(--font)", boxShadow: "0 8px 18px color-mix(in srgb, var(--brand, #F4682E) 40%, transparent)" }}
         >
           {round >= ROUNDS ? "Voir le résultat" : "Manche suivante →"}
         </button>

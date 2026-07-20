@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { colors } from "@/lib/theme";
+import { gradients } from "@/lib/theme";
 import type { ClaimResult } from "@/lib/game-actions";
 import GameOutcome from "./GameOutcome";
 
@@ -113,7 +113,7 @@ export default function SlidePuzzle({
                   ? "transparent"
                   : goal
                     ? "linear-gradient(135deg,#28a06a,#1F8A5B)"
-                    : "linear-gradient(135deg,#F8964F,#F4682E)",
+                    : gradients.brand,
                 boxShadow: empty ? "none" : "0 8px 18px rgba(0,0,0,.35)",
                 transition: "background .15s",
               }}

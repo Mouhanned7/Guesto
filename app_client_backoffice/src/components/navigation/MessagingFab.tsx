@@ -24,7 +24,7 @@ export default function MessagingFab({
         display: "flex",
         alignItems: "center",
         justifyContent: "center",
-        boxShadow: "0 10px 24px rgba(244,104,46,.45)",
+        boxShadow: "0 10px 24px color-mix(in srgb, var(--brand, #F4682E) 45%, transparent)",
         zIndex: 5,
       }}
       aria-label="Messages"

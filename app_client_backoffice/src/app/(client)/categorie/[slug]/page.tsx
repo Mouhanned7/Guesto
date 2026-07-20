@@ -29,7 +29,7 @@ export default async function CategoryPage({
       style={{
         position: "absolute",
         inset: 0,
-        background: "linear-gradient(180deg,#FBDDD0 0%,#FCEAE2 17%,#F6F5F4 30%)",
+        background: "linear-gradient(180deg,color-mix(in srgb, var(--brand, #F4682E) 24%, #fff) 0%,color-mix(in srgb, var(--brand, #F4682E) 12%, #fff) 17%,#F6F5F4 30%)",
         display: "flex",
         flexDirection: "column",
       }}

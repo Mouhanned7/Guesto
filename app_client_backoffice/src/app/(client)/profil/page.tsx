@@ -17,15 +17,16 @@ export default async function ProfilePage() {
   ]);
 
   const tier = loyaltyTier(currentUser.points);
+  const visits = history.slice(0, 4);
 
   return (
-    <div style={{ position: "absolute", inset: 0, background: "linear-gradient(180deg,#FBDDD0 0%,#FCEAE2 17%,#F6F5F4 30%)" }}>
+    <div style={{ position: "absolute", inset: 0, background: "linear-gradient(180deg,color-mix(in srgb, var(--brand, #F4682E) 24%, #fff) 0%,color-mix(in srgb, var(--brand, #F4682E) 12%, #fff) 17%,#F6F5F4 30%)" }}>
       <StatusBar />
 
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "14px 24px 0" }}>
-        <Link href="/menu" aria-label="Retour au menu" style={{ width: 44, height: 44, borderRadius: 13, background: "#fff", display: "flex", alignItems: "center", justifyContent: "center", boxShadow: "0 4px 12px rgba(0,0,0,.08)" }}>
+        <Link href="/menu" aria-label="Retour au menu" style={{ width: 44, height: 44, borderRadius: 13, background: "#fff", display: "flex", alignItems: "center", justifyContent: "center", boxShadow: "0 4px 12px rgba(0,0,0,.08)", overflow: "hidden" }}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={restaurant.logo} alt={restaurant.name} style={{ width: 30, height: "auto" }} />
+          <img src={restaurant.logo} alt={restaurant.name} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
         </Link>
         <span style={{ font: "700 19px var(--font)", color: colors.ink }}>Profil</span>
         {/* espace symétrique au logo pour garder le titre centré */}
@@ -52,7 +53,7 @@ export default async function ProfilePage() {
 
         <div style={{ padding: "18px 24px 0" }}>
           {/* rewards */}
-          <Link href="/points" style={{ display: "block", background: "linear-gradient(120deg,#F4682E 0%,#FF9054 100%)", borderRadius: 22, padding: "18px 20px", color: "#fff", boxShadow: "0 12px 26px rgba(244,104,46,.30)", position: "relative", overflow: "hidden" }}>
+          <Link href="/points" style={{ display: "block", background: `linear-gradient(120deg, ${colors.brand} 0%, ${colors.brand2} 100%)`, borderRadius: 22, padding: "18px 20px", color: "#fff", boxShadow: "0 12px 26px color-mix(in srgb, var(--brand, #F4682E) 30%, transparent)", position: "relative", overflow: "hidden" }}>
             <div style={{ position: "absolute", right: -26, top: -26, width: 120, height: 120, borderRadius: "50%", background: "rgba(255,255,255,.10)" }} />
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", position: "relative" }}>
               <span style={{ font: "500 13px var(--font)", opacity: 0.92 }}>Canari Rewards</span>
@@ -88,7 +89,9 @@ export default async function ProfilePage() {
           {/* visit history */}
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", margin: "24px 0 14px" }}>
             <span style={{ font: "700 17px var(--font)", color: colors.ink }}>Historique des visites</span>
-            <span style={{ font: "500 13px var(--font)", color: colors.brand }}>Voir tout</span>
+            <Link href="/historique" style={{ font: "500 13px var(--font)", color: colors.brand }}>
+              Voir tout
+            </Link>
           </div>
 
           {history.length === 0 && (
@@ -98,8 +101,8 @@ export default async function ProfilePage() {
                 : "Aucune visite pour le moment — votre première commande apparaîtra ici."}
             </div>
           )}
-          {history.map((h, i) => (
-            <div key={h.orderId} style={{ display: "flex", alignItems: "center", gap: 14, background: "#fff", borderRadius: 18, boxShadow: "0 6px 16px rgba(0,0,0,.06)", padding: 11, marginBottom: i < history.length - 1 ? 12 : 0 }}>
+          {visits.map((h, i) => (
+            <div key={h.orderId} style={{ display: "flex", alignItems: "center", gap: 14, background: "#fff", borderRadius: 18, boxShadow: "0 6px 16px rgba(0,0,0,.06)", padding: 11, marginBottom: i < visits.length - 1 ? 12 : 0 }}>
               <div style={{ width: 52, height: 52, borderRadius: 14, overflow: "hidden", flex: "none" }}>
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img loading="lazy" decoding="async" src={h.image} alt={h.name} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
@@ -110,7 +113,11 @@ export default async function ProfilePage() {
               </div>
               <div style={{ textAlign: "right" }}>
                 <div style={{ font: "700 13px var(--font)", color: colors.ink }}>{price(h.total)}</div>
-                <div style={{ font: "600 12px var(--font)", color: "#1F8A5B", marginTop: 2 }}>+{h.pts} pts</div>
+                {h.status === "paid" ? (
+                  <div style={{ font: "600 12px var(--font)", color: "#1F8A5B", marginTop: 2 }}>+{h.pts} pts</div>
+                ) : (
+                  <div style={{ font: "600 12px var(--font)", color: colors.brand, marginTop: 2 }}>Servie · à payer</div>
+                )}
               </div>
             </div>
           ))}

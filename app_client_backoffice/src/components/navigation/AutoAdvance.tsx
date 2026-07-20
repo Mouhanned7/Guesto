@@ -95,7 +95,7 @@ export default function AutoAdvance({
               pointerEvents: "none",
               zIndex: 60,
               background:
-                "radial-gradient(circle, rgba(255,255,255,0.55) 0%, rgba(244,104,46,0.32) 42%, transparent 72%)",
+                "radial-gradient(circle, rgba(255,255,255,0.55) 0%, color-mix(in srgb, var(--brand, #F4682E) 32%, transparent) 42%, transparent 72%)",
               filter: "blur(3px)",
               animation: "welcomeGlow 0.55s ease-out forwards",
             }}

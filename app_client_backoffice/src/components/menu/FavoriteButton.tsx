@@ -17,7 +17,7 @@ export default function FavoriteButton({
 }: {
   productId: string;
   initialFavorite: boolean;
-  variant?: "chip" | "cta";
+  variant?: "chip" | "cta" | "float";
   onError?: (msg: string) => void;
 }) {
   const [fav, setFav] = useState(initialFavorite);
@@ -63,6 +63,32 @@ export default function FavoriteButton({
         }}
       >
         <Icon name={fav ? "heart" : "heartOutline"} size={22} color={fav ? "#fff" : colors.brand} />
+      </button>
+    );
+  }
+
+  if (variant === "float") {
+    // Pastille blanche flottant sur la photo héros (coin haut-droit).
+    return (
+      <button
+        type="button"
+        onClick={handleClick}
+        aria-label={fav ? "Retirer des favoris" : "Ajouter aux favoris"}
+        aria-pressed={fav}
+        style={{
+          width: 44,
+          height: 44,
+          borderRadius: "50%",
+          background: "#fff",
+          boxShadow: "0 6px 16px rgba(0,0,0,.16)",
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          transition: "transform .1s",
+          transform: pending ? "scale(0.9)" : "scale(1)",
+        }}
+      >
+        <Icon name={fav ? "heart" : "heartOutline"} size={20} color={fav ? "#FF4D5E" : "#8A8288"} />
       </button>
     );
   }

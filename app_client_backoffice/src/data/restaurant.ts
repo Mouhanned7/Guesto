@@ -25,6 +25,10 @@ export interface RestaurantInfo {
   rating: number;
   reviewCount: number;
   accentColor: string | null;
+  /** Thème publié depuis le back-office (restaurants.theme) — repli Canari. */
+  themePrimary: string;
+  themeSecondary: string;
+  themeFont: string;
 }
 
 // cache() : une seule requête restaurant par rendu, même si plusieurs
@@ -33,7 +37,7 @@ export const getRestaurant = cache(async (): Promise<RestaurantInfo> => {
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("restaurant_summary")
-    .select("id, slug, name, cuisine, city, phone, logo_url, cover_url, accent_color, avg_rating, review_count")
+    .select("id, slug, name, cuisine, city, phone, logo_url, cover_url, accent_color, theme, avg_rating, review_count")
     .eq("slug", RESTAURANT_SLUG)
     .single();
 
@@ -42,6 +46,8 @@ export const getRestaurant = cache(async (): Promise<RestaurantInfo> => {
       `Restaurant "${RESTAURANT_SLUG}" introuvable dans Supabase — vérifiez NEXT_PUBLIC_RESTAURANT_SLUG et le seed. (${error?.message ?? "aucune ligne"})`,
     );
   }
+
+  const theme = (data.theme ?? {}) as { primary?: string; secondary?: string; font?: string };
 
   return {
     id: data.id,
@@ -57,6 +63,9 @@ export const getRestaurant = cache(async (): Promise<RestaurantInfo> => {
     rating: Number(data.avg_rating) || 0,
     reviewCount: Number(data.review_count) || 0,
     accentColor: data.accent_color,
+    themePrimary: theme.primary ?? data.accent_color ?? "#F4682E",
+    themeSecondary: theme.secondary ?? "#F8964F",
+    themeFont: theme.font ?? "Poppins",
   };
 });
 

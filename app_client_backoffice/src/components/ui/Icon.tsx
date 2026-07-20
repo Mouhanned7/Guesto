@@ -7,6 +7,7 @@ export type IconName =
   | "cart"
   | "user"
   | "star"
+  | "play"
   | "message"
   | "search"
   | "utensils"
@@ -58,6 +59,7 @@ const ICONS: Record<IconName, Def> = {
     ),
   },
   star: { mode: "fill", node: <path d="M12 2l3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1z" /> },
+  play: { mode: "fill", node: <path d="M8 5.2v13.6a1 1 0 001.5.86l11-6.8a1 1 0 000-1.72l-11-6.8A1 1 0 008 5.2z" /> },
   message: { mode: "stroke", node: <path d="M21 11.5a8.4 8.4 0 01-9 8.4L3 21l1.1-3.6A8.4 8.4 0 1121 11.5z" /> },
   utensils: {
     mode: "stroke",
@@ -195,11 +197,15 @@ export default function Icon({
   const common = { width: size, height: size, viewBox: "0 0 24 24", style };
   if (def.mode === "raw") return <svg {...common}>{def.node}</svg>;
   const isFill = def.mode === "fill";
+  // fill/stroke via style (pas en attributs SVG) : les couleurs du thème sont
+  // des variables CSS — var() ne se résout pas dans un attribut de présentation.
+  const paint: CSSProperties = isFill
+    ? { fill: fill ?? color, stroke: "none" }
+    : { fill: "none", stroke: color };
   return (
     <svg
       {...common}
-      fill={isFill ? (fill ?? color) : "none"}
-      stroke={isFill ? "none" : color}
+      style={{ ...paint, ...style }}
       strokeWidth={isFill ? undefined : strokeWidth}
       strokeLinecap="round"
       strokeLinejoin="round"

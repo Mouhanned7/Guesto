@@ -51,7 +51,7 @@ export default function AddToCartButton({
         alignItems: "center",
         justifyContent: "center",
         flex: "none",
-        boxShadow: "0 6px 14px rgba(244,104,46,.5)",
+        boxShadow: "0 6px 14px color-mix(in srgb, var(--brand, #F4682E) 50%, transparent)",
         transform: pending ? "scale(.86)" : "scale(1)",
         transition: "transform .12s ease",
       }}

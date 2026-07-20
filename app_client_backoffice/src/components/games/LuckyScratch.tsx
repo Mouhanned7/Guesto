@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, useRef } from "react";
-import { colors } from "@/lib/theme";
 import type { ClaimResult } from "@/lib/game-actions";
 import GameOutcome from "./GameOutcome";
 
@@ -59,7 +58,7 @@ export default function LuckyScratch({
         style={{ position: "relative", width: 280, height: 200, borderRadius: 20, overflow: "hidden", boxShadow: "0 16px 40px rgba(0,0,0,.5)", touchAction: "none" }}
       >
         {/* lot dessous */}
-        <div style={{ position: "absolute", inset: 0, background: "linear-gradient(135deg,#FFC9B3,#F4682E)", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", color: "#fff" }}>
+        <div style={{ position: "absolute", inset: 0, background: "linear-gradient(135deg, color-mix(in srgb, var(--brand, #F4682E) 32%, #FFFFFF), var(--brand, #F4682E))", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", color: "#fff" }}>
           <div style={{ fontSize: 40 }}>🎁</div>
           <div style={{ font: "800 20px var(--font)", marginTop: 6 }}>Votre lot !</div>
         </div>

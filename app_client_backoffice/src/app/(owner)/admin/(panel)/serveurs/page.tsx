@@ -1,7 +1,9 @@
 import Link from "next/link";
 import RealtimeRefresher from "@/components/admin/RealtimeRefresher";
+import ServerProfile from "@/components/admin/ServerProfile";
 import { colors } from "@/lib/theme";
 import { getAdminServers, getAdminTables, type AdminServer, type AdminTable } from "@/data/admin";
+import { getServerProfile } from "@/data/server-profile";
 import { assignTables, removeServerLink } from "@/lib/admin-actions";
 
 export default async function ServersPage({
@@ -11,8 +13,13 @@ export default async function ServersPage({
 }) {
   const params = await searchParams;
   const assignLinkId = typeof params.assigner === "string" ? params.assigner : "";
+  const serverId = typeof params.serveur === "string" ? params.serveur : "";
 
-  const [servers, tables] = await Promise.all([getAdminServers(), getAdminTables()]);
+  const [servers, tables, profile] = await Promise.all([
+    getAdminServers(),
+    getAdminTables(),
+    serverId ? getServerProfile(serverId) : Promise.resolve(null),
+  ]);
   const activeCount = servers.filter((s) => s.status === "actif").length;
   const assigning = assignLinkId ? servers.find((s) => s.linkId === assignLinkId) ?? null : null;
 
@@ -35,7 +42,7 @@ export default async function ServersPage({
       <div style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 18, marginTop: 24 }}>
         {servers.map((s) => (
           <div key={s.id} style={{ background: "#fff", borderRadius: 18, padding: 22, boxShadow: "0 8px 24px rgba(23,19,28,.05)", opacity: s.status === "actif" ? 1 : 0.75 }}>
-            <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
+            <Link href={`/admin/serveurs?serveur=${s.id}`} title="Voir le profil et les avis" style={{ display: "flex", alignItems: "center", gap: 14 }}>
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img loading="lazy" decoding="async" src={s.avatar} alt={s.name} style={{ width: 58, height: 58, borderRadius: 16, objectFit: "cover" }} />
               <div>
@@ -49,7 +56,7 @@ export default async function ServersPage({
                   {s.status === "actif" ? "● Actif" : "● Invitation envoyée"} · {s.code}
                 </div>
               </div>
-            </div>
+            </Link>
             <div style={{ marginTop: 16, paddingTop: 16, borderTop: "1px solid #F0ECE8" }}>
               <div style={{ font: "500 11px var(--font)", color: "#9A9299", marginBottom: 8 }}>TABLES ASSIGNÉES</div>
               <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
@@ -86,6 +93,7 @@ export default async function ServersPage({
       </div>
 
       {assigning && <AssignTablesModal server={assigning} tables={tables} servers={servers} />}
+      {profile && <ServerProfile profile={profile} />}
     </div>
   );
 }

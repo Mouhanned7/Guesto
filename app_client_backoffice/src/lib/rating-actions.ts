@@ -13,12 +13,48 @@ const RESTAURANT_SLUG = process.env.NEXT_PUBLIC_RESTAURANT_SLUG ?? "le-petit-tun
 
 export type RatingResult = { ok?: boolean; error?: string };
 
+const clamp = (n: number) => Math.max(1, Math.min(5, Math.round(n)));
+
+/**
+ * La note de SERVICE du client est enregistrée comme note du SERVEUR de la
+ * commande (`target='server'`, lié au `server_id` de la commande) → elle
+ * alimente le profil « CV » du serveur (back-office). Best-effort : requiert un
+ * client authentifié membre de la commande (RLS) et un serveur assigné ; sinon
+ * on n'insère rien et la note restaurant reste valide. Erreurs (doublon, RLS)
+ * ignorées pour ne pas bloquer l'envoi de l'avis.
+ */
+async function recordServerRating(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  restaurantId: string,
+  user: { id: string } | null,
+  orderId: string | null | undefined,
+  serviceStars: number,
+  comment: string,
+): Promise<void> {
+  if (!user || !orderId) return;
+  const { data: order } = await supabase
+    .from("orders")
+    .select("server_id")
+    .eq("id", orderId)
+    .maybeSingle();
+  if (!order?.server_id) return; // pas de serveur assigné → rien à noter
+  await supabase.from("ratings").insert({
+    restaurant_id: restaurantId,
+    client_id: user.id,
+    order_id: orderId,
+    server_id: order.server_id,
+    target: "server",
+    rating: clamp(serviceStars),
+    comment: comment.trim() || null,
+  });
+}
+
 export async function submitRating(
-  stars: number,
+  restaurantStars: number,
+  serviceStars: number,
   comment: string,
   orderId?: string | null,
 ): Promise<RatingResult> {
-  const rating = Math.max(1, Math.min(5, Math.round(stars)));
   const supabase = await createClient();
 
   let {
@@ -38,13 +74,14 @@ export async function submitRating(
     .single();
   if (!restaurant) return { error: `Restaurant « ${RESTAURANT_SLUG} » introuvable.` };
 
+  // 1) Note restaurant (target='restaurant').
   const { error } = await supabase.from("ratings").insert({
     restaurant_id: restaurant.id,
     client_id: user?.id ?? null,
     // Un avis invité ne peut pas référencer une commande (RLS).
     order_id: user ? (orderId ?? null) : null,
     target: "restaurant",
-    rating,
+    rating: clamp(restaurantStars),
     comment: comment.trim() || null,
   });
   if (error) {
@@ -57,6 +94,9 @@ export async function submitRating(
       };
     return { error: `Envoi impossible : ${error.message}` };
   }
+
+  // 2) Note service = note du serveur de la commande.
+  await recordServerRating(supabase, restaurant.id, user, orderId, serviceStars, "");
 
   return { ok: true };
 }
@@ -108,24 +148,14 @@ export async function submitVisitReview(input: VisitReviewInput): Promise<VisitR
     avatarUrl = profile?.avatar_url ?? null;
   }
 
-  const clamp = (n: number) => Math.max(1, Math.min(5, Math.round(n)));
-
-  // 1) Note restaurant (moyenne resto + service), commentaire combiné.
-  const overall = clamp((input.restaurant.stars + input.service.stars) / 2);
-  const combined = [
-    input.restaurant.comment.trim(),
-    input.service.comment.trim() ? `Service : ${input.service.comment.trim()}` : "",
-  ]
-    .filter(Boolean)
-    .join("\n");
-
+  // 1) Note restaurant (target='restaurant') — sa propre note, plus de moyenne.
   const { error: ratingError } = await supabase.from("ratings").insert({
     restaurant_id: restaurant.id,
     client_id: user?.id ?? null,
     order_id: user ? (input.orderId ?? null) : null,
     target: "restaurant",
-    rating: overall,
-    comment: combined || null,
+    rating: clamp(input.restaurant.stars),
+    comment: input.restaurant.comment.trim() || null,
   });
   if (ratingError && ratingError.code !== "23505") {
     if (!user)
@@ -136,6 +166,9 @@ export async function submitVisitReview(input: VisitReviewInput): Promise<VisitR
       };
     return { error: `Envoi impossible : ${ratingError.message}` };
   }
+
+  // 1bis) Note service = note du serveur de la commande (target='server').
+  await recordServerRating(supabase, restaurant.id, user, input.orderId, input.service.stars, input.service.comment);
 
   // 2) Un avis par plat noté (resolution slug → product_id).
   const rated = input.products.filter((p) => p.stars > 0);

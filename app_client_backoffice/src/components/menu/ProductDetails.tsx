@@ -9,27 +9,24 @@ import { price } from "@/lib/format";
 import { addToCart } from "@/lib/order-actions";
 import Icon from "@/components/ui/Icon";
 import FavoriteButton from "@/components/menu/FavoriteButton";
+import AddToCartButton from "@/components/menu/AddToCartButton";
 import QtyStepper from "@/components/ui/QtyStepper";
 import HomeIndicator from "@/components/device/HomeIndicator";
-import StatusBar from "@/components/device/StatusBar";
 import { useToast } from "@/components/ui/Toast";
 
-type Similar = { slug: string; name: string; kitchen: string; price: number; image: string };
-type RestaurantInfo = { name: string; mode: string; table: string };
+type Similar = { id: string; slug: string; name: string; kitchen: string; price: number; image: string };
 
 export default function ProductDetails({
   product,
   reviews,
   similar,
-  restaurant,
-  avatar,
   initialFavorite = false,
 }: {
-  product: Product;
+  // `videos` : liste complète des vidéos (fournie par getProduct). Le type
+  // partagé `Product` ne porte qu'une vidéo, on l'étend ici pour l'afficher.
+  product: Product & { videos?: string[] };
   reviews: Review[];
   similar: Similar[];
-  restaurant: RestaurantInfo;
-  avatar: string;
   initialFavorite?: boolean;
 }) {
   const router = useRouter();
@@ -58,12 +55,19 @@ export default function ProductDetails({
   const [active, setActive] = useState(0);
   const trackRef = useRef<HTMLDivElement>(null);
 
+  // Toutes les vidéos : `videos` (multi) si présent, sinon la vidéo unique legacy.
+  const videos =
+    product.videos && product.videos.length
+      ? product.videos
+      : product.video
+        ? [product.video]
+        : [];
   const media: { type: "image" | "video"; src: string }[] = [
     { type: "image", src: product.image },
     ...(product.gallery ?? [])
       .filter((g) => g !== product.image)
       .map((src) => ({ type: "image" as const, src })),
-    ...(product.video ? [{ type: "video" as const, src: product.video }] : []),
+    ...videos.map((src) => ({ type: "video" as const, src })),
   ];
 
   useEffect(() => {
@@ -75,67 +79,175 @@ export default function ProductDetails({
   const goTo = (i: number) =>
     trackRef.current?.scrollTo({ left: i * trackRef.current.clientWidth, behavior: "smooth" });
 
+  // Fermeture par glissement vers le bas (« pull to dismiss »). On distingue
+  // le geste vertical (fermeture) du swipe horizontal (natif, entre médias) :
+  // `touchAction: pan-x` laisse le vertical à notre JS et l'horizontal au scroll.
+  const dragStart = useRef<{ x: number; y: number } | null>(null);
+  const dragAxis = useRef<"?" | "v" | "h">("?");
+  const [dragY, setDragY] = useState(0);
+  const dragging = useRef(false);
+
+  const openGallery = (i: number) => { setActive(i); setDragY(0); setGalleryOpen(true); };
+  const closeGallery = () => { setGalleryOpen(false); setDragY(0); };
+
+  const onDragStart = (e: React.PointerEvent) => {
+    dragStart.current = { x: e.clientX, y: e.clientY };
+    dragAxis.current = "?";
+    dragging.current = true;
+  };
+  const onDragMove = (e: React.PointerEvent) => {
+    if (!dragStart.current) return;
+    const dx = e.clientX - dragStart.current.x;
+    const dy = e.clientY - dragStart.current.y;
+    if (dragAxis.current === "?" && (Math.abs(dx) > 8 || Math.abs(dy) > 8))
+      dragAxis.current = Math.abs(dy) > Math.abs(dx) ? "v" : "h";
+    if (dragAxis.current === "v") setDragY(Math.max(0, dy));
+  };
+  const onDragEnd = () => {
+    dragging.current = false;
+    if (dragY > 110) closeGallery();
+    else setDragY(0);
+    dragStart.current = null;
+    dragAxis.current = "?";
+  };
+
+  // Poignée centrale (rangée PRIX) : la tirer vers le bas ouvre la photo en
+  // plein écran (le geste « débute au centre » — cf. maquette). touchAction:none
+  // sur la poignée → glissement 100 % piloté par le JS, sans conflit de scroll.
+  const pullStart = useRef<{ x: number; y: number } | null>(null);
+  const pullAxis = useRef<"?" | "v" | "h">("?");
+  const [pull, setPull] = useState(0);
+  const PULL_OPEN = 56;
+
+  const onPullDown = (e: React.PointerEvent) => {
+    (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
+    pullStart.current = { x: e.clientX, y: e.clientY };
+    pullAxis.current = "?";
+  };
+  const onPullMove = (e: React.PointerEvent) => {
+    const s = pullStart.current;
+    if (!s) return;
+    const dx = e.clientX - s.x;
+    const dy = e.clientY - s.y;
+    if (pullAxis.current === "?" && (Math.abs(dx) > 5 || Math.abs(dy) > 5))
+      pullAxis.current = Math.abs(dy) > Math.abs(dx) ? "v" : "h";
+    if (pullAxis.current === "v" && dy > 0) setPull(Math.min(dy, 160));
+  };
+  const onPullEnd = () => {
+    if (pull > PULL_OPEN) openGallery(0);
+    setPull(0);
+    pullStart.current = null;
+    pullAxis.current = "?";
+  };
+
+  const hasMedia = media.length > 1 || media.some((m) => m.type === "video");
+
   return (
     <div style={{ position: "absolute", inset: 0, background: "#fff", overflow: "hidden" }}>
-      <div className="noscroll" style={{ position: "absolute", inset: 0, overflowY: "auto", overflowX: "hidden", paddingBottom: 108 }}>
-        <div style={{ position: "absolute", top: 0, left: 0, right: 0, height: 170, background: "linear-gradient(180deg,#FCE6DC 0%,#ffffff 100%)" }} />
-
-        {/* circular food peeking from the right — tap = plein écran */}
-        <div
-          onClick={() => { setActive(0); setGalleryOpen(true); }}
-          role="button"
-          aria-label="Voir les photos en plein écran"
-          style={{ position: "absolute", right: -58, top: 104, width: 216, height: 216, borderRadius: "50%", overflow: "hidden", boxShadow: "0 16px 40px rgba(0,0,0,.15)", cursor: "pointer", zIndex: 2 }}
-        >
+      <div className="noscroll" style={{ position: "absolute", inset: 0, overflowY: "auto", overflowX: "hidden", overscrollBehaviorY: "contain", paddingBottom: "calc(112px + env(safe-area-inset-bottom, 0px))" }}>
+        {/* ---------- HÉROS : photo plein cadre + titre/note superposés ---------- */}
+        <div style={{ position: "relative", height: 430, overflow: "hidden" }}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={product.image} alt={product.name} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
-        </div>
+          <img
+            src={product.image}
+            alt={product.name}
+            onClick={() => openGallery(0)}
+            draggable={false}
+            style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover", cursor: "pointer", transform: `scale(${1 + pull / 900})`, transition: pullStart.current ? "none" : "transform .28s ease" }}
+          />
+          {/* voile sombre en bas pour la lisibilité du titre */}
+          <div style={{ position: "absolute", inset: 0, background: "linear-gradient(180deg, rgba(15,10,8,.28) 0%, rgba(15,10,8,0) 26%, rgba(15,10,8,0) 52%, rgba(12,8,6,.72) 100%)", pointerEvents: "none" }} />
 
-        <div style={{ position: "relative" }}>
-          <StatusBar time="10:40" />
-
-          {/* top bar */}
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "14px 24px 0" }}>
+          {/* barre du haut : retour (gauche) + favori (droite), flottants */}
+          <div style={{ position: "absolute", top: 0, left: 0, right: 0, display: "flex", alignItems: "center", justifyContent: "space-between", padding: "max(env(safe-area-inset-top, 0px), 14px) 20px 0" }}>
             <button
               onClick={() => router.back()}
-              style={{ width: 40, height: 40, borderRadius: 13, background: "#fff", display: "flex", alignItems: "center", justifyContent: "center", boxShadow: "0 4px 12px rgba(0,0,0,.08)" }}
+              style={{ width: 44, height: 44, borderRadius: 15, background: "#fff", display: "flex", alignItems: "center", justifyContent: "center", boxShadow: "0 6px 16px rgba(0,0,0,.14)" }}
               aria-label="Retour"
             >
               <Icon name="chevronLeft" size={20} color="#222" strokeWidth={2.2} />
             </button>
-            <span style={{ font: "600 20px var(--font)", color: colors.ink }}>Détails</span>
-            <div style={{ width: 40, height: 40, borderRadius: "50%", overflow: "hidden", boxShadow: "0 0 0 2px #fff, 0 4px 12px rgba(0,0,0,.12)" }}>
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={avatar} alt="Profil" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
-            </div>
+            <FavoriteButton
+              productId={product.id}
+              initialFavorite={initialFavorite}
+              variant="float"
+              onError={setCartError}
+            />
           </div>
 
-          {/* info */}
-          <div style={{ padding: "26px 24px 0", maxWidth: 215 }}>
-            <h1 style={{ margin: 0, font: "700 24px/1.2 var(--font)", color: colors.ink }}>{product.name}</h1>
-            <div style={{ display: "flex", alignItems: "center", gap: 5, marginTop: 10 }}>
-              <Icon name="star" size={15} color={colors.star} />
-              <span style={{ font: "600 13px var(--font)", color: "#222" }}>{product.rating.toFixed(1)}</span>
-              <span style={{ font: "400 13px var(--font)", color: colors.inkMute }}>({product.reviewCount} avis)</span>
-            </div>
-            <div style={{ marginTop: 16, font: "400 13px var(--font)", color: colors.inkMute }}>Restaurant</div>
-            <div style={{ font: "600 17px var(--font)", color: colors.ink, marginTop: 2 }}>{restaurant.name}</div>
-            <div style={{ marginTop: 14, font: "400 13px var(--font)", color: colors.inkMute }}>Prix</div>
-            <div style={{ font: "700 19px var(--font)", color: colors.brand, marginTop: 2 }}>{price(product.price)}</div>
-          </div>
+          {/* bouton lecture central → galerie plein écran */}
+          {hasMedia && (
+            <button
+              onClick={() => openGallery(0)}
+              aria-label="Voir les photos et vidéos"
+              style={{ position: "absolute", top: "50%", left: "50%", transform: "translate(-50%,-50%)", width: 66, height: 66, borderRadius: "50%", background: "rgba(255,255,255,.9)", display: "flex", alignItems: "center", justifyContent: "center", boxShadow: "0 10px 30px rgba(0,0,0,.3)", paddingLeft: 4 }}
+            >
+              <Icon name="play" size={26} color={colors.brand} />
+            </button>
+          )}
 
-          {/* quantity */}
-          <div style={{ padding: "18px 24px 0" }}>
-            <div style={{ font: "400 13px var(--font)", color: colors.inkMute }}>Quantité</div>
+          {/* note + titre superposés en bas du héros */}
+          <div style={{ position: "absolute", left: 0, right: 0, bottom: 0, padding: "0 24px 20px" }}>
+            <div style={{ display: "inline-flex", alignItems: "center", gap: 6, height: 28, padding: "0 11px", borderRadius: 14, background: "rgba(20,15,12,.5)", backdropFilter: "blur(4px)" }}>
+              <Icon name="star" size={13} color={colors.star} />
+              <span style={{ font: "700 12px var(--font)", color: "#fff" }}>{product.rating.toFixed(1)}</span>
+              <span style={{ font: "500 12px var(--font)", color: "rgba(255,255,255,.75)" }}>· {product.reviewCount} avis</span>
+            </div>
+            <h1 style={{ margin: "10px 0 0", font: "700 34px/1.1 var(--font)", color: "#fff", textShadow: "0 2px 16px rgba(0,0,0,.4)" }}>{product.name}</h1>
+          </div>
+        </div>
+
+        {/* ---------- CARTE BLANCHE remontée sur le bas du héros ---------- */}
+        <div style={{ position: "relative", zIndex: 5, background: "#fff", marginTop: -22, borderTopLeftRadius: 28, borderTopRightRadius: 28, boxShadow: "0 -10px 26px rgba(23,19,28,.06)", paddingTop: 22 }}>
+          {/* prix + poignée centrale (« ici ») + quantité */}
+          <div style={{ position: "relative", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, padding: "0 24px" }}>
+            <div>
+              <div style={{ font: "600 11px var(--font)", letterSpacing: ".08em", color: colors.inkMute }}>PRIX</div>
+              <div style={{ marginTop: 3, color: colors.brand }}>
+                <span style={{ font: "800 28px var(--font)" }}>{price(product.price).replace(" DT", "")}</span>
+                <span style={{ font: "600 14px var(--font)", marginLeft: 4 }}>DT</span>
+              </div>
+            </div>
+
+            {/* poignée centrale : tirer vers le bas (ou appuyer) pour agrandir la photo */}
+            <button
+              onPointerDown={onPullDown}
+              onPointerMove={onPullMove}
+              onPointerUp={onPullEnd}
+              onPointerCancel={onPullEnd}
+              onClick={() => openGallery(0)}
+              aria-label="Agrandir la photo — tirez vers le bas ou appuyez"
+              style={{
+                position: "absolute",
+                left: "50%",
+                top: "50%",
+                transform: `translate(calc(-50% - 26px), calc(-50% + ${pull * 0.35}px))`,
+                transition: pullStart.current ? "background .15s" : "transform .28s ease, background .15s",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                width: 48,
+                height: 30,
+                borderRadius: 15,
+                background: pull > PULL_OPEN ? colors.brand : colors.peachB,
+                border: "none",
+                cursor: "pointer",
+                touchAction: "none",
+                padding: 0,
+              }}
+            >
+              {/* barre de préhension (grabber) : couleur adaptée à l'état */}
+              <span style={{ width: 22, height: 4, borderRadius: 2, background: pull > PULL_OPEN ? "#fff" : colors.brand, transition: "background .15s" }} />
+            </button>
+
             <QtyStepper initial={1} onChange={setQty} />
           </div>
 
-          {/* Contenu détaillé sur une carte blanche, nettement sous la photo
-              ronde (jamais par-dessus l'image). */}
-          <div style={{ position: "relative", zIndex: 5, background: "#fff", marginTop: 34, borderTopLeftRadius: 28, borderTopRightRadius: 28, boxShadow: "0 -10px 26px rgba(23,19,28,.06)", paddingTop: 8 }}>
+          <div style={{ height: 1, background: colors.line, margin: "20px 24px 0" }} />
+
           {/* description */}
-          <div style={{ padding: "18px 24px 0" }}>
-            <div style={{ font: "600 16px var(--font)", color: colors.ink, marginBottom: 8 }}>Description</div>
+          <div style={{ padding: "20px 24px 0" }}>
+            <div style={{ font: "700 16px var(--font)", color: colors.ink, marginBottom: 8 }}>Description</div>
             <p style={{ margin: 0, font: "400 13px/1.65 var(--font)", color: "#6f6f6f" }}>
               {descOpen || product.description.length <= 140
                 ? product.description
@@ -151,91 +263,112 @@ export default function ProductDetails({
             </p>
           </div>
 
-          {/* ingredients */}
-          <div style={{ padding: "22px 24px 0" }}>
-            <div style={{ font: "600 16px var(--font)", color: colors.ink, marginBottom: 12 }}>Ingredients</div>
-            <div style={{ display: "flex", flexWrap: "wrap", gap: 9 }}>
-              {product.ingredients.map((ing) => (
-                <span
-                  key={ing}
-                  style={{ display: "inline-flex", alignItems: "center", gap: 7, background: "#fff", boxShadow: "0 4px 12px rgba(0,0,0,.05)", borderRadius: 20, padding: "8px 14px", font: "500 13px var(--font)", color: "#444" }}
-                >
-                  <span style={{ width: 7, height: 7, borderRadius: "50%", background: colors.brand }} />
-                  {ing}
-                </span>
-              ))}
+          {/* ingrédients — chips défilant horizontalement */}
+          {product.ingredients.length > 0 && (
+            <div style={{ padding: "22px 0 0" }}>
+              <div style={{ font: "700 16px var(--font)", color: colors.ink, marginBottom: 12, padding: "0 24px" }}>Ingrédients</div>
+              <div className="noscroll" style={{ display: "flex", gap: 9, overflowX: "auto", padding: "0 24px 4px" }}>
+                {product.ingredients.map((ing) => (
+                  <span
+                    key={ing}
+                    style={{ display: "inline-flex", alignItems: "center", gap: 7, flex: "none", background: "#fff", boxShadow: "0 4px 12px rgba(0,0,0,.06)", borderRadius: 20, padding: "9px 15px", font: "500 13px var(--font)", color: "#444", whiteSpace: "nowrap" }}
+                  >
+                    <span style={{ width: 7, height: 7, borderRadius: "50%", background: colors.brand, flex: "none" }} />
+                    {ing}
+                  </span>
+                ))}
+              </div>
             </div>
-          </div>
+          )}
 
-          {/* reviews */}
-          <div style={{ padding: "24px 24px 0" }}>
+          {/* avis clients */}
+          <div style={{ padding: "26px 24px 0" }}>
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 14 }}>
-              <div style={{ font: "600 16px var(--font)", color: colors.ink }}>Avis clients</div>
+              <div style={{ font: "700 16px var(--font)", color: colors.ink }}>Avis clients</div>
               <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
                 <Icon name="star" size={15} color={colors.star} />
                 <span style={{ font: "700 14px var(--font)", color: colors.ink }}>{product.rating.toFixed(1)}</span>
                 <span style={{ font: "500 12px var(--font)", color: colors.inkMute }}>· {product.reviewCount} avis</span>
               </div>
             </div>
-            <div style={{ display: "flex", flexDirection: "column", gap: 11 }}>
-              {reviews.map((r) => (
-                <div key={r.id} style={{ background: "#fff", borderRadius: 18, padding: "13px 15px", boxShadow: "0 6px 16px rgba(0,0,0,.05)" }}>
-                  <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img loading="lazy" decoding="async" src={r.avatar} alt={r.author} style={{ width: 34, height: 34, borderRadius: "50%", objectFit: "cover" }} />
-                    <div style={{ flex: 1 }}>
-                      <div style={{ font: "600 13px var(--font)", color: colors.ink }}>{r.author}</div>
-                      <div style={{ font: "500 11px var(--font)", color: colors.inkMute }}>{r.date}</div>
+            {reviews.length === 0 ? (
+              <div style={{ background: "#fff", borderRadius: 18, padding: "16px 15px", boxShadow: "0 6px 16px rgba(0,0,0,.05)", font: "500 13px var(--font)", color: colors.inkMute, textAlign: "center" }}>
+                Aucun avis pour l&apos;instant — soyez le premier à noter ce plat.
+              </div>
+            ) : (
+              <div style={{ display: "flex", flexDirection: "column", gap: 11 }}>
+                {reviews.map((r) => (
+                  <div key={r.id} style={{ background: "#fff", borderRadius: 18, padding: "13px 15px", boxShadow: "0 6px 16px rgba(0,0,0,.05)" }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img loading="lazy" decoding="async" src={r.avatar} alt={r.author} style={{ width: 34, height: 34, borderRadius: "50%", objectFit: "cover" }} />
+                      <div style={{ flex: 1 }}>
+                        <div style={{ font: "600 13px var(--font)", color: colors.ink }}>{r.author}</div>
+                        <div style={{ font: "500 11px var(--font)", color: colors.inkMute }}>{r.date}</div>
+                      </div>
+                      <div style={{ display: "flex", gap: 2 }} aria-label={`${r.rating} sur 5`}>
+                        {Array.from({ length: 5 }).map((_, i) => (
+                          <Icon key={i} name="star" size={13} color={i < r.rating ? colors.star : "#E2DCD3"} />
+                        ))}
+                      </div>
                     </div>
-                    <div style={{ font: "600 11px var(--font)", color: colors.star }}>
-                      {"★".repeat(r.rating)}
-                      {"☆".repeat(5 - r.rating)}
-                    </div>
+                    {r.text && <div style={{ font: "400 12px/1.5 var(--font)", color: "#5d574f", marginTop: 8 }}>{r.text}</div>}
                   </div>
-                  <div style={{ font: "400 12px/1.5 var(--font)", color: "#5d574f", marginTop: 8 }}>{r.text}</div>
-                </div>
-              ))}
-            </div>
+                ))}
+              </div>
+            )}
           </div>
 
-          {/* similar — plats de la même catégorie, cliquables */}
+          {/* plats similaires — cartes verticales (image + infos + ajout) */}
           {similar.length > 0 && (
-            <div style={{ padding: "18px 0 0 24px" }}>
-              <div style={{ font: "600 16px var(--font)", color: colors.ink, marginBottom: 14 }}>Plats similaires</div>
+            <div style={{ padding: "26px 0 24px 24px" }}>
+              <div style={{ font: "700 16px var(--font)", color: colors.ink, marginBottom: 14 }}>Plats similaires</div>
               <div className="noscroll" style={{ display: "flex", gap: 14, overflowX: "auto", paddingRight: 24, paddingBottom: 4 }}>
                 {similar.map((s) => (
-                  <Link key={s.slug} href={`/produit/${s.slug}`} style={{ flex: "0 0 auto", width: 210, display: "flex", alignItems: "center", gap: 10, background: "#fff", borderRadius: 18, boxShadow: "0 6px 18px rgba(0,0,0,.08)", padding: 10 }}>
-                    <div style={{ width: 52, height: 52, borderRadius: "50%", overflow: "hidden", flex: "none" }}>
+                  <Link
+                    key={s.slug}
+                    href={`/produit/${s.slug}`}
+                    style={{ flex: "0 0 auto", width: 168, background: "#fff", borderRadius: 20, boxShadow: "0 8px 20px rgba(23,19,28,.08)", overflow: "hidden", display: "block" }}
+                  >
+                    <div style={{ width: "100%", height: 108, overflow: "hidden" }}>
                       {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img loading="lazy" decoding="async" src={s.image} alt={s.name} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
                     </div>
-                    <div style={{ minWidth: 0 }}>
-                      <div style={{ font: "600 13px var(--font)", color: colors.ink, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{s.name}</div>
-                      <div style={{ font: "400 11px var(--font)", color: colors.inkMute, margin: "2px 0 4px" }}>{s.kitchen}</div>
-                      <div style={{ font: "700 13px var(--font)", color: colors.brand }}>{price(s.price)}</div>
+                    <div style={{ padding: "11px 12px 12px" }}>
+                      <div style={{ font: "600 14px var(--font)", color: colors.ink, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{s.name}</div>
+                      <div style={{ font: "400 11px var(--font)", color: colors.inkMute, margin: "3px 0 9px", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{s.kitchen}</div>
+                      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+                        <span style={{ font: "700 14px var(--font)", color: colors.brand }}>{price(s.price)}</span>
+                        <AddToCartButton productId={s.id} productName={s.name} />
+                      </div>
                     </div>
                   </Link>
                 ))}
               </div>
             </div>
           )}
-          </div>
-          {/* fin carte blanche détaillée */}
         </div>
       </div>
 
-      {/* bottom CTAs */}
-      <div style={{ position: "absolute", left: 0, right: 0, bottom: 0, padding: "16px 24px 26px", background: "#fff", display: "flex", alignItems: "center", gap: 12 }}>
-        <FavoriteButton
-          productId={product.id}
-          initialFavorite={initialFavorite}
-          variant="cta"
-          onError={setCartError}
-        />
+      {/* Barre d'action épinglée : toujours visible au-dessus du contenu qui défile dessous. */}
+      <div
+        style={{
+          position: "absolute",
+          left: 0,
+          right: 0,
+          bottom: 0,
+          zIndex: 40,
+          padding: "14px 24px calc(20px + env(safe-area-inset-bottom, 0px))",
+          background: "rgba(255,255,255,.92)",
+          backdropFilter: "blur(12px)",
+          WebkitBackdropFilter: "blur(12px)",
+          boxShadow: "0 -8px 24px rgba(23,19,28,.08)",
+        }}
+      >
         <button
           onClick={handleAddToCart}
           disabled={adding}
-          style={{ flex: 1, height: 58, borderRadius: 30, border: `1.5px solid ${colors.brand}`, background: colors.brand, color: "#fff", font: "600 15px var(--font)", display: "flex", alignItems: "center", justifyContent: "center", gap: 7, opacity: adding ? 0.6 : 1 }}
+          style={{ width: "100%", height: 58, borderRadius: 30, border: "none", background: colors.brand, color: "#fff", font: "700 15px var(--font)", display: "flex", alignItems: "center", justifyContent: "center", gap: 8, boxShadow: "0 12px 26px color-mix(in srgb, var(--brand, #F4682E) 35%, transparent)", opacity: adding ? 0.6 : 1 }}
         >
           <Icon name="cart" size={19} color="#fff" strokeWidth={1.8} />
           {adding ? "Ajout…" : "Ajouter au panier"}
@@ -246,86 +379,106 @@ export default function ProductDetails({
         <div
           role="alert"
           onClick={() => setCartError(null)}
-          style={{ position: "absolute", left: 20, right: 20, bottom: 104, zIndex: 55, background: "#FDECEC", color: "#D64545", borderRadius: 14, padding: "12px 16px", font: "500 13px var(--font)", boxShadow: "0 8px 20px rgba(0,0,0,.15)" }}
+          style={{ position: "absolute", left: 20, right: 20, bottom: "calc(100px + env(safe-area-inset-bottom, 0px))", zIndex: 55, background: "#FDECEC", color: "#D64545", borderRadius: 14, padding: "12px 16px", font: "500 13px var(--font)", boxShadow: "0 8px 20px rgba(0,0,0,.15)" }}
         >
           {cartError}
         </div>
       )}
 
-      {/* fullscreen media gallery */}
+      {/* fullscreen media gallery — glisser vers le bas pour fermer */}
       {galleryOpen && (
-        <div style={{ position: "absolute", inset: 0, zIndex: 60, background: "rgba(12,9,7,.97)", display: "flex", flexDirection: "column" }}>
-          {/* header : compteur + fermer */}
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "18px 20px 10px", flex: "none" }}>
-            <span style={{ font: "600 14px var(--font)", color: "#fff" }}>
-              {active + 1} / {media.length}
-            </span>
-            <button
-              onClick={() => setGalleryOpen(false)}
-              aria-label="Fermer"
-              style={{ width: 38, height: 38, borderRadius: "50%", background: "rgba(255,255,255,.14)", color: "#fff", font: "600 16px var(--font)", lineHeight: 0 }}
-            >
-              ✕
-            </button>
-          </div>
-
-          {/* piste swipeable (scroll-snap) */}
+        <div
+          onPointerDown={onDragStart}
+          onPointerMove={onDragMove}
+          onPointerUp={onDragEnd}
+          onPointerCancel={onDragEnd}
+          style={{ position: "absolute", inset: 0, zIndex: 60, background: `rgba(12,9,7,${Math.max(0.35, 0.97 - dragY / 500)})`, display: "flex", flexDirection: "column", touchAction: "pan-x" }}
+        >
           <div
-            ref={trackRef}
-            className="noscroll"
-            onScroll={(e) =>
-              setActive(Math.round(e.currentTarget.scrollLeft / e.currentTarget.clientWidth))
-            }
-            style={{ flex: 1, display: "flex", overflowX: "auto", overflowY: "hidden", scrollSnapType: "x mandatory" }}
+            style={{
+              flex: 1,
+              display: "flex",
+              flexDirection: "column",
+              minHeight: 0,
+              transform: `translateY(${dragY}px)`,
+              transition: dragging.current ? "none" : "transform .25s ease",
+            }}
           >
-            {media.map((m, i) => (
-              <div
-                key={i}
-                style={{ flex: "none", width: "100%", height: "100%", scrollSnapAlign: "center", display: "flex", alignItems: "center", justifyContent: "center", padding: 14 }}
-              >
-                {m.type === "image" ? (
-                  /* eslint-disable-next-line @next/next/no-img-element */
-                  <img src={m.src} alt={`${product.name} ${i + 1}`} style={{ maxWidth: "100%", maxHeight: "100%", objectFit: "contain", borderRadius: 18 }} />
-                ) : (
-                  <video src={m.src} controls playsInline style={{ maxWidth: "100%", maxHeight: "100%", borderRadius: 18 }} />
-                )}
-              </div>
-            ))}
-          </div>
+            {/* poignée de glissement */}
+            <div style={{ width: 40, height: 4, borderRadius: 2, background: "rgba(255,255,255,.4)", margin: "10px auto 0", flex: "none" }} />
 
-          {/* bande de miniatures photos / vidéos */}
-          <div className="noscroll" style={{ display: "flex", gap: 10, padding: "14px 20px 28px", overflowX: "auto", flex: "none" }}>
-            {media.map((m, i) => (
+            {/* header : compteur + fermer */}
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "10px 20px", flex: "none" }}>
+              <span style={{ font: "600 14px var(--font)", color: "#fff" }}>
+                {active + 1} / {media.length}
+              </span>
               <button
-                key={i}
-                onClick={() => goTo(i)}
-                aria-label={`Média ${i + 1}`}
-                style={{
-                  width: 56,
-                  height: 56,
-                  borderRadius: 12,
-                  overflow: "hidden",
-                  flex: "none",
-                  padding: 0,
-                  position: "relative",
-                  background: "#000",
-                  border: i === active ? `2.5px solid ${colors.brand}` : "2.5px solid rgba(255,255,255,.18)",
-                  opacity: i === active ? 1 : 0.55,
-                }}
+                onClick={closeGallery}
+                aria-label="Fermer"
+                style={{ width: 38, height: 38, borderRadius: "50%", background: "rgba(255,255,255,.14)", display: "flex", alignItems: "center", justifyContent: "center" }}
               >
-                {m.type === "image" ? (
-                  /* eslint-disable-next-line @next/next/no-img-element */
-                  <img loading="lazy" decoding="async" src={m.src} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
-                ) : (
-                  <>
-                    <video src={m.src} muted style={{ width: "100%", height: "100%", objectFit: "cover" }} />
-                    <span style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", color: "#fff", font: "700 15px var(--font)", background: "rgba(0,0,0,.25)" }}>
-                      ▶
-                    </span>
-                  </>
-                )}
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2.4" strokeLinecap="round"><path d="M6 6l12 12M18 6L6 18" /></svg>
               </button>
-            ))}
+            </div>
+
+            {/* piste swipeable (scroll-snap horizontal) */}
+            <div
+              ref={trackRef}
+              className="noscroll"
+              onScroll={(e) =>
+                setActive(Math.round(e.currentTarget.scrollLeft / e.currentTarget.clientWidth))
+              }
+              style={{ flex: 1, minHeight: 0, display: "flex", overflowX: "auto", overflowY: "hidden", scrollSnapType: "x mandatory", touchAction: "pan-x" }}
+            >
+              {media.map((m, i) => (
+                <div
+                  key={i}
+                  style={{ flex: "none", width: "100%", height: "100%", scrollSnapAlign: "center", display: "flex", alignItems: "center", justifyContent: "center", padding: 14 }}
+                >
+                  {m.type === "image" ? (
+                    /* eslint-disable-next-line @next/next/no-img-element */
+                    <img src={m.src} alt={`${product.name} ${i + 1}`} draggable={false} style={{ maxWidth: "100%", maxHeight: "100%", objectFit: "contain", borderRadius: 18, pointerEvents: "none" }} />
+                  ) : (
+                    <video src={m.src} controls playsInline style={{ maxWidth: "100%", maxHeight: "100%", borderRadius: 18 }} />
+                  )}
+                </div>
+              ))}
+            </div>
+
+            {/* bande de miniatures photos / vidéos */}
+            <div className="noscroll" style={{ display: "flex", gap: 10, padding: "14px 20px calc(24px + env(safe-area-inset-bottom, 0px))", overflowX: "auto", flex: "none", touchAction: "pan-x" }}>
+              {media.map((m, i) => (
+                <button
+                  key={i}
+                  onClick={() => goTo(i)}
+                  aria-label={`Média ${i + 1}`}
+                  style={{
+                    width: 56,
+                    height: 56,
+                    borderRadius: 12,
+                    overflow: "hidden",
+                    flex: "none",
+                    padding: 0,
+                    position: "relative",
+                    background: "#000",
+                    border: i === active ? `2.5px solid ${colors.brand}` : "2.5px solid rgba(255,255,255,.18)",
+                    opacity: i === active ? 1 : 0.55,
+                  }}
+                >
+                  {m.type === "image" ? (
+                    /* eslint-disable-next-line @next/next/no-img-element */
+                    <img loading="lazy" decoding="async" src={m.src} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+                  ) : (
+                    <>
+                      <video src={m.src} muted style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+                      <span style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", background: "rgba(0,0,0,.25)" }}>
+                        <Icon name="play" size={15} color="#fff" />
+                      </span>
+                    </>
+                  )}
+                </button>
+              ))}
+            </div>
           </div>
         </div>
       )}

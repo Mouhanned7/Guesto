@@ -37,7 +37,8 @@ export default function OfferBanner({
             width: "100%",
             textAlign: "left",
             height: 138,
-            background: colors.brand,
+            // Dégradé primaire → secondaire du thème du restaurant.
+            background: `linear-gradient(135deg, ${colors.brand} 0%, ${colors.brand2} 100%)`,
             borderRadius: 24,
             position: "relative",
             overflow: "hidden",
@@ -47,9 +48,9 @@ export default function OfferBanner({
             willChange: "transform",
           }}
         >
-          <div style={{ paddingLeft: 24, color: "#fff", zIndex: 1 }}>
-            <div style={{ font: "800 42px/1 var(--font)" }}>{first.badge}</div>
-            <div style={{ font: "600 18px/1.2 var(--font)", marginTop: 6 }}>{title}</div>
+          <div style={{ paddingLeft: 24, paddingRight: 148, color: "#fff", zIndex: 1, minWidth: 0 }}>
+            <div style={{ font: "800 26px/1.15 var(--font)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{first.badge}</div>
+            <div style={{ font: "600 14px/1.25 var(--font)", marginTop: 5 }}>{title}</div>
             <span
               style={{
                 display: "inline-flex",
@@ -151,7 +152,7 @@ function OfferModal({
             width: 56,
             height: 56,
             borderRadius: 17,
-            background: "#FFF1EA",
+            background: colors.peachB,
             display: "flex",
             alignItems: "center",
             justifyContent: "center",

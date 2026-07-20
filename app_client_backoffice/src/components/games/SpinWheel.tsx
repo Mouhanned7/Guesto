@@ -61,7 +61,7 @@ export default function SpinWheel({
       <button
         onClick={spin}
         disabled={spinning}
-        style={{ height: 56, padding: "0 44px", borderRadius: 28, border: "none", background: colors.brand, color: "#fff", font: "700 16px var(--font)", boxShadow: "0 12px 26px rgba(244,104,46,.4)", opacity: spinning ? 0.7 : 1 }}
+        style={{ height: 56, padding: "0 44px", borderRadius: 28, border: "none", background: colors.brand, color: "#fff", font: "700 16px var(--font)", boxShadow: "0 12px 26px color-mix(in srgb, var(--brand, #F4682E) 40%, transparent)", opacity: spinning ? 0.7 : 1 }}
       >
         {spinning ? "La roue tourne…" : alreadyPlayed ? "Retenter (revenez demain)" : "Tourner la roue"}
       </button>

@@ -62,28 +62,32 @@ export default async function MenuHomePage() {
                 flex: "none",
                 background: "#fff",
                 boxShadow: "0 4px 12px rgba(0,0,0,.08)",
+                overflow: "hidden",
               }}
             >
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={restaurant.logo} alt={restaurant.name} style={{ width: 30, height: "auto" }} />
+              <img src={restaurant.logo} alt={restaurant.name} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
             </Link>
-            <div style={{ flex: 1, textAlign: "center", lineHeight: 1.3 }}>
-              <div style={{ font: "600 20px var(--font)", color: "#222" }}>{restaurant.name}</div>
-              <div
-                style={{
-                  display: "inline-flex",
-                  alignItems: "center",
-                  gap: 5,
-                  marginTop: 5,
-                  padding: "3px 11px",
-                  borderRadius: 13,
-                  background: "#FAD9CC",
-                }}
-              >
-                <Icon name="utensils" size={13} color={colors.brand} strokeWidth={2} />
-                <span style={{ font: "600 12px var(--font)", color: colors.brand }}>
-                  Table {restaurant.table}
+            <div style={{ flex: 1, minWidth: 0, textAlign: "center" }}>
+              <div style={{ font: "700 19px var(--font)", color: colors.ink, letterSpacing: "-.01em", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                {restaurant.name}
+              </div>
+              {/* méta : table + note, sur une seule ligne épurée */}
+              <div style={{ display: "inline-flex", alignItems: "center", gap: 9, marginTop: 7 }}>
+                <span style={{ display: "inline-flex", alignItems: "center", gap: 5, padding: "4px 11px", borderRadius: 999, background: "color-mix(in srgb, var(--brand, #F4682E) 12%, #fff)" }}>
+                  <Icon name="utensils" size={12} color={colors.brand} strokeWidth={2} />
+                  <span style={{ font: "600 12px var(--font)", color: colors.brand }}>Table {restaurant.table}</span>
                 </span>
+                {restaurant.reviewCount > 0 && (
+                  <>
+                    <span style={{ width: 3, height: 3, borderRadius: "50%", background: "#D8D2CC", flex: "none" }} />
+                    <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
+                      <Icon name="star" size={13} color={colors.star} />
+                      <span style={{ font: "700 12px var(--font)", color: colors.ink }}>{restaurant.rating.toFixed(1)}</span>
+                      <span style={{ font: "500 11px var(--font)", color: colors.inkMute }}>({restaurant.reviewCount} avis)</span>
+                    </span>
+                  </>
+                )}
               </div>
             </div>
             <Link

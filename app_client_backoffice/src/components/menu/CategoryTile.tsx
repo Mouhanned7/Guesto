@@ -35,7 +35,7 @@ export default function CategoryTile({
           overflow: "hidden",
           transition: "box-shadow .15s ease",
           boxShadow: on
-            ? `0 0 0 2.5px ${colors.brand}, 0 8px 18px rgba(244,104,46,.28)`
+            ? `0 0 0 2.5px ${colors.brand}, 0 8px 18px color-mix(in srgb, var(--brand, #F4682E) 28%, transparent)`
             : "0 6px 16px rgba(0,0,0,.10)",
         }}
       >
