@@ -505,7 +505,6 @@ class ServerRepo {
     for (final p in parts) {
       nameById[p['id'] as String] = (p['display_name'] ?? 'Client') as String;
     }
-    final fallbackName = parts.isEmpty ? 'Table' : (parts.first['display_name'] ?? 'Table') as String;
 
     final participants = parts
         .map((p) => Participant(
@@ -514,6 +513,10 @@ class ServerRepo {
             ))
         .toList();
 
+    // Nom de secours pour les articles non rattachés à un convive.
+    // L'App Client crée les commandes SANS order_participants
+    // (participant_id null) — il faut quand même afficher ces articles.
+    const orphanName = 'Client';
     final mappedItems = items.map((i) {
       final pid = i['participant_id'] as String?;
       return OrderItem(
@@ -521,10 +524,18 @@ class ServerRepo {
         qty: (i['qty'] ?? 1) as int,
         price: (i['unit_price'] as num?)?.toDouble() ?? 0,
         image: (i['image_url'] ?? '') as String,
-        dinerName: (pid != null ? nameById[pid] : null) ?? fallbackName,
+        dinerName: (pid != null ? nameById[pid] : null) ?? orphanName,
         note: i['note'] as String?,
       );
     }).toList();
+
+    // Si des articles ne correspondent à aucun convive listé, on ajoute
+    // un convive « Client » pour qu'ils s'affichent (sinon liste vide).
+    final hasOrphanItems =
+        mappedItems.any((it) => !participants.any((p) => p.name == it.dinerName));
+    if (hasOrphanItems) {
+      participants.add(const Participant(name: orphanName, isGuest: false));
+    }
 
     final placed = DateTime.tryParse(
             (row['submitted_at'] ?? row['created_at']) as String? ?? '') ??
