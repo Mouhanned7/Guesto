@@ -117,6 +117,27 @@ export async function getPopularProducts(): Promise<Product[]> {
 }
 
 /**
+ * Produits « les plus demandés » pour la vitrine d'accueil (bulles flottantes).
+ * Le client anonyme ne peut pas lire les order_items des autres (RLS) → on se
+ * base sur les signaux publics : plats marqués `popular` d'abord, puis les plus
+ * commentés / mieux notés. On ne garde que ceux qui ont une vraie photo.
+ */
+export async function getShowcaseProducts(limit = 6): Promise<Product[]> {
+  const products = await getProducts();
+  const withPhoto = products.filter(
+    (p) => p.image && !p.image.includes("/img/food-1"),
+  );
+  const pool = withPhoto.length >= limit ? withPhoto : products;
+  const ranked = [...pool].sort((a, b) => {
+    const pop = Number(!!b.popular) - Number(!!a.popular);
+    if (pop !== 0) return pop;
+    if (b.reviewCount !== a.reviewCount) return b.reviewCount - a.reviewCount;
+    return b.rating - a.rating;
+  });
+  return ranked.slice(0, limit);
+}
+
+/**
  * Produits « en offre » : ceux qui portent un badge promo défini côté
  * back-office (champ `badge`). C'est la source de l'encart « À la une » et de
  * la page /offres — dynamique et sans rien coder en dur.
