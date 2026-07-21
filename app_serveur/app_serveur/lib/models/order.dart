@@ -49,7 +49,7 @@ extension OrderStatusX on OrderStatus {
         OrderStatus.pendingConfirmation => 'Confirmer la commande',
         OrderStatus.confirmed => 'Envoyer en cuisine',
         OrderStatus.preparing => 'Marquer comme servie',
-        OrderStatus.served => 'Encaisser',
+        OrderStatus.served => 'Confirmer le paiement',
         _ => '',
       };
 }

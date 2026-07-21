@@ -77,7 +77,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
         OrderStatus.confirmed => 'Commande confirmée — envoyée en cuisine',
         OrderStatus.preparing => 'Commande envoyée en cuisine',
         OrderStatus.served => 'Commande marquée comme servie',
-        OrderStatus.paid => 'Commande encaissée',
+        OrderStatus.paid => 'Paiement confirmé — table libérée',
         _ => 'Commande mise à jour',
       };
 
@@ -185,7 +185,13 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
             borderRadius: BorderRadius.circular(16),
             child: InkWell(
               borderRadius: BorderRadius.circular(16),
-              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ServerMenuScreen())),
+              onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) =>
+                      ServerMenuScreen(orderId: o.id, tableLabel: o.tableLabel),
+                ),
+              ).then((_) => _load()),
               child: Container(
                 height: 48,
                 decoration: BoxDecoration(

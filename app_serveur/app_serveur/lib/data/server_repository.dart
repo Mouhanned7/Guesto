@@ -65,6 +65,76 @@ class ServerRepo {
     );
   }
 
+  // ---------------------------------------------------------------------------
+  // MENU (catégories + produits du restaurant — lecture publique)
+  // ---------------------------------------------------------------------------
+  Future<List<MenuCategory>> menuCategories() async {
+    final rid = await restaurantId();
+    if (rid == null) return [];
+    final rows = await _db
+        .from('categories')
+        .select('id, name, image_url')
+        .eq('restaurant_id', rid)
+        .eq('is_active', true)
+        .order('sort_order') as List;
+    return rows
+        .map((c) => MenuCategory(
+              id: c['id'] as String,
+              name: (c['name'] ?? '') as String,
+              imageUrl: c['image_url'] as String?,
+            ))
+        .toList();
+  }
+
+  Future<List<MenuItem>> menuProducts(String categoryId) async {
+    final rows = await _db
+        .from('products')
+        .select('id, name, description, tagline, price, image_url')
+        .eq('category_id', categoryId)
+        .eq('is_available', true)
+        .order('sort_order') as List;
+    return rows
+        .map((p) => MenuItem(
+              id: p['id'] as String,
+              name: (p['name'] ?? '') as String,
+              description:
+                  (p['description'] ?? p['tagline'] ?? '') as String,
+              price: (p['price'] as num?)?.toDouble() ?? 0,
+              imageUrl: p['image_url'] as String?,
+            ))
+        .toList();
+  }
+
+  /// Ajoute des produits (snapshots) à la commande d'une table.
+  /// Nécessite une policy RLS autorisant le serveur actif à insérer des
+  /// order_items du restaurant (cf. migration server-add-items.sql).
+  /// Retourne `null` si OK, sinon un message d'erreur.
+  Future<String?> addItemsToOrder(
+    String orderId,
+    List<({String productId, String name, double price, String? image, int qty})>
+        lines,
+  ) async {
+    if (lines.isEmpty) return null;
+    try {
+      await _db.from('order_items').insert([
+        for (final l in lines)
+          {
+            'order_id': orderId,
+            'product_id': l.productId,
+            'product_name': l.name,
+            'unit_price': l.price,
+            'image_url': l.image,
+            'qty': l.qty,
+          }
+      ]);
+      return null;
+    } on PostgrestException catch (e) {
+      return e.message;
+    } catch (e) {
+      return e.toString();
+    }
+  }
+
   /// Restaurants auxquels le serveur est (ou a été) lié — pour « Mes établissements ».
   Future<List<Restaurant>> linkedRestaurants() async {
     final me = Session.serverId;
@@ -635,4 +705,28 @@ extension _OrderTableId on Order {
   static final _ids = Expando<String>();
   String? get _tableId => _ids[this];
   set _tableId(String? v) => _ids[this] = v;
+}
+
+/// Catégorie du menu (écran « Ouvrir le menu » du serveur).
+class MenuCategory {
+  final String id;
+  final String name;
+  final String? imageUrl;
+  const MenuCategory({required this.id, required this.name, this.imageUrl});
+}
+
+/// Produit du menu, à ajouter à la commande d'une table.
+class MenuItem {
+  final String id;
+  final String name;
+  final String description;
+  final double price;
+  final String? imageUrl;
+  const MenuItem({
+    required this.id,
+    required this.name,
+    required this.description,
+    required this.price,
+    this.imageUrl,
+  });
 }
