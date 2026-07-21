@@ -473,7 +473,9 @@ class ServerRepo {
         .from('chat_messages')
         .stream(primaryKey: ['id'])
         .eq('thread_id', threadId)
-        .order('created_at')
+        // ⚠️ .order() sur un stream Realtime supabase_flutter trie DESCENDANT
+        // par défaut — on force ascendant pour l'ordre chronologique du chat.
+        .order('created_at', ascending: true)
         .map((rows) => rows
             .map((m) => ChatMessage(
                   text: (m['body'] ?? '') as String,
