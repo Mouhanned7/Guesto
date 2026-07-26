@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
+import { scannedRestaurantSlug, scannedTableLabel } from "@/lib/scan-context";
 
 /**
  * Envoi d'un message dans le fil client ↔ restaurant.
@@ -9,8 +10,6 @@ import { createClient } from "@/lib/supabase/server";
  * créé au premier message. RLS : le client n'écrit que dans son propre thread.
  */
 
-const RESTAURANT_SLUG = process.env.NEXT_PUBLIC_RESTAURANT_SLUG ?? "le-petit-tunis";
-const TABLE_LABEL = process.env.NEXT_PUBLIC_TABLE_LABEL ?? "T2";
 
 const ANON_DISABLED_MSG =
   "Connexion impossible : activez « Anonymous sign-ins » dans Supabase " +
@@ -40,15 +39,15 @@ export async function sendMessage(body: string): Promise<SendResult> {
   const { data: restaurant } = await supabase
     .from("restaurants")
     .select("id")
-    .eq("slug", RESTAURANT_SLUG)
+    .eq("slug", (await scannedRestaurantSlug()))
     .single();
-  if (!restaurant) return { error: `Restaurant « ${RESTAURANT_SLUG} » introuvable.` };
+  if (!restaurant) return { error: `Restaurant « ${(await scannedRestaurantSlug())} » introuvable.` };
 
   const { data: table } = await supabase
     .from("tables")
     .select("id")
     .eq("restaurant_id", restaurant.id)
-    .eq("label", TABLE_LABEL)
+    .eq("label", (await scannedTableLabel()))
     .maybeSingle();
 
   // Thread existant, sinon on le crée (id généré côté serveur : la policy SELECT

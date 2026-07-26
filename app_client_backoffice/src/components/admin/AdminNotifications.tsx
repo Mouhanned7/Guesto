@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { colors } from "@/lib/theme";
 import { timeAgo } from "@/lib/format";
+import { playOrderChime, playSoftBeep } from "@/lib/alert-sound";
 import type { AdminNotification, NotifTableRef } from "@/data/admin-notifications";
 
 /**
@@ -56,6 +57,8 @@ export default function AdminNotifications({
       seenRef.current.add(key);
       const label = labelRef.current.get(String(row.table_id)) ?? "?";
       const num = row.order_number ? `#${row.order_number}` : "";
+      // Alerte sonore : en salle, l'écran n'est pas regardé en permanence.
+      playOrderChime();
       prepend({
         id: `live-${key}`,
         kind: "order",
@@ -100,6 +103,12 @@ export default function AdminNotifications({
         : kind === "invitation"
           ? "/admin/serveurs"
           : null;
+      // Notification écrite en base (commande confirmée, encaissement…) :
+      // carillon si elle concerne une commande, bip discret sinon.
+      if (!row.is_read) {
+        if (kind === "order") playOrderChime();
+        else playSoftBeep();
+      }
       prepend({
         id,
         kind,

@@ -7,7 +7,7 @@ plugins {
 }
 
 android {
-    namespace = "com.example.app_serveur"
+    namespace = "tn.guesto.serveur"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
 
@@ -17,8 +17,10 @@ android {
     }
 
     defaultConfig {
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
-        applicationId = "com.example.app_serveur"
+        // Identifiant unique de l'App Serveur Guesto. C'est CE nom qu'il faut
+        // déclarer dans Firebase (FCM) et sur le Play Store — le changer plus
+        // tard obligerait à refaire ces enregistrements.
+        applicationId = "tn.guesto.serveur"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion

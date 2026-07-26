@@ -10,6 +10,7 @@ import type { CartLine, CartStatus } from "@/data/cart";
 import StatusBar from "@/components/device/StatusBar";
 import BottomNav from "@/components/navigation/BottomNav";
 import Icon from "@/components/ui/Icon";
+import { PushOptIn } from "@/components/push/OneSignalProvider";
 
 export default function CartView({
   orderId,
@@ -99,6 +100,12 @@ export default function CartView({
               <div style={{ font: "400 12px var(--font)", color: colors.inkMute, marginTop: 2 }}>
                 Le serveur arrive à votre table pour confirmer.
               </div>
+              {/* Le suivi d'état a de la valeur maintenant : on propose le push
+                  ici, sur un geste du client (et non au chargement de l'app). */}
+              <PushOptIn
+                label="Me prévenir de l'avancement"
+                style={{ marginTop: 10, height: 38, font: "600 12px var(--font)" }}
+              />
             </div>
           </div>
         )}

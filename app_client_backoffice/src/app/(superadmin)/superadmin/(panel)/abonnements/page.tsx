@@ -50,7 +50,7 @@ export default async function SuperSubscriptionsPage() {
       </div>
 
       {/* header */}
-      <div style={{ display: "grid", gridTemplateColumns: COLS, gap: 12, padding: "22px 20px 10px", font: "600 11px var(--font)", color: "#9A9299", letterSpacing: ".04em" }}>
+      <div className="admin-table-head" style={{ display: "grid", gridTemplateColumns: COLS, gap: 12, padding: "22px 20px 10px", font: "600 11px var(--font)", color: "#9A9299", letterSpacing: ".04em" }}>
         <span>RESTAURANT</span><span>PLAN</span><span>STATUT</span><span>ÉCHÉANCE</span><span>GESTION</span>
       </div>
 

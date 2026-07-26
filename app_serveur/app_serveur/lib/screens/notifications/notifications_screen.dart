@@ -3,6 +3,7 @@ import 'package:app_serveur/theme/app_colors.dart';
 import 'package:app_serveur/data/server_repository.dart';
 import 'package:app_serveur/models/models.dart';
 import 'package:app_serveur/widgets/widgets.dart';
+import 'package:app_serveur/screens/orders/order_detail_screen.dart';
 
 /// Onglet "Alertes" — notifications (maquette « notifications »).
 class NotificationsScreen extends StatefulWidget {
@@ -13,24 +14,22 @@ class NotificationsScreen extends StatefulWidget {
 }
 
 class _NotificationsScreenState extends State<NotificationsScreen> {
-  late Future<List<AppNotification>> _future;
+  // Flux temps réel : une nouvelle commande apparaît sans rafraîchir.
+  late final Stream<List<AppNotification>> _stream =
+      ServerRepo.instance.notificationsStream();
   bool _pushOn = true;
-
-  @override
-  void initState() {
-    super.initState();
-    _future = ServerRepo.instance.notifications();
-  }
-
-  void _reload() {
-    setState(() {
-      _future = ServerRepo.instance.notifications();
-    });
-  }
 
   Future<void> _markAllRead() async {
     await ServerRepo.instance.markAllNotificationsRead();
-    _reload();
+  }
+
+  /// Ouvre la commande visée par la notification pour la confirmer sans détour.
+  void _openOrder(AppNotification n) {
+    if (!n.hasOrder) return;
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => OrderDetailScreen(orderId: n.orderId!)),
+    );
   }
 
   @override
@@ -91,8 +90,8 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
               ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(24, 12, 24, 0),
-                child: FutureBuilder<List<AppNotification>>(
-                  future: _future,
+                child: StreamBuilder<List<AppNotification>>(
+                  stream: _stream,
                   builder: (context, snapshot) {
                     if (snapshot.connectionState == ConnectionState.waiting) {
                       return const Padding(
@@ -175,31 +174,78 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
         boxColor = AppColors.textMuted;
         break;
     }
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-      decoration: BoxDecoration(color: AppColors.surface, borderRadius: BorderRadius.circular(16)),
-      child: Row(
-        children: [
-          Container(
-            width: 38,
-            height: 38,
-            decoration: BoxDecoration(color: boxColor, borderRadius: BorderRadius.circular(11)),
-            child: Icon(iconBox, size: 18, color: Colors.white),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(n.title, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.textPrimary)),
-                const SizedBox(height: 1),
-                Text(n.timeAgo, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w500, color: AppColors.textMuted)),
+    return Material(
+      color: AppColors.surface,
+      borderRadius: BorderRadius.circular(16),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        // La carte entière est cliquable quand une commande est visée.
+        onTap: n.hasOrder ? () => _openOrder(n) : null,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    width: 38,
+                    height: 38,
+                    decoration: BoxDecoration(color: boxColor, borderRadius: BorderRadius.circular(11)),
+                    child: Icon(iconBox, size: 18, color: Colors.white),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(n.title, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.textPrimary)),
+                        if (n.body.isNotEmpty) ...[
+                          const SizedBox(height: 2),
+                          Text(
+                            n.body,
+                            style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w400, height: 1.35, color: AppColors.textSecondary),
+                          ),
+                        ],
+                        const SizedBox(height: 2),
+                        Text(n.timeAgo, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w500, color: AppColors.textMuted)),
+                      ],
+                    ),
+                  ),
+                  if (n.unread)
+                    Container(width: 9, height: 9, decoration: const BoxDecoration(shape: BoxShape.circle, color: AppColors.brand)),
+                ],
+              ),
+              // Raccourci explicite : le serveur confirme la commande en 2 taps.
+              if (n.hasOrder) ...[
+                const SizedBox(height: 10),
+                SizedBox(
+                  width: double.infinity,
+                  child: Material(
+                    color: AppColors.tint(AppColors.brand, 0.14),
+                    borderRadius: BorderRadius.circular(11),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(11),
+                      onTap: () => _openOrder(n),
+                      child: const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 9),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(Icons.receipt_long_outlined, size: 15, color: AppColors.brand),
+                            SizedBox(width: 7),
+                            Text('Voir la commande',
+                                style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: AppColors.brand)),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
               ],
-            ),
+            ],
           ),
-          if (n.unread)
-            Container(width: 9, height: 9, decoration: const BoxDecoration(shape: BoxShape.circle, color: AppColors.brand)),
-        ],
+        ),
       ),
     );
   }

@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
+import { scannedRestaurantSlug, scannedTableLabel } from "@/lib/scan-context";
 
 /**
  * Server Functions du cycle de commande côté client (App Client).
@@ -15,8 +16,6 @@ import { createClient } from "@/lib/supabase/server";
  * `created_by`, et ne peut la modifier que jusqu'à `pending_confirmation`.
  */
 
-const RESTAURANT_SLUG = process.env.NEXT_PUBLIC_RESTAURANT_SLUG ?? "le-petit-tunis";
-const TABLE_LABEL_RAW = process.env.NEXT_PUBLIC_TABLE_LABEL ?? "T2";
 
 export type ActionResult = { error?: string };
 /** Résultat d'ajout : quantité totale de CE produit désormais dans le panier. */
@@ -40,66 +39,94 @@ async function ensureClientUser(supabase: Awaited<ReturnType<typeof createClient
   return { userId: data.user.id };
 }
 
-/** Commande `selection` courante de ce client sur cette table (ou null). */
+/**
+ * Commande `selection` courante de ce client sur cette table, avec la ligne
+ * de CE produit si elle existe déjà. Les deux informations sont ramenées en
+ * une seule requête (jointure imbriquée) au lieu de deux allers-retours.
+ */
 async function findSelection(
   supabase: Awaited<ReturnType<typeof createClient>>,
   userId: string,
   restaurantId: string,
   tableId: string,
+  productId: string,
 ) {
   const { data } = await supabase
     .from("orders")
-    .select("id")
+    .select("id, order_items(id, qty)")
     .eq("created_by", userId)
     .eq("restaurant_id", restaurantId)
     .eq("table_id", tableId)
     .eq("status", "selection")
+    .eq("order_items.product_id", productId)
     .order("created_at", { ascending: false })
     .limit(1)
     .maybeSingle();
-  return data?.id as string | undefined;
+
+  return {
+    orderId: data?.id as string | undefined,
+    line: (data?.order_items as { id: string; qty: number }[] | null)?.[0],
+  };
 }
 
+/**
+ * Restaurant + table du QR code. Le couple (slug, table) ne bouge pas pendant
+ * un service, on le mémorise pour éviter 2 allers-retours Supabase (~600 ms
+ * chacun) à chaque ajout au panier.
+ *
+ * ⚠️ Le cache est indexé PAR TABLE : le serveur Next sert simultanément
+ * plusieurs clients assis à des tables différentes ; un cache unique ferait
+ * atterrir leurs commandes sur la même table.
+ */
+const scopeCache = new Map<string, { restaurantId: string; tableId: string }>();
+
 async function resolveRestaurantAndTable(supabase: Awaited<ReturnType<typeof createClient>>) {
+  const [slug, tableLabel] = await Promise.all([
+    scannedRestaurantSlug(),
+    scannedTableLabel(),
+  ]);
+  const key = `${slug}|${tableLabel}`;
+  const cached = scopeCache.get(key);
+  if (cached) return cached;
+
   const { data: restaurant } = await supabase
     .from("restaurants")
-    .select("id")
-    .eq("slug", RESTAURANT_SLUG)
-    .single();
-  if (!restaurant) return { error: `Restaurant « ${RESTAURANT_SLUG} » introuvable.` };
+    .select("id, tables!inner(id, label)")
+    .eq("slug", slug)
+    .eq("tables.label", tableLabel)
+    .maybeSingle();
+  if (!restaurant) return { error: `Restaurant « ${slug} » introuvable.` };
 
-  const { data: table } = await supabase
-    .from("tables")
-    .select("id")
-    .eq("restaurant_id", restaurant.id)
-    .eq("label", TABLE_LABEL_RAW)
-    .single();
-  if (!table) return { error: `Table « ${TABLE_LABEL_RAW} » introuvable.` };
+  const table = (restaurant.tables as { id: string; label: string }[] | null)?.[0];
+  if (!table) return { error: `Table « ${tableLabel} » introuvable.` };
 
-  return { restaurantId: restaurant.id as string, tableId: table.id as string };
+  const scope = { restaurantId: restaurant.id as string, tableId: table.id };
+  scopeCache.set(key, scope);
+  return scope;
 }
 
 /** Ajoute un produit à la sélection de la table (crée session + commande si besoin). */
 export async function addToCart(productId: string, qty = 1): Promise<AddResult> {
   const supabase = await createClient();
 
-  const session = await ensureClientUser(supabase);
+  // Ces trois lectures sont indépendantes → en parallèle (1 aller-retour au
+  // lieu de 3). L'ajout au panier doit rester quasi instantané pour le client.
+  const [session, scope, { data: product, error: productError }] = await Promise.all([
+    ensureClientUser(supabase),
+    resolveRestaurantAndTable(supabase),
+    // Snapshot produit — le menu peut changer, la commande reste fidèle.
+    supabase.from("products").select("id, name, price, image_url").eq("id", productId).single(),
+  ]);
+
   if ("error" in session && session.error) return { error: session.error };
   const userId = (session as { userId: string }).userId;
 
-  const scope = await resolveRestaurantAndTable(supabase);
   if ("error" in scope && scope.error) return { error: scope.error };
   const { restaurantId, tableId } = scope as { restaurantId: string; tableId: string };
 
-  // Snapshot produit — le menu peut changer, la commande reste fidèle.
-  const { data: product, error: productError } = await supabase
-    .from("products")
-    .select("id, name, price, image_url")
-    .eq("id", productId)
-    .single();
   if (productError || !product) return { error: "Produit introuvable." };
 
-  let orderId = await findSelection(supabase, userId, restaurantId, tableId);
+  let { orderId, line: existing } = await findSelection(supabase, userId, restaurantId, tableId, productId);
   if (!orderId) {
     // Pas de RETURNING ici : la policy de lecture (is_order_member) ne voit pas
     // la ligne dans le snapshot du même statement → id généré côté serveur.
@@ -111,17 +138,10 @@ export async function addToCart(productId: string, qty = 1): Promise<AddResult> 
       return { error: `Création de la commande refusée : ${createError.message}` };
     }
     orderId = newId;
+    existing = undefined; // commande neuve → aucune ligne à incrémenter
   }
 
   // Même produit déjà dans la sélection → incrémente la quantité.
-  const { data: existing } = await supabase
-    .from("order_items")
-    .select("id, qty")
-    .eq("order_id", orderId)
-    .eq("product_id", productId)
-    .limit(1)
-    .maybeSingle();
-
   let newQty = qty;
   if (existing) {
     newQty = existing.qty + qty;

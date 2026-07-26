@@ -1,5 +1,7 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'package:app_serveur/data/push_service.dart';
+
 /// Accès centralisé à la session serveur courante et aux actions d'auth.
 class Session {
   Session._();
@@ -12,10 +14,11 @@ class Session {
   /// UUID du serveur connecté (= id du profil = id de la ligne `servers`).
   static String? get serverId => user?.id;
 
-  /// Schéma de redirection OAuth (déclaré dans iOS Info.plist / Android manifest).
-  static const oauthRedirect = 'io.guesto.serveur://login-callback';
-
   /// Connexion email / mot de passe.
+  ///
+  /// L'App Serveur n'accepte QUE ce mode : l'identité d'un serveur doit être
+  /// contrôlée par l'équipe Guesto (CIN + selfie), ce qu'une connexion Google
+  /// ne garantit pas. Aucun OAuth ici.
   static Future<void> signIn(String email, String password) async {
     await client.auth.signInWithPassword(
       email: email.trim(),
@@ -23,19 +26,10 @@ class Session {
     );
   }
 
-  /// Connexion OAuth Google (ouvre le navigateur, la session revient par deep link).
-  /// ⚠️ Nécessite : provider Google activé dans le dashboard Supabase + l'URL
-  /// `io.guesto.serveur://login-callback` ajoutée aux redirections autorisées.
-  static Future<bool> signInWithGoogle() {
-    return client.auth.signInWithOAuth(
-      OAuthProvider.google,
-      redirectTo: oauthRedirect,
-      authScreenLaunchMode: LaunchMode.externalApplication,
-    );
-  }
-
   /// Inscription serveur : crée le compte auth (role=server dans les métadonnées,
-  /// lu par le trigger handle_new_user) puis la fiche `servers`.
+  /// lu par le trigger handle_new_user) puis la fiche `servers` en attente de
+  /// vérification. Le code SRV-XXXX n'est communiqué qu'après validation par
+  /// l'équipe Guesto (superadmin).
   static Future<void> signUpServer({
     required String email,
     required String password,
@@ -63,5 +57,11 @@ class Session {
     }
   }
 
-  static Future<void> signOut() => client.auth.signOut();
+  /// Déconnexion : on détache d'abord l'appareil des notifications push, sinon
+  /// le prochain serveur à se connecter sur ce téléphone recevrait les alertes
+  /// destinées au précédent.
+  static Future<void> signOut() async {
+    await PushService.unlink();
+    await client.auth.signOut();
+  }
 }

@@ -63,9 +63,15 @@ export default function AddServerForm() {
         </div>
       )}
 
-      {/* étape 2 : aperçu + invitation */}
+      {/* étape 2 : aperçu + invitation.
+          La carte est cliquable → profil complet du serveur (avis, note,
+          établissements) avant de décider de l'inviter. */}
       {found && (
-        <div style={{ margin: "18px 28px 0", background: "#F5F3F1", borderRadius: 16, padding: 16, display: "flex", alignItems: "center", gap: 14 }}>
+        <Link
+          href={`/admin/serveurs?serveur=${found.id}`}
+          title="Voir le profil complet de ce serveur"
+          style={{ margin: "18px 28px 0", background: "#F5F3F1", borderRadius: 16, padding: 16, display: "flex", alignItems: "center", gap: 14, cursor: "pointer" }}
+        >
           {found.avatar ? (
             /* eslint-disable-next-line @next/next/no-img-element */
             <img src={found.avatar} alt={found.name} style={{ width: 52, height: 52, borderRadius: 14, objectFit: "cover" }} />
@@ -85,11 +91,12 @@ export default function AddServerForm() {
             {!found.verified && (
               <div style={{ font: "600 11px var(--font)", color: colors.amber, marginTop: 3 }}>Identité en attente de vérification Guesto</div>
             )}
+            <div style={{ font: "600 11px var(--font)", color: colors.brand, marginTop: 4 }}>Voir le profil ›</div>
           </div>
-          <span style={{ display: "flex", alignItems: "center", gap: 5, padding: "5px 11px", borderRadius: 10, background: found.alreadyLinked ? "#FDF0E3" : "#E7F6EC", color: found.alreadyLinked ? colors.amber : "#1F9D5B", font: "600 11px var(--font)" }}>
+          <span style={{ display: "flex", alignItems: "center", gap: 5, padding: "5px 11px", borderRadius: 10, background: found.alreadyLinked ? "#FDF0E3" : "#E7F6EC", color: found.alreadyLinked ? colors.amber : "#1F9D5B", font: "600 11px var(--font)", flex: "none" }}>
             {found.alreadyLinked ? "Déjà dans l'équipe" : "Trouvé"}
           </span>
-        </div>
+        </Link>
       )}
 
       {invite.error && (

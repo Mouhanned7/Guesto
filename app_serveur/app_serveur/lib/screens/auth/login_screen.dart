@@ -2,6 +2,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' hide Session;
 import 'package:app_serveur/data/session.dart';
+import 'package:app_serveur/data/push_service.dart';
+import 'package:app_serveur/data/verification_gate.dart';
 import 'package:app_serveur/theme/app_colors.dart';
 import 'package:app_serveur/theme/app_theme.dart';
 import 'package:app_serveur/widgets/widgets.dart';
@@ -26,16 +28,23 @@ class _LoginScreenState extends State<LoginScreen> {
   @override
   void initState() {
     super.initState();
-    // Retour de connexion (email/mdp ou OAuth Google via deep link) → accueil.
+    // Connexion e-mail / mot de passe uniquement (pas d'OAuth dans l'App
+    // Serveur : l'identité doit être contrôlée par l'équipe Guesto).
     _authSub = Session.client.auth.onAuthStateChange.listen((data) {
-      if (data.event == AuthChangeEvent.signedIn) _goHome();
+      if (data.event == AuthChangeEvent.signedIn) _goNext();
     });
   }
 
-  void _goHome() {
+  /// Aiguille selon l'état du dossier d'identité : tant que l'équipe Guesto
+  /// n'a pas vérifié le serveur, il n'accède pas à l'espace de travail.
+  Future<void> _goNext() async {
     if (_navigated || !mounted) return;
     _navigated = true;
-    Navigator.pushNamedAndRemoveUntil(context, '/home', (r) => false);
+    // Rattache l'appareil au compte pour recevoir les alertes de commande.
+    await PushService.linkCurrentUser();
+    final route = await verificationRoute();
+    if (!mounted) return;
+    Navigator.pushNamedAndRemoveUntil(context, route, (r) => false);
   }
 
   @override
@@ -51,7 +60,7 @@ class _LoginScreenState extends State<LoginScreen> {
     setState(() => _loading = true);
     try {
       await Session.signIn(_email.text, _password.text);
-      _goHome();
+      await _goNext();
     } on AuthException catch (e) {
       _showError(e.message);
     } catch (_) {
@@ -66,17 +75,6 @@ class _LoginScreenState extends State<LoginScreen> {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text(message), backgroundColor: AppColors.danger),
     );
-  }
-
-  Future<void> _google() async {
-    try {
-      await Session.signInWithGoogle();
-      // La session revient via deep link → _authSub navigue vers l'accueil.
-    } on AuthException catch (e) {
-      _showError(e.message);
-    } catch (_) {
-      _showError('Connexion Google indisponible (à activer côté Supabase).');
-    }
   }
 
   @override
@@ -171,28 +169,6 @@ class _LoginScreenState extends State<LoginScreen> {
                         label: _loading ? 'Connexion…' : 'Se connecter',
                         icon: Icons.arrow_forward,
                         onPressed: _loading ? null : _enter,
-                      ),
-                      const SizedBox(height: 22),
-                      // Divider with "ou"
-                      Row(
-                        children: [
-                          Expanded(
-                              child: Container(
-                                  height: 1, color: AppColors.line)),
-                          const Padding(
-                            padding: EdgeInsets.symmetric(horizontal: 14),
-                            child: Text('ou', style: AppText.small),
-                          ),
-                          Expanded(
-                              child: Container(
-                                  height: 1, color: AppColors.line)),
-                        ],
-                      ),
-                      const SizedBox(height: 22),
-                      GhostButton(
-                        label: 'Continuer avec Google',
-                        icon: Icons.g_mobiledata,
-                        onPressed: _google,
                       ),
                       const SizedBox(height: 28),
                       // Bottom sign-up prompt

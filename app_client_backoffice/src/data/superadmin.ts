@@ -139,6 +139,7 @@ export interface PlatformRestaurant {
   name: string;
   slug: string;
   city: string;
+  ownerId: string;
   ownerName: string;
   ownerEmail: string;
   isActive: boolean;
@@ -157,7 +158,7 @@ export async function getAllRestaurants(): Promise<PlatformRestaurant[]> {
   const [restosRes, subsRes, tablesRes, ordersRes] = await Promise.all([
     supabase
       .from("restaurants")
-      .select("id, name, slug, city, is_active, created_at, profiles!restaurants_owner_id_fkey ( full_name, email )")
+      .select("id, name, slug, city, owner_id, is_active, created_at, profiles!restaurants_owner_id_fkey ( full_name, email )")
       .order("created_at"),
     supabase.from("subscriptions").select("restaurant_id, plan, status"),
     supabase.from("tables").select("restaurant_id"),
@@ -190,6 +191,7 @@ export async function getAllRestaurants(): Promise<PlatformRestaurant[]> {
     name: string;
     slug: string;
     city: string | null;
+    owner_id: string;
     is_active: boolean | null;
     created_at: string;
     profiles: { full_name: string | null; email: string | null } | null;
@@ -200,6 +202,7 @@ export async function getAllRestaurants(): Promise<PlatformRestaurant[]> {
     name: r.name,
     slug: r.slug,
     city: r.city ?? "—",
+    ownerId: r.owner_id,
     ownerName: r.profiles?.full_name ?? "—",
     ownerEmail: r.profiles?.email ?? "—",
     isActive: r.is_active !== false,
@@ -228,7 +231,10 @@ export interface PlatformServer {
   avatar: string;
   years: number;
   verificationStatus: string;
+  /** URL signées des pièces envoyées par le serveur (bucket privé id-cards). */
   idCardUrl: string | null;
+  idCardBackUrl: string | null;
+  selfieUrl: string | null;
   activeTeams: string[];
   createdAt: string;
 }
@@ -240,7 +246,7 @@ export async function getAllServers(): Promise<PlatformServer[]> {
     supabase
       .from("servers")
       .select(
-        "id, unique_server_id, years_experience, verification_status, id_card_url, created_at, profiles ( full_name, email, avatar_url )",
+        "id, unique_server_id, years_experience, verification_status, id_card_url, id_card_back_url, selfie_url, created_at, profiles ( full_name, email, avatar_url )",
       )
       .order("created_at", { ascending: false }),
     supabase
@@ -267,22 +273,28 @@ export async function getAllServers(): Promise<PlatformServer[]> {
     years_experience: number;
     verification_status: string;
     id_card_url: string | null;
+    id_card_back_url: string | null;
+    selfie_url: string | null;
     created_at: string;
     profiles: { full_name: string | null; email: string | null; avatar_url: string | null } | null;
   };
 
   const rows = (serversRes.data ?? []) as unknown as ServerRow[];
 
-  // URL signées des cartes d'identité (bucket privé — lisible par l'admin
+  // URL signées des pièces d'identité (bucket privé — lisible par l'admin
   // seulement si la policy storage a pu être créée ; sinon on affiche "—").
+  // Les 3 pièces (recto, verso, selfie) sont nécessaires pour trancher.
+  const sign = async (path: string | null) => {
+    if (!path) return null;
+    const { data } = await supabase.storage.from("id-cards").createSignedUrl(path, 60 * 10);
+    return data?.signedUrl ?? null;
+  };
   const signed = await Promise.all(
-    rows.map(async (s) => {
-      if (!s.id_card_url) return null;
-      const { data } = await supabase.storage
-        .from("id-cards")
-        .createSignedUrl(s.id_card_url, 60 * 10);
-      return data?.signedUrl ?? null;
-    }),
+    rows.map(async (s) => ({
+      recto: await sign(s.id_card_url),
+      verso: await sign(s.id_card_back_url),
+      selfie: await sign(s.selfie_url),
+    })),
   );
 
   return rows.map((s, i) => ({
@@ -293,7 +305,9 @@ export async function getAllServers(): Promise<PlatformServer[]> {
     avatar: toWebp(s.profiles?.avatar_url ?? IMG.avatarMan),
     years: s.years_experience,
     verificationStatus: s.verification_status,
-    idCardUrl: signed[i],
+    idCardUrl: signed[i].recto,
+    idCardBackUrl: signed[i].verso,
+    selfieUrl: signed[i].selfie,
     activeTeams: teams.get(s.id) ?? [],
     createdAt: new Date(s.created_at).toLocaleDateString("fr-FR", {
       day: "2-digit",

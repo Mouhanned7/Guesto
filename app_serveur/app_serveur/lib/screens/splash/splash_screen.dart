@@ -1,6 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
-import 'package:app_serveur/data/session.dart';
+import 'package:app_serveur/data/verification_gate.dart';
 import 'package:app_serveur/theme/app_colors.dart';
 import 'package:app_serveur/theme/app_theme.dart';
 
@@ -18,9 +18,13 @@ class _SplashScreenState extends State<SplashScreen> {
   @override
   void initState() {
     super.initState();
-    _timer = Timer(const Duration(milliseconds: 1600), () {
+    _timer = Timer(const Duration(milliseconds: 1600), () async {
       if (!mounted) return;
-      Navigator.pushReplacementNamed(context, Session.isLoggedIn ? '/home' : '/login');
+      // Un serveur non vérifié par l'équipe Guesto est renvoyé vers son
+      // dossier d'identité, pas vers l'espace de travail.
+      final route = await verificationRoute();
+      if (!mounted) return;
+      Navigator.pushReplacementNamed(context, route);
     });
   }
 

@@ -1,15 +1,13 @@
 import { cache } from "react";
 import { createClient, getAuthUser } from "@/lib/supabase/server";
+import { scannedRestaurantSlug, scannedTableNumber } from "@/lib/scan-context";
 import { ASSET, IMG, toWebp } from "./images";
 
 /**
- * Restaurant courant de l'App Client.
- * Le slug vient de l'env (en prod, le QR code fournira restaurant + table
- * dans l'URL) ; la table affichée vient de NEXT_PUBLIC_TABLE_LABEL.
+ * Restaurant courant de l'App Client : celui du QR code scanné (cookies posés
+ * par /t/[token]), avec repli sur l'environnement quand l'app est ouverte
+ * directement en développement.
  */
-const RESTAURANT_SLUG = process.env.NEXT_PUBLIC_RESTAURANT_SLUG ?? "le-petit-tunis";
-// "T2" → affiché "Table 2" partout dans l'UI.
-const TABLE_LABEL = (process.env.NEXT_PUBLIC_TABLE_LABEL ?? "T2").replace(/^T/i, "");
 
 export interface RestaurantInfo {
   id: string;
@@ -35,15 +33,29 @@ export interface RestaurantInfo {
 // modules data l'appellent (catégories, produits, page…).
 export const getRestaurant = cache(async (): Promise<RestaurantInfo> => {
   const supabase = await createClient();
+  const [slug, tableNumber] = await Promise.all([
+    scannedRestaurantSlug(),
+    scannedTableNumber(),
+  ]);
   const { data, error } = await supabase
     .from("restaurant_summary")
     .select("id, slug, name, cuisine, city, phone, logo_url, cover_url, accent_color, theme, avg_rating, review_count")
-    .eq("slug", RESTAURANT_SLUG)
+    .eq("slug", slug)
     .single();
 
   if (error || !data) {
+    // Distinguer les deux causes : un slug inconnu (donnée) et une session
+    // expirée (authentification) ne se corrigent pas du tout de la même façon.
+    // Confondre les deux envoie chercher un problème de configuration là où
+    // il suffit de recharger la page.
+    const isAuthIssue =
+      !!error &&
+      /jwt|token|expired|unauthor/i.test(`${error.message} ${error.code ?? ""}`);
+
     throw new Error(
-      `Restaurant "${RESTAURANT_SLUG}" introuvable dans Supabase — vérifiez NEXT_PUBLIC_RESTAURANT_SLUG et le seed. (${error?.message ?? "aucune ligne"})`,
+      isAuthIssue
+        ? `Session expirée — rechargez la page pour continuer. (${error.message})`
+        : `Restaurant "${slug}" introuvable dans Supabase — vérifiez le QR scanné ou NEXT_PUBLIC_RESTAURANT_SLUG. (${error?.message ?? "aucune ligne"})`,
     );
   }
 
@@ -57,7 +69,7 @@ export const getRestaurant = cache(async (): Promise<RestaurantInfo> => {
     city: data.city ?? "",
     logo: toWebp(data.logo_url ?? ASSET.logo),
     cover: toWebp(data.cover_url ?? IMG.hero),
-    table: TABLE_LABEL,
+    table: tableNumber,
     mode: "Sur place",
     phone: data.phone ?? "",
     rating: Number(data.avg_rating) || 0,
@@ -82,16 +94,34 @@ export interface CurrentUser {
 
 // Photo par défaut de l'App Client (avant que le client n'en choisisse une
 // depuis /profil). Utilisée pour les invités et comme repli.
-const CLIENT_AVATAR = "/assets/avatar.svg";
+// Générée en data-URL AUX COULEURS DU THÈME du restaurant (silhouette accent
+// sur fond teinté 12 %) — un SVG statique dans /public ne peut pas lire les
+// variables CSS du thème depuis un <img>.
+function defaultAvatar(accent: string): string {
+  const svg =
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96">` +
+    `<rect width="96" height="96" fill="#fff"/>` +
+    `<rect width="96" height="96" fill="${accent}" opacity=".13"/>` +
+    `<circle cx="48" cy="38" r="16" fill="${accent}"/>` +
+    `<path d="M16 96c0-17.7 14.3-32 32-32s32 14.3 32 32" fill="${accent}"/>` +
+    `</svg>`;
+  return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
+}
 
-const GUEST: CurrentUser = {
+/** Avatar par défaut à l'accent du restaurant courant (repli orange Guesto). */
+async function themedDefaultAvatar(): Promise<string> {
+  const accent = await getRestaurant()
+    .then((r) => r.themePrimary)
+    .catch(() => null);
+  return defaultAvatar(accent ?? "#F4682E");
+}
+
+const GUEST: Omit<CurrentUser, "avatar" | "table"> = {
   id: null,
   name: "Invité",
   firstName: "Invité",
   email: "",
-  avatar: CLIENT_AVATAR,
   points: 0,
-  table: TABLE_LABEL,
   isGuest: true,
 };
 
@@ -107,13 +137,20 @@ const GUEST: CurrentUser = {
 export const getCurrentUser = cache(async (): Promise<CurrentUser> => {
   const supabase = await createClient();
   const user = await getAuthUser();
-  if (!user) return GUEST;
+  if (!user) {
+    return {
+      ...GUEST,
+      table: await scannedTableNumber(),
+      avatar: await themedDefaultAvatar(),
+    };
+  }
 
   const isAnon = user.is_anonymous === true;
 
-  const [{ data: profile }, { data: balance }] = await Promise.all([
+  const [{ data: profile }, { data: balance }, tableNumber] = await Promise.all([
     supabase.from("profiles").select("full_name, avatar_url, email").eq("id", user.id).single(),
     supabase.rpc("points_balance", { p_profile: user.id }),
+    scannedTableNumber(),
   ]);
 
   const chosenName = profile?.full_name?.trim();
@@ -124,9 +161,9 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser> => {
     name,
     firstName: name.split(" ")[0],
     email: isAnon ? "" : (profile?.email ?? user.email ?? ""),
-    avatar: profile?.avatar_url ? toWebp(profile.avatar_url) : CLIENT_AVATAR,
+    avatar: profile?.avatar_url ? toWebp(profile.avatar_url) : await themedDefaultAvatar(),
     points: Number(balance) || 0,
-    table: TABLE_LABEL,
+    table: tableNumber,
     isGuest: isAnon,
   };
 });

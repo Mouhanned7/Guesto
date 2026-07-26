@@ -91,8 +91,13 @@ export default async function ThemePreviewPage({
               </div>
             </div>
             <div style={{ width: 44, height: 44, borderRadius: "50%", overflow: "hidden", flex: "none", boxShadow: "0 0 0 2px #fff, 0 4px 12px rgba(0,0,0,.12)" }}>
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src="/assets/avatar.svg" alt="Profil" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+              {/* avatar par défaut aux couleurs du thème en cours d'édition */}
+              <svg viewBox="0 0 96 96" style={{ width: "100%", height: "100%", display: "block" }} aria-label="Profil">
+                <rect width="96" height="96" fill="#fff" />
+                <rect width="96" height="96" fill={primary} opacity=".13" />
+                <circle cx="48" cy="38" r="16" fill={primary} />
+                <path d="M16 96c0-17.7 14.3-32 32-32s32 14.3 32 32" fill={primary} />
+              </svg>
             </div>
           </div>
 

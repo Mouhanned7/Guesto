@@ -1,6 +1,7 @@
 "use server";
 
 import { createClient } from "@/lib/supabase/server";
+import { scannedRestaurantSlug } from "@/lib/scan-context";
 
 /**
  * Note de visite : écrit un avis « restaurant » dans la table `ratings`.
@@ -9,7 +10,6 @@ import { createClient } from "@/lib/supabase/server";
  * supabase/guest-ratings.sql). Plus aucun blocage « Session impossible ».
  */
 
-const RESTAURANT_SLUG = process.env.NEXT_PUBLIC_RESTAURANT_SLUG ?? "le-petit-tunis";
 
 export type RatingResult = { ok?: boolean; error?: string };
 
@@ -70,9 +70,9 @@ export async function submitRating(
   const { data: restaurant } = await supabase
     .from("restaurants")
     .select("id")
-    .eq("slug", RESTAURANT_SLUG)
+    .eq("slug", (await scannedRestaurantSlug()))
     .single();
-  if (!restaurant) return { error: `Restaurant « ${RESTAURANT_SLUG} » introuvable.` };
+  if (!restaurant) return { error: `Restaurant « ${(await scannedRestaurantSlug())} » introuvable.` };
 
   // 1) Note restaurant (target='restaurant').
   const { error } = await supabase.from("ratings").insert({
@@ -131,9 +131,9 @@ export async function submitVisitReview(input: VisitReviewInput): Promise<VisitR
   const { data: restaurant } = await supabase
     .from("restaurants")
     .select("id")
-    .eq("slug", RESTAURANT_SLUG)
+    .eq("slug", (await scannedRestaurantSlug()))
     .single();
-  if (!restaurant) return { error: `Restaurant « ${RESTAURANT_SLUG} » introuvable.` };
+  if (!restaurant) return { error: `Restaurant « ${(await scannedRestaurantSlug())} » introuvable.` };
 
   // Nom d'auteur (snapshot) : le profil si connecté, sinon « Invité ».
   let authorName = "Invité";

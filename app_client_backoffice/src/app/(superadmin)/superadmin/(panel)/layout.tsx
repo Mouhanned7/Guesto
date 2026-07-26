@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import SuperAdminSidebar from "@/components/superadmin/SuperAdminSidebar";
+import AdminShellFrame from "@/components/admin/AdminShellFrame";
 import { getAdminInfo, isBackofficeSchemaReady } from "@/data/superadmin";
 import { getAdminSession } from "@/lib/session";
 
@@ -24,31 +25,22 @@ export default async function SuperAdminLayout({ children }: { children: React.R
   });
 
   return (
-    <div style={{ display: "flex", height: "100dvh", background: "#F5F3F1", overflow: "hidden", fontFamily: "var(--font)" }}>
-      <SuperAdminSidebar admin={{ name: admin.name, avatar: admin.avatar }} />
-
-      <div style={{ flex: 1, display: "flex", flexDirection: "column", minWidth: 0 }}>
-        {/* header */}
-        <div style={{ height: 76, background: "#fff", borderBottom: "1px solid #ECE8E4", display: "flex", alignItems: "center", justifyContent: "space-between", padding: "0 32px", flex: "none" }}>
-          <div>
-            <div style={{ font: "700 20px var(--font)", color: "#1A1520" }}>Plateforme Guesto</div>
-            <div style={{ font: "500 12px var(--font)", color: "#9A9299", textTransform: "capitalize" }}>{today}</div>
-          </div>
-          <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
-            <span style={{ padding: "7px 14px", borderRadius: 11, background: "#F5EEF9", color: "#8A4FBE", font: "600 12px var(--font)" }}>
-              Équipe Guesto
-            </span>
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={admin.avatar} alt={admin.name} style={{ width: 42, height: 42, borderRadius: 12, objectFit: "cover" }} />
-          </div>
-        </div>
-
-        {/* content */}
-        <div className="noscroll" style={{ flex: 1, overflowY: "auto", padding: "26px 32px" }}>
-          {children}
-        </div>
-      </div>
-    </div>
+    <AdminShellFrame
+      title="Plateforme Guesto"
+      subtitle={today}
+      sidebar={<SuperAdminSidebar admin={{ name: admin.name, avatar: admin.avatar }} />}
+      headerRight={
+        <>
+          <span className="admin-hide-sm" style={{ padding: "7px 14px", borderRadius: 11, background: "#F5EEF9", color: "#8A4FBE", font: "600 12px var(--font)", whiteSpace: "nowrap" }}>
+            Équipe Guesto
+          </span>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={admin.avatar} alt={admin.name} style={{ width: 42, height: 42, borderRadius: 12, objectFit: "cover", flex: "none" }} />
+        </>
+      }
+    >
+      {children}
+    </AdminShellFrame>
   );
 }
 

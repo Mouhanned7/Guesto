@@ -73,22 +73,27 @@ export default async function ProfilePage() {
           {/* jeux — accès rapide */}
           <Link
             href="/jeux"
-            style={{ display: "flex", alignItems: "center", gap: 14, marginTop: 14, background: "#1f1733", borderRadius: 20, padding: "16px 18px", color: "#fff", boxShadow: "0 12px 28px rgba(31,23,51,.28)", position: "relative", overflow: "hidden" }}
+            style={{ display: "flex", alignItems: "center", gap: 14, marginTop: 14, background: "#17131C", borderRadius: 20, padding: "16px 18px", color: "#fff", boxShadow: "0 12px 28px rgba(23,19,28,.25)", position: "relative", overflow: "hidden" }}
           >
-            <div style={{ position: "absolute", right: -18, top: "50%", transform: "translateY(-50%)", width: 92, height: 92, borderRadius: "50%", background: "conic-gradient(#F4682E 0 90deg,#FBC02D 90deg 180deg,#1F8A5B 180deg 270deg,#2A6FDB 270deg 360deg)", opacity: 0.9 }} />
-            <div style={{ width: 46, height: 46, borderRadius: 14, background: "rgba(255,255,255,.12)", display: "flex", alignItems: "center", justifyContent: "center", flex: "none" }}>
-              <span style={{ fontSize: 24 }}>🎮</span>
+            {/* anneau discret, un seul accent — cohérent avec l'écran des jeux */}
+            <div aria-hidden style={{ position: "absolute", right: -26, top: "50%", transform: "translateY(-50%)", width: 92, height: 92, borderRadius: "50%", background: "conic-gradient(rgba(255,255,255,.14) 0 90deg, rgba(255,255,255,.05) 90deg 200deg, rgba(255,255,255,.09) 200deg 300deg, #F4682E 300deg 360deg)" }} />
+            <div aria-hidden style={{ position: "absolute", right: -6, top: "50%", transform: "translateY(-50%)", width: 56, height: 56, borderRadius: "50%", background: "#17131C" }} />
+            <div style={{ width: 46, height: 46, borderRadius: 14, background: "rgba(255,255,255,.10)", display: "flex", alignItems: "center", justifyContent: "center", flex: "none" }}>
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+                <rect x="4.5" y="4.5" width="15" height="15" rx="3.5" />
+                <path d="M8.5 8.5h.01M15.5 8.5h.01M12 12h.01M8.5 15.5h.01M15.5 15.5h.01" />
+              </svg>
             </div>
             <div style={{ position: "relative", flex: 1 }}>
-              <div style={{ font: "800 16px var(--font)" }}>Jouer &amp; Gagner</div>
-              <div style={{ font: "400 12px var(--font)", opacity: 0.82, marginTop: 2 }}>Gagnez des points chaque jour</div>
+              <div style={{ font: "700 16px var(--font)" }}>Jouer &amp; Gagner</div>
+              <div style={{ font: "400 12px var(--font)", opacity: 0.75, marginTop: 2 }}>Gagnez des points chaque jour</div>
             </div>
             <span style={{ position: "relative", font: "700 20px var(--font)", opacity: 0.85 }}>›</span>
           </Link>
 
           {/* visit history */}
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", margin: "24px 0 14px" }}>
-            <span style={{ font: "700 17px var(--font)", color: colors.ink }}>Historique des visites</span>
+            <span style={{ font: "700 17px var(--font)", color: colors.ink }}>Historique des achats</span>
             <Link href="/historique" style={{ font: "500 13px var(--font)", color: colors.brand }}>
               Voir tout
             </Link>
@@ -97,8 +102,8 @@ export default async function ProfilePage() {
           {history.length === 0 && (
             <div style={{ background: "#fff", borderRadius: 18, boxShadow: "0 6px 16px rgba(0,0,0,.06)", padding: 18, font: "500 13px var(--font)", color: colors.inkMute, textAlign: "center" }}>
               {currentUser.isGuest
-                ? "Connectez-vous avec Google pour retrouver vos visites et vos points."
-                : "Aucune visite pour le moment — votre première commande apparaîtra ici."}
+                ? "Connectez-vous avec Google pour retrouver vos achats et vos points."
+                : "Aucun achat pour le moment — votre première commande apparaîtra ici."}
             </div>
           )}
           {visits.map((h, i) => (

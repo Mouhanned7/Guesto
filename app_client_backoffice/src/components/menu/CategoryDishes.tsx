@@ -53,6 +53,7 @@ export default function CategoryDishes({
   categoryName?: string;
 }) {
   const [query, setQuery] = useState("");
+  const [searchOpen, setSearchOpen] = useState(false);
   const [sort, setSort] = useState<SortKey>("popular");
   const [sortOpen, setSortOpen] = useState(false);
 
@@ -66,24 +67,43 @@ export default function CategoryDishes({
 
   return (
     <>
-      {/* header : retour + barre de recherche pleine largeur (remplace le titre) */}
+      {/* header : retour + NOM DE LA CATÉGORIE + icône de recherche.
+          Le champ de saisie ne s'affiche qu'au tap sur l'icône (repliable). */}
       <div style={{ display: "flex", alignItems: "center", gap: 12, padding: "14px 24px 0" }}>
         <BackButton />
-        <div style={{ flex: 1, height: 44, background: "#fff", borderRadius: 14, display: "flex", alignItems: "center", gap: 10, padding: "0 14px", boxShadow: "0 4px 12px rgba(0,0,0,.06)" }}>
-          <Icon name="search" size={18} color={colors.inkMute} strokeWidth={1.9} />
-          <input
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder={categoryName ? `Rechercher dans ${categoryName}…` : "Rechercher un plat…"}
-            aria-label="Rechercher un plat"
-            style={{ flex: 1, border: "none", outline: "none", background: "transparent", font: "500 14px var(--font)", color: colors.ink }}
-          />
-          {query && (
-            <button onClick={() => setQuery("")} aria-label="Effacer" style={{ lineHeight: 0, color: colors.inkMute, font: "600 16px var(--font)" }}>
+        {searchOpen ? (
+          <div style={{ flex: 1, height: 44, background: "#fff", borderRadius: 14, display: "flex", alignItems: "center", gap: 10, padding: "0 14px", boxShadow: "0 4px 12px rgba(0,0,0,.06)" }}>
+            <Icon name="search" size={18} color={colors.inkMute} strokeWidth={1.9} />
+            <input
+              value={query}
+              autoFocus
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder={categoryName ? `Rechercher dans ${categoryName}…` : "Rechercher un plat…"}
+              aria-label="Rechercher un plat"
+              style={{ flex: 1, minWidth: 0, border: "none", outline: "none", background: "transparent", font: "500 14px var(--font)", color: colors.ink }}
+            />
+            <button
+              onClick={() => { setQuery(""); setSearchOpen(false); }}
+              aria-label="Fermer la recherche"
+              style={{ lineHeight: 0, color: colors.inkMute, font: "600 16px var(--font)" }}
+            >
               ✕
             </button>
-          )}
-        </div>
+          </div>
+        ) : (
+          <>
+            <span style={{ flex: 1, textAlign: "center", font: "700 19px var(--font)", color: colors.ink, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+              {categoryName || "Menu"}
+            </span>
+            <button
+              onClick={() => setSearchOpen(true)}
+              aria-label="Rechercher un plat"
+              style={{ width: 44, height: 44, borderRadius: 13, background: "#fff", display: "flex", alignItems: "center", justifyContent: "center", flex: "none", boxShadow: "0 4px 12px rgba(0,0,0,.06)", border: "none", cursor: "pointer" }}
+            >
+              <Icon name="search" size={19} color={colors.ink} strokeWidth={1.9} />
+            </button>
+          </>
+        )}
       </div>
 
       {/* count + sort */}

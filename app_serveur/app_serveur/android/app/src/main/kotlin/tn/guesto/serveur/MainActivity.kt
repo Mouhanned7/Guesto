@@ -1,4 +1,4 @@
-package com.example.app_serveur
+package tn.guesto.serveur
 
 import io.flutter.embedding.android.FlutterActivity
 

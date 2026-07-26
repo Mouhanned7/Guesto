@@ -2,6 +2,7 @@
 
 import { useActionState, useEffect, useState } from "react";
 import { colors } from "@/lib/theme";
+import { compressFileInput } from "@/lib/image-utils";
 import { createCategory, updateCategory, type ActionState } from "@/lib/admin-actions";
 import type { AdminCategory } from "@/data/admin";
 
@@ -101,7 +102,9 @@ export default function CategoryForm({ category }: { category?: AdminCategory })
                 type="file"
                 accept="image/*"
                 style={{ ...input, padding: "11px 14px", height: "auto" }}
-                onChange={(e) => {
+                onChange={async (e) => {
+                  // Réduction avant envoi : évite de buter sur la taille de requête.
+                  await compressFileInput(e.target);
                   const f = e.target.files?.[0];
                   if (f) setPhotoPreview(URL.createObjectURL(f));
                 }}

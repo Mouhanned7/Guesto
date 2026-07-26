@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
+// `Session` de gotrue entre en conflit avec notre Session applicative.
+import 'package:supabase_flutter/supabase_flutter.dart' hide Session;
 
 import 'data/supabase_config.dart';
+import 'data/push_service.dart';
+import 'data/session.dart';
 import 'theme/app_theme.dart';
 import 'navigation/main_shell.dart';
 import 'screens/splash/splash_screen.dart';
@@ -14,6 +17,7 @@ import 'screens/invitations/invitations_screen.dart';
 import 'screens/orders/server_menu_screen.dart';
 import 'screens/orders/history_screen.dart';
 import 'screens/profile/profile_screen.dart';
+import 'screens/profile/limited_profile_screen.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -26,6 +30,10 @@ Future<void> main() async {
     url: SupabaseConfig.url,
     publishableKey: SupabaseConfig.anonKey,
   );
+  // Push (OneSignal) : sans App ID configuré, c'est un no-op.
+  await PushService.init();
+  // Session déjà ouverte (relance de l'app) → on rattache l'appareil.
+  if (Session.isLoggedIn) await PushService.linkCurrentUser();
   runApp(const GuestoServeurApp());
 }
 
@@ -45,6 +53,8 @@ class GuestoServeurApp extends StatelessWidget {
         '/signup': (_) => const SignupScreen(),
         '/verify': (_) => const IdCaptureScreen(),
         '/verify-pending': (_) => const VerificationPendingScreen(),
+        // Profil en lecture seule pendant la vérification d'identité.
+        '/limited-profile': (_) => const LimitedProfileScreen(),
         // Primary tabs — resolve to the shell so the bottom nav is always present.
         // Maquette : Tables / Messages / Points / Alertes / Stats.
         '/home': (_) => const MainShell(initialIndex: 0),

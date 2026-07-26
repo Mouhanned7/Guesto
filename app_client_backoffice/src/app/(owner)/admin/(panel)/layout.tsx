@@ -1,7 +1,9 @@
 import { redirect } from "next/navigation";
 import AdminSidebar from "@/components/admin/AdminSidebar";
+import AdminShellFrame from "@/components/admin/AdminShellFrame";
 import AdminSearch from "@/components/admin/AdminSearch";
 import AdminNotifications from "@/components/admin/AdminNotifications";
+import OneSignalProvider, { PushOptIn } from "@/components/push/OneSignalProvider";
 import { getOwner } from "@/data/admin";
 import { getNotificationsInit } from "@/data/admin-notifications";
 import { getSession } from "@/lib/session";
@@ -31,34 +33,32 @@ export default async function PanelLayout({ children }: { children: React.ReactN
   });
 
   return (
-    <div style={{ display: "flex", height: "100dvh", background: "#F5F3F1", overflow: "hidden", fontFamily: "var(--font)" }}>
-      <AdminSidebar owner={{ name: owner.name, role: owner.role, avatar: owner.avatar }} />
-
-      <div style={{ flex: 1, display: "flex", flexDirection: "column", minWidth: 0 }}>
-        {/* header */}
-        <div style={{ height: 76, background: "#fff", borderBottom: "1px solid #ECE8E4", display: "flex", alignItems: "center", justifyContent: "space-between", padding: "0 32px", flex: "none" }}>
-          <div>
-            <div style={{ font: "700 20px var(--font)", color: "#1A1520" }}>{owner.restaurantName}</div>
-            <div style={{ font: "500 12px var(--font)", color: "#9A9299", textTransform: "capitalize" }}>{today}</div>
-          </div>
-          <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
+    <AdminShellFrame
+      title={owner.restaurantName}
+      subtitle={today}
+      sidebar={<AdminSidebar owner={{ name: owner.name, role: owner.role, avatar: owner.avatar }} />}
+      headerRight={
+        <>
+          {/* Push : l'owner est alerté même onglet fermé (commande confirmée…). */}
+          <OneSignalProvider />
+          <span className="admin-hide-sm">
+            <PushOptIn label="Activer les alertes" />
+          </span>
+          <span className="admin-hide-sm">
             <AdminSearch />
-            <AdminNotifications
-              ownerProfileId={notif.ownerProfileId}
-              restaurantId={notif.restaurantId}
-              initial={notif.notifications}
-              tables={notif.tables}
-            />
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={owner.avatar} alt={owner.name} style={{ width: 42, height: 42, borderRadius: 12, objectFit: "cover" }} />
-          </div>
-        </div>
-
-        {/* content */}
-        <div className="noscroll" style={{ flex: 1, overflowY: "auto", padding: "26px 32px" }}>
-          {children}
-        </div>
-      </div>
-    </div>
+          </span>
+          <AdminNotifications
+            ownerProfileId={notif.ownerProfileId}
+            restaurantId={notif.restaurantId}
+            initial={notif.notifications}
+            tables={notif.tables}
+          />
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={owner.avatar} alt={owner.name} style={{ width: 42, height: 42, borderRadius: 12, objectFit: "cover", flex: "none" }} />
+        </>
+      }
+    >
+      {children}
+    </AdminShellFrame>
   );
 }

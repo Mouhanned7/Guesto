@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
+import { scannedRestaurantSlug } from "@/lib/scan-context";
 
 /**
  * Conversion de points en solde. Le montant débité est validé par la RPC
@@ -9,7 +10,6 @@ import { createClient } from "@/lib/supabase/server";
  * plus que son solde réel. Réservé aux comptes connectés.
  */
 
-const RESTAURANT_SLUG = process.env.NEXT_PUBLIC_RESTAURANT_SLUG ?? "le-petit-tunis";
 
 export type RedeemResult = {
   redeemed?: number;
@@ -37,7 +37,7 @@ export async function redeemPoints(points: number): Promise<RedeemResult> {
   const { data: restaurant } = await supabase
     .from("restaurants")
     .select("id")
-    .eq("slug", RESTAURANT_SLUG)
+    .eq("slug", (await scannedRestaurantSlug()))
     .maybeSingle();
 
   const { data, error } = await supabase.rpc("redeem_points", {

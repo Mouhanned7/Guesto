@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import BackButton from "@/components/navigation/BackButton";
 import Icon from "@/components/ui/Icon";
 import StatusBar from "@/components/device/StatusBar";
@@ -29,34 +29,38 @@ export type GameMeta = {
   key?: GameKey; // seulement pour les jeux jouables (crédit de points)
   name: string;
   reward: string;
-  grad: string;
   level: Level;
-  icon: string;
   cat: Category;
+  accent: string; // couleur d'accent du jeu (pastille d'icône)
   isNew?: boolean;
   soon?: boolean; // « bientôt disponible »
 };
 
+/**
+ * Design professionnel : cartes HORIZONTALES pleine largeur (plus d'espace
+ * par jeu), icônes vectorielles fines dans une pastille teintée à l'accent du
+ * jeu, sections par catégorie, CTA discret. Ni émojis ni dégradés criards.
+ */
 const GAMES: GameMeta[] = [
   // Solo — crédit de points quotidien
-  { id: "spin", key: "spin", name: "Roue de la chance", reward: "Jusqu'à 500 pts", grad: "linear-gradient(135deg,#FFE2B0,#FBC02D)", level: "Facile", icon: "🎡", cat: "Solo" },
-  { id: "scratch", key: "scratch", name: "Carte à gratter", reward: "Jusqu'à 150 pts", grad: "linear-gradient(135deg,#FFC9B3,#F4682E)", level: "Facile", icon: "🎁", cat: "Solo" },
-  { id: "quiz", key: "quiz", name: "Quiz gourmand", reward: "Jusqu'à 200 pts", grad: "linear-gradient(135deg,#B9E0C6,#1F8A5B)", level: "Moyen", icon: "❓", cat: "Solo" },
-  { id: "memory", key: "memory", name: "Jeu de mémoire", reward: "Jusqu'à 300 pts", grad: "linear-gradient(135deg,#B9CCF2,#2A6FDB)", level: "Moyen", icon: "🧠", cat: "Solo" },
-  { id: "anagram", key: "anagram", name: "Anagramme culinaire", reward: "Jusqu'à 300 pts", grad: "linear-gradient(135deg,#F6C9A6,#E8814B)", level: "Moyen", icon: "🔤", cat: "Solo", isNew: true },
-  { id: "taquin", key: "taquin", name: "Taquin culinaire", reward: "Jusqu'à 400 pts", grad: "linear-gradient(135deg,#C6B8E8,#8A4FBE)", level: "Difficile", icon: "🧩", cat: "Solo" },
-  { id: "simon", key: "simon", name: "Séquence du chef", reward: "Jusqu'à 450 pts", grad: "linear-gradient(135deg,#F5B8C4,#E24C6E)", level: "Difficile", icon: "🎛️", cat: "Solo" },
-  { id: "tower", key: "tower", name: "Empilage", reward: "Jusqu'à 500 pts", grad: "linear-gradient(135deg,#A6D8D2,#1F8A7E)", level: "Difficile", icon: "🧱", cat: "Solo" },
+  { id: "spin", key: "spin", name: "Roue de la chance", reward: "Jusqu'à 500 pts", level: "Facile", cat: "Solo", accent: "#F4682E" },
+  { id: "scratch", key: "scratch", name: "Carte à gratter", reward: "Jusqu'à 150 pts", level: "Facile", cat: "Solo", accent: "#D9822B" },
+  { id: "quiz", key: "quiz", name: "Quiz gourmand", reward: "Jusqu'à 200 pts", level: "Moyen", cat: "Solo", accent: "#1F8A5B" },
+  { id: "memory", key: "memory", name: "Jeu de mémoire", reward: "Jusqu'à 300 pts", level: "Moyen", cat: "Solo", accent: "#2A6FDB" },
+  { id: "anagram", key: "anagram", name: "Anagramme culinaire", reward: "Jusqu'à 300 pts", level: "Moyen", cat: "Solo", accent: "#C2593C", isNew: true },
+  { id: "taquin", key: "taquin", name: "Taquin culinaire", reward: "Jusqu'à 400 pts", level: "Difficile", cat: "Solo", accent: "#8A4FBE" },
+  { id: "simon", key: "simon", name: "Séquence du chef", reward: "Jusqu'à 450 pts", level: "Difficile", cat: "Solo", accent: "#E24C6E" },
+  { id: "tower", key: "tower", name: "Empilage", reward: "Jusqu'à 500 pts", level: "Difficile", cat: "Solo", accent: "#1F8A7E" },
 
   // Enfants — jeux éducatifs (crédit de points quotidien)
-  { id: "kidsquiz", key: "kidsquiz", name: "Quiz des petits", reward: "Jusqu'à 180 pts · fruits & légumes", grad: "linear-gradient(135deg,#FFD8A8,#FF922B)", level: "Facile", icon: "🍎", cat: "Enfants", isNew: true },
-  { id: "kidsmath", key: "kidsmath", name: "Compte les ingrédients", reward: "Jusqu'à 180 pts · calcul", grad: "linear-gradient(135deg,#B2F2BB,#2F9E44)", level: "Facile", icon: "🔢", cat: "Enfants" },
-  { id: "kidsabc", key: "kidsabc", name: "Abécédaire gourmand", reward: "Jusqu'à 180 pts · lettres", grad: "linear-gradient(135deg,#A5D8FF,#1C7ED6)", level: "Facile", icon: "🔤", cat: "Enfants" },
+  { id: "kidsquiz", key: "kidsquiz", name: "Quiz des petits", reward: "Jusqu'à 180 pts · fruits & légumes", level: "Facile", cat: "Enfants", accent: "#E8590C", isNew: true },
+  { id: "kidsmath", key: "kidsmath", name: "Compte les ingrédients", reward: "Jusqu'à 180 pts · calcul", level: "Facile", cat: "Enfants", accent: "#2F9E44" },
+  { id: "kidsabc", key: "kidsabc", name: "Abécédaire gourmand", reward: "Jusqu'à 180 pts · lettres", level: "Facile", cat: "Enfants", accent: "#1C7ED6" },
 
   // Multijoueur — en local, à la même table
-  { id: "ludo", key: "ludo", name: "Ludo", reward: "Jusqu'à 200 pts · 2-4 joueurs", grad: "linear-gradient(135deg,#FFC078,#E8590C)", level: "Moyen", icon: "🎲", cat: "Multijoueur", isNew: true },
-  { id: "tictactoe", key: "tictactoe", name: "Morpion en duo", reward: "Jusqu'à 180 pts · 2 joueurs / IA", grad: "linear-gradient(135deg,#D0BFFF,#7048E8)", level: "Facile", icon: "⭕", cat: "Multijoueur" },
-  { id: "quizbattle", key: "quizbattle", name: "Quiz Battle", reward: "Jusqu'à 200 pts · duel", grad: "linear-gradient(135deg,#99E9F2,#1098AD)", level: "Moyen", icon: "⚔️", cat: "Multijoueur" },
+  { id: "ludo", key: "ludo", name: "Ludo", reward: "Jusqu'à 200 pts · 2-4 joueurs", level: "Moyen", cat: "Multijoueur", accent: "#C4392B", isNew: true },
+  { id: "tictactoe", key: "tictactoe", name: "Morpion en duo", reward: "Jusqu'à 180 pts · 2 joueurs / IA", level: "Facile", cat: "Multijoueur", accent: "#7048E8" },
+  { id: "quizbattle", key: "quizbattle", name: "Quiz Battle", reward: "Jusqu'à 200 pts · duel", level: "Moyen", cat: "Multijoueur", accent: "#1098AD" },
 ];
 
 const LEVEL_COLOR: Record<Level, string> = {
@@ -66,6 +70,114 @@ const LEVEL_COLOR: Record<Level, string> = {
 };
 
 const FILTERS: ("Tous" | Category)[] = ["Tous", "Solo", "Enfants", "Multijoueur"];
+
+/** Sections de la liste (titre + sous-titre) par catégorie. */
+const SECTIONS: { cat: Category; title: string; caption: string }[] = [
+  { cat: "Solo", title: "Défis solo", caption: "Un crédit de points par jour et par jeu" },
+  { cat: "Enfants", title: "Coin des enfants", caption: "Jeux éducatifs autour de la cuisine" },
+  { cat: "Multijoueur", title: "À plusieurs", caption: "Défiez vos convives à la même table" },
+];
+
+/** Icônes vectorielles fines (trait 1.7) — remplaçant les émojis. */
+const GAME_ICONS: Record<string, ReactNode> = {
+  spin: (
+    <>
+      <circle cx="12" cy="12" r="8.5" />
+      <circle cx="12" cy="12" r="2.4" />
+      <path d="M12 3.5v6M12 14.5v6M4.6 7.7l5.3 3M14.1 13.3l5.3 3M4.6 16.3l5.3-3M14.1 10.7l5.3-3" />
+    </>
+  ),
+  scratch: (
+    <>
+      <rect x="4" y="9" width="16" height="11" rx="2" />
+      <path d="M4 13.4h16M12 9v11" />
+      <path d="M12 9C10.8 6.2 6.5 6 6.5 8.3 6.5 10 9.5 9.7 12 9zm0 0c1.2-2.8 5.5-3 5.5-.7 0 1.7-3 1.4-5.5.7z" />
+    </>
+  ),
+  quiz: (
+    <>
+      <circle cx="12" cy="12" r="8.5" />
+      <path d="M9.6 9.5a2.4 2.4 0 113.6 2.1c-.8.5-1.2 1-1.2 1.9v.4" />
+      <path d="M12 16.6h.01" />
+    </>
+  ),
+  memory: (
+    <>
+      <rect x="3.5" y="4.5" width="10" height="13" rx="2" />
+      <rect x="10.5" y="6.5" width="10" height="13" rx="2" />
+    </>
+  ),
+  anagram: (
+    <>
+      <rect x="3" y="9" width="5.4" height="5.4" rx="1.2" />
+      <rect x="9.3" y="9" width="5.4" height="5.4" rx="1.2" />
+      <rect x="15.6" y="9" width="5.4" height="5.4" rx="1.2" />
+      <path d="M5.5 17.5h13" />
+    </>
+  ),
+  taquin: (
+    <>
+      <rect x="4" y="4" width="16" height="16" rx="2.5" />
+      <path d="M4 9.3h16M4 14.6h16M9.3 4v16M14.6 4v10.6" />
+    </>
+  ),
+  simon: (
+    <>
+      <rect x="4" y="4" width="7" height="7" rx="2" />
+      <rect x="13" y="4" width="7" height="7" rx="2" />
+      <rect x="4" y="13" width="7" height="7" rx="2" />
+      <rect x="13" y="13" width="7" height="7" rx="2" />
+    </>
+  ),
+  tower: (
+    <>
+      <rect x="7" y="4" width="10" height="4.6" rx="1.4" />
+      <rect x="5.5" y="9.8" width="13" height="4.6" rx="1.4" />
+      <rect x="4" y="15.6" width="16" height="4.6" rx="1.4" />
+    </>
+  ),
+  kidsquiz: (
+    <>
+      <path d="M12 7.8c2-2 5.4-1.6 6.9.9 1.8 3-.3 8.4-3.3 10.4-1.2.8-2.3.4-3.6.4s-2.4.4-3.6-.4C5.4 17.1 3.3 11.7 5.1 8.7c1.5-2.5 4.9-2.9 6.9-.9z" />
+      <path d="M12 7.8V5.6c0-1.3 1-2.3 2.3-2.3" />
+    </>
+  ),
+  kidsmath: (
+    <>
+      <rect x="5" y="3.5" width="14" height="17" rx="2.5" />
+      <path d="M5 8.5h14" />
+      <path d="M8.6 12.2h.01M12 12.2h.01M15.4 12.2h.01M8.6 16h.01M12 16h.01M15.4 16h.01" />
+    </>
+  ),
+  kidsabc: (
+    <>
+      <path d="M12 6C10 4.2 6.5 4 4 5v13.5c2.5-1 6-.8 8 1 2-1.8 5.5-2 8-1V5c-2.5-1-6-.8-8 1z" />
+      <path d="M12 6v13.5" />
+    </>
+  ),
+  ludo: (
+    <>
+      <rect x="4.5" y="4.5" width="15" height="15" rx="3.5" />
+      <path d="M8.5 8.5h.01M15.5 8.5h.01M12 12h.01M8.5 15.5h.01M15.5 15.5h.01" />
+    </>
+  ),
+  tictactoe: (
+    <>
+      <path d="M4 9.3h16M4 14.6h16M9.3 4v16M14.6 4v16" />
+      <circle cx="6.6" cy="6.6" r="1.5" />
+      <path d="M16.3 16.3l2.6 2.6M18.9 16.3l-2.6 2.6" />
+    </>
+  ),
+  quizbattle: <path d="M13 2.5L5 13.4h5.8L9.7 21.5l8.4-11.2h-5.9L13 2.5z" />,
+};
+
+function GameIcon({ id }: { id: string }) {
+  return (
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+      {GAME_ICONS[id]}
+    </svg>
+  );
+}
 
 export default function GamesBoard({
   initialBalance,
@@ -93,7 +205,7 @@ export default function GamesBoard({
   const visible = filter === "Tous" ? GAMES : GAMES.filter((g) => g.cat === filter);
 
   return (
-    <div style={{ position: "absolute", inset: 0, background: `linear-gradient(180deg, ${colors.peachA} 0%, ${colors.peachB} 17%, #F6F5F4 30%)` }}>
+    <div style={{ position: "absolute", inset: 0, background: "#F6F5F4" }}>
       <div className="noscroll" style={{ position: "absolute", inset: 0, overflowY: "auto", paddingBottom: 30 }}>
         <StatusBar />
 
@@ -106,23 +218,41 @@ export default function GamesBoard({
           </div>
         </div>
 
-        {/* hero → lance la roue */}
+        {/* héros sobre : carte sombre + anneau discret → lance la roue */}
         <button
           onClick={() => setActive("spin")}
-          style={{ display: "block", textAlign: "left", width: "calc(100% - 48px)", margin: "18px 24px 0", background: "#1f1733", borderRadius: 24, padding: 20, color: "#fff", position: "relative", overflow: "hidden", boxShadow: "0 12px 28px rgba(31,23,51,.32)", border: "none" }}
+          style={{ display: "block", textAlign: "left", width: "calc(100% - 48px)", margin: "18px 24px 0", background: "#17131C", borderRadius: 20, padding: "22px 20px", color: "#fff", position: "relative", overflow: "hidden", boxShadow: "0 14px 30px rgba(23,19,28,.25)", border: "none", cursor: "pointer" }}
         >
-          <div style={{ position: "absolute", right: -20, top: "50%", transform: "translateY(-50%)", width: 130, height: 130, borderRadius: "50%", background: "conic-gradient(#F4682E 0 60deg,#FBC02D 60deg 120deg,#1F8A5B 120deg 180deg,#2A6FDB 180deg 240deg,#F4682E 240deg 300deg,#FBC02D 300deg 360deg)", boxShadow: "0 0 0 6px rgba(255,255,255,.12)" }} />
-          <div style={{ position: "absolute", right: 36, top: "50%", transform: "translateY(-50%)", width: 0, height: 0, borderLeft: "10px solid transparent", borderRight: "10px solid transparent", borderTop: "16px solid #fff" }} />
-          <div style={{ position: "relative", maxWidth: 200 }}>
-            <div style={{ font: "800 22px var(--font)" }}>Roue de la chance</div>
-            <div style={{ font: "400 12px var(--font)", opacity: 0.82, marginTop: 6 }}>Un tour offert chaque jour · jusqu&apos;à 500 pts</div>
-            <span style={{ display: "inline-block", marginTop: 16, height: 40, lineHeight: "40px", padding: "0 22px", borderRadius: 22, background: "#fff", color: "#1f1733", font: "700 13px var(--font)" }}>
+          {/* anneau graphique en retenue : segments neutres + un seul accent */}
+          <div
+            aria-hidden
+            style={{
+              position: "absolute",
+              right: -34,
+              top: "50%",
+              transform: "translateY(-50%)",
+              width: 148,
+              height: 148,
+              borderRadius: "50%",
+              background:
+                "conic-gradient(rgba(255,255,255,.14) 0 60deg, rgba(255,255,255,.05) 60deg 120deg, rgba(255,255,255,.10) 120deg 180deg, rgba(255,255,255,.04) 180deg 240deg, rgba(255,255,255,.08) 240deg 300deg, #F4682E 300deg 360deg)",
+            }}
+          />
+          <div aria-hidden style={{ position: "absolute", right: -6, top: "50%", transform: "translateY(-50%)", width: 92, height: 92, borderRadius: "50%", background: "#17131C" }} />
+
+          <div style={{ position: "relative", maxWidth: 210 }}>
+            <div style={{ font: "600 11px var(--font)", letterSpacing: ".08em", color: "rgba(255,255,255,.55)" }}>JEU DU JOUR</div>
+            <div style={{ font: "700 21px var(--font)", marginTop: 5 }}>Roue de la chance</div>
+            <div style={{ font: "400 12.5px/1.5 var(--font)", color: "rgba(255,255,255,.65)", marginTop: 5 }}>
+              Un tour offert chaque jour · jusqu&apos;à 500 pts
+            </div>
+            <span style={{ display: "inline-block", marginTop: 15, height: 40, lineHeight: "40px", padding: "0 22px", borderRadius: 12, background: colors.brand, color: "#fff", font: "700 13px var(--font)" }}>
               {played.has("spin") ? "Revenez demain" : "Jouer"}
             </span>
           </div>
         </button>
 
-        {/* filtres par difficulté */}
+        {/* filtres par catégorie — chips neutres, état actif encre */}
         <div className="noscroll" style={{ display: "flex", gap: 10, padding: "20px 24px 0", overflowX: "auto" }}>
           {FILTERS.map((f) => {
             const on = f === filter;
@@ -134,13 +264,12 @@ export default function GamesBoard({
                   flex: "none",
                   height: 34,
                   padding: "0 16px",
-                  borderRadius: 18,
-                  border: "none",
+                  borderRadius: 12,
+                  border: on ? "1px solid #17131C" : "1px solid #E7E3DE",
                   cursor: "pointer",
-                  background: on ? colors.brand : "#fff",
-                  color: on ? "#fff" : "#7a7a7a",
+                  background: on ? "#17131C" : "#fff",
+                  color: on ? "#fff" : "#6b6570",
                   font: "600 13px var(--font)",
-                  boxShadow: on ? "0 6px 14px color-mix(in srgb, var(--brand, #F4682E) 30%, transparent)" : "0 4px 12px rgba(0,0,0,.05)",
                 }}
               >
                 {f}
@@ -149,54 +278,103 @@ export default function GamesBoard({
           })}
         </div>
 
-        <div style={{ padding: "20px 24px 0" }}>
-          <span style={{ font: "700 17px var(--font)", color: colors.ink }}>Tous les jeux</span>
-        </div>
+        {/* liste horizontale par sections — chaque jeu occupe toute la largeur */}
+        {SECTIONS.filter((s) => visible.some((g) => g.cat === s.cat)).map((section) => (
+          <div key={section.cat}>
+            <div style={{ padding: "22px 24px 0" }}>
+              <div style={{ font: "700 16px var(--font)", color: colors.ink }}>{section.title}</div>
+              <div style={{ font: "500 12px var(--font)", color: colors.inkMute, marginTop: 2 }}>{section.caption}</div>
+            </div>
 
-        {/* grid */}
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16, padding: "16px 24px 0" }}>
-          {visible.map((g) => {
-            const done = g.key ? played.has(g.key) : false;
-            return (
-              <button
-                key={g.id}
-                onClick={() => {
-                  if (g.soon || !g.key) {
-                    toast(`« ${g.name} » arrive bientôt 🎮`);
-                    return;
-                  }
-                  setActive(g.key);
-                }}
-                style={{ textAlign: "left", background: "#fff", borderRadius: 20, boxShadow: "0 8px 20px rgba(0,0,0,.07)", overflow: "hidden", border: "none", padding: 0, cursor: "pointer" }}
-              >
-                <div style={{ height: 96, background: g.grad, display: "flex", alignItems: "center", justifyContent: "center", position: "relative", opacity: done || g.soon ? 0.6 : 1 }}>
-                  <span style={{ fontSize: 40, filter: "drop-shadow(0 4px 8px rgba(0,0,0,.2))" }}>{g.icon}</span>
-                  {/* badge difficulté */}
-                  <span style={{ position: "absolute", top: 8, left: 8, background: "rgba(255,255,255,.9)", color: LEVEL_COLOR[g.level], font: "700 10px var(--font)", padding: "3px 8px", borderRadius: 10 }}>
-                    {g.level}
-                  </span>
-                  {g.soon ? (
-                    <span style={{ position: "absolute", top: 8, right: 8, background: "#1f1733", color: "#fff", font: "700 10px var(--font)", padding: "3px 8px", borderRadius: 10 }}>
-                      Bientôt
-                    </span>
-                  ) : g.isNew && !done ? (
-                    <span style={{ position: "absolute", top: 8, right: 8, background: colors.brand, color: "#fff", font: "700 10px var(--font)", padding: "3px 8px", borderRadius: 10 }}>
-                      NEW
-                    </span>
-                  ) : done ? (
-                    <span style={{ position: "absolute", top: 8, right: 8, background: "rgba(0,0,0,.45)", color: "#fff", font: "600 10px var(--font)", padding: "3px 8px", borderRadius: 10 }}>
-                      Joué ✓
-                    </span>
-                  ) : null}
-                </div>
-                <div style={{ padding: "12px 14px" }}>
-                  <div style={{ font: "600 14px var(--font)", color: colors.ink }}>{g.name}</div>
-                  <div style={{ font: "600 12px var(--font)", color: colors.brand, marginTop: 4 }}>{g.reward}</div>
-                </div>
-              </button>
-            );
-          })}
-        </div>
+            <div style={{ display: "flex", flexDirection: "column", gap: 10, padding: "12px 24px 0" }}>
+              {visible
+                .filter((g) => g.cat === section.cat)
+                .map((g) => {
+                  const done = g.key ? played.has(g.key) : false;
+                  const muted = done || g.soon;
+                  return (
+                    <button
+                      key={g.id}
+                      onClick={() => {
+                        if (g.soon || !g.key) {
+                          toast(`« ${g.name} » arrive bientôt`);
+                          return;
+                        }
+                        setActive(g.key);
+                      }}
+                      style={{
+                        display: "flex",
+                        alignItems: "center",
+                        gap: 13,
+                        textAlign: "left",
+                        background: "#fff",
+                        borderRadius: 16,
+                        border: "1px solid #EFEBE7",
+                        boxShadow: "0 6px 16px rgba(23,19,28,.04)",
+                        padding: "12px 14px",
+                        cursor: "pointer",
+                        width: "100%",
+                      }}
+                    >
+                      {/* pastille d'icône à l'accent du jeu */}
+                      <div
+                        style={{
+                          width: 46,
+                          height: 46,
+                          borderRadius: 14,
+                          background: muted ? "#F5F3F1" : `color-mix(in srgb, ${g.accent} 12%, #fff)`,
+                          color: muted ? "#B0A8AE" : g.accent,
+                          display: "flex",
+                          alignItems: "center",
+                          justifyContent: "center",
+                          flex: "none",
+                        }}
+                      >
+                        <GameIcon id={g.id} />
+                      </div>
+
+                      {/* nom + gain + difficulté */}
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                          <span style={{ font: "600 14.5px var(--font)", color: muted ? "#9A9299" : colors.ink, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                            {g.name}
+                          </span>
+                          {g.isNew && !done && !g.soon && (
+                            <span style={{ flex: "none", background: `color-mix(in srgb, ${g.accent} 12%, #fff)`, color: g.accent, font: "700 9.5px var(--font)", padding: "3px 8px", borderRadius: 8 }}>
+                              Nouveau
+                            </span>
+                          )}
+                        </div>
+                        <div style={{ font: "500 12px var(--font)", color: colors.inkMute, marginTop: 3, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                          {g.reward}
+                        </div>
+                        <div style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 5 }}>
+                          <span style={{ width: 6, height: 6, borderRadius: "50%", background: LEVEL_COLOR[g.level], opacity: muted ? 0.45 : 1 }} />
+                          <span style={{ font: "600 10.5px var(--font)", color: "#9A9299" }}>{g.level}</span>
+                        </div>
+                      </div>
+
+                      {/* CTA : jouer / joué / bientôt */}
+                      {g.soon ? (
+                        <span style={{ flex: "none", background: "#F5F3F1", color: "#9A9299", font: "700 11px var(--font)", padding: "7px 12px", borderRadius: 11 }}>Bientôt</span>
+                      ) : done ? (
+                        <span style={{ flex: "none", background: "#E7F6EC", color: "#1F8A5B", font: "700 11px var(--font)", padding: "7px 12px", borderRadius: 11 }}>Joué ✓</span>
+                      ) : (
+                        <span
+                          aria-hidden
+                          style={{ flex: "none", width: 36, height: 36, borderRadius: 12, background: `color-mix(in srgb, ${g.accent} 12%, #fff)`, color: g.accent, display: "flex", alignItems: "center", justifyContent: "center" }}
+                        >
+                          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                            <path d="M9 5l7 7-7 7" />
+                          </svg>
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+            </div>
+          </div>
+        ))}
       </div>
 
       {/* overlay plein écran du jeu sélectionné */}

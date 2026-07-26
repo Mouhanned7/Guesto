@@ -1,4 +1,5 @@
 import { createClient, getAuthUser } from "@/lib/supabase/server";
+import { scannedRestaurantSlug, scannedTableLabel } from "@/lib/scan-context";
 
 /**
  * Fil de discussion du client courant avec LE SERVEUR de sa table
@@ -7,8 +8,6 @@ import { createClient, getAuthUser } from "@/lib/supabase/server";
  * n'a pas le droit de lire server_restaurant_links). Sans session → fil vide.
  */
 
-const RESTAURANT_SLUG = process.env.NEXT_PUBLIC_RESTAURANT_SLUG ?? "le-petit-tunis";
-const TABLE_LABEL = process.env.NEXT_PUBLIC_TABLE_LABEL ?? "T2";
 
 export interface ChatMessage {
   id: string;
@@ -39,7 +38,7 @@ export async function getAssignedServer(): Promise<AssignedServer | null> {
   const { data: restaurant } = await supabase
     .from("restaurants")
     .select("id")
-    .eq("slug", RESTAURANT_SLUG)
+    .eq("slug", (await scannedRestaurantSlug()))
     .maybeSingle();
   if (!restaurant) return null;
 
@@ -47,7 +46,7 @@ export async function getAssignedServer(): Promise<AssignedServer | null> {
     .from("tables")
     .select("id")
     .eq("restaurant_id", restaurant.id)
-    .eq("label", TABLE_LABEL)
+    .eq("label", (await scannedTableLabel()))
     .maybeSingle();
   if (!table) return null;
 
@@ -84,7 +83,7 @@ export async function getThreadMessages(): Promise<ChatThreadData> {
   const { data: restaurant } = await supabase
     .from("restaurants")
     .select("id")
-    .eq("slug", RESTAURANT_SLUG)
+    .eq("slug", (await scannedRestaurantSlug()))
     .single();
   const restaurantId = (restaurant?.id as string) ?? null;
 

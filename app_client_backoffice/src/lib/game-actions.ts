@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
+import { scannedRestaurantSlug } from "@/lib/scan-context";
 
 /**
  * Réclamation d'une récompense de jeu. Le montant est décidé par la RPC
@@ -9,7 +10,6 @@ import { createClient } from "@/lib/supabase/server";
  * Session anonyme créée au besoin. Un gain par jeu et par jour.
  */
 
-const RESTAURANT_SLUG = process.env.NEXT_PUBLIC_RESTAURANT_SLUG ?? "le-petit-tunis";
 
 const ANON_DISABLED_MSG =
   "Connexion impossible : activez « Anonymous sign-ins » dans Supabase " +
@@ -56,7 +56,7 @@ export async function claimGameReward(gameKey: GameKey, score?: number): Promise
   const { data: restaurant } = await supabase
     .from("restaurants")
     .select("id")
-    .eq("slug", RESTAURANT_SLUG)
+    .eq("slug", (await scannedRestaurantSlug()))
     .maybeSingle();
 
   const { data, error } = await supabase.rpc("claim_game_reward", {

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:supabase_flutter/supabase_flutter.dart' hide Session;
 
@@ -164,15 +165,23 @@ class ServerRepo {
   static const _orderSelect =
       '*, tables(label, seats), order_participants(*), order_items(*)';
 
+  /// Commandes du restaurant, restreintes aux TABLES ASSIGNÉES au serveur.
+  ///
+  /// `assigned_tables` vide = aucune restriction (le serveur couvre toute la
+  /// salle). Plusieurs serveurs peuvent se voir assigner LA MÊME table : le
+  /// filtre est une simple appartenance, jamais une exclusivité.
   Future<List<Order>> fetchOrders() async {
     final rid = await restaurantId();
     if (rid == null) return [];
-    final rows = await _db
+    var query = _db
         .from('orders')
         .select(_orderSelect)
         .eq('restaurant_id', rid)
-        .neq('status', 'selection')
-        .order('created_at', ascending: false);
+        .neq('status', 'selection');
+    if (_assignedTables.isNotEmpty) {
+      query = query.inFilter('table_id', _assignedTables);
+    }
+    final rows = await query.order('created_at', ascending: false);
     return rows.map<Order>(_mapOrder).toList();
   }
 
@@ -207,6 +216,83 @@ class ServerRepo {
     final row =
         await _db.from('orders').select(_orderSelect).eq('id', id).maybeSingle();
     return row == null ? null : _mapOrder(row);
+  }
+
+  /// TOUTES les commandes d'une table (hors panier client en cours), de la plus
+  /// récente à la plus ancienne. Alimente l'écran « commandes de la table »,
+  /// où le serveur filtre par statut.
+  Future<List<Order>> ordersForTable(String tableId) async {
+    final rows = await _db
+        .from('orders')
+        .select(_orderSelect)
+        .eq('table_id', tableId)
+        .neq('status', 'selection')
+        .order('created_at', ascending: false);
+    return rows.map<Order>(_mapOrder).toList();
+  }
+
+  /// Flux temps réel des commandes d'une table.
+  Stream<List<Order>> tableOrdersStream(String tableId) =>
+      _liveStream(() => ordersForTable(tableId));
+
+  // ---------------------------------------------------------------------------
+  // PERFORMANCE (écran Stats) — chiffres réels du serveur connecté
+  // ---------------------------------------------------------------------------
+
+  /// Revenu encaissé sur les commandes servies par CE serveur.
+  ///
+  /// - [total]   : somme des commandes payées sur les [days] derniers jours ;
+  /// - [changePct] : évolution vs la période précédente de même durée ;
+  /// - [bars]    : montant encaissé par jour (du plus ancien au plus récent),
+  ///               normalisé pour l'histogramme.
+  Future<RevenueStats> revenueStats({int days = 7}) async {
+    final me = Session.serverId;
+    if (me == null) return RevenueStats.empty(days);
+
+    final now = DateTime.now();
+    final startCurrent = DateTime(now.year, now.month, now.day)
+        .subtract(Duration(days: days - 1));
+    final startPrevious = startCurrent.subtract(Duration(days: days));
+
+    // On remonte les 2 périodes en une requête, puis on ventile côté client.
+    final rows = await _db
+        .from('orders')
+        .select('total_amount, paid_at, created_at')
+        .eq('server_id', me)
+        .eq('status', 'paid')
+        .gte('paid_at', startPrevious.toUtc().toIso8601String());
+
+    double current = 0;
+    double previous = 0;
+    final perDay = List<double>.filled(days, 0);
+
+    for (final r in rows) {
+      final paid = DateTime.tryParse(
+              (r['paid_at'] ?? r['created_at']) as String? ?? '')
+          ?.toLocal();
+      if (paid == null) continue;
+      final amount = (r['total_amount'] as num?)?.toDouble() ?? 0;
+      final day = DateTime(paid.year, paid.month, paid.day);
+
+      if (!day.isBefore(startCurrent)) {
+        current += amount;
+        final i = day.difference(startCurrent).inDays;
+        if (i >= 0 && i < days) perDay[i] += amount;
+      } else if (!day.isBefore(startPrevious)) {
+        previous += amount;
+      }
+    }
+
+    final changePct = previous == 0
+        ? (current > 0 ? 100.0 : 0.0)
+        : ((current - previous) / previous) * 100;
+
+    return RevenueStats(
+      total: current,
+      changePct: changePct,
+      perDay: perDay,
+      days: days,
+    );
   }
 
   /// Flux temps réel des commandes du restaurant.
@@ -317,6 +403,111 @@ class ServerRepo {
         activeOrderId: o?.id,
       );
     }).toList();
+  }
+
+  // ---------------------------------------------------------------------------
+  // VÉRIFICATION D'IDENTITÉ (contrôlée par l'équipe Guesto / superadmin)
+  // ---------------------------------------------------------------------------
+
+  /// État de vérification du compte courant.
+  /// `code` n'est renseigné qu'une fois l'identité `verified`.
+  Future<ServerVerification> myVerification() async {
+    final me = Session.serverId;
+    if (me == null) return const ServerVerification.none();
+    final row = await _db
+        .from('servers')
+        .select(
+            'unique_server_id, verification_status, id_number_hash, id_card_url, id_card_back_url, selfie_url')
+        .eq('id', me)
+        .maybeSingle();
+    if (row == null) return const ServerVerification.none();
+
+    final status = switch (row['verification_status']) {
+      'verified' => VerificationStatus.verified,
+      'rejected' => VerificationStatus.rejected,
+      _ => VerificationStatus.pending,
+    };
+    return ServerVerification(
+      exists: true,
+      status: status,
+      code: (row['unique_server_id'] ?? '') as String,
+      cin: (row['id_number_hash'] ?? '') as String,
+      hasRecto: row['id_card_url'] != null,
+      hasVerso: row['id_card_back_url'] != null,
+      hasSelfie: row['selfie_url'] != null,
+    );
+  }
+
+  /// Flux de l'état de vérification : l'écran d'attente bascule tout seul dès
+  /// que l'équipe Guesto approuve ou refuse.
+  ///
+  /// ⚠️ On n'utilise PAS `.stream()` sur `servers` : cette table n'est pas dans
+  /// la publication `supabase_realtime` (cf. schema.sql), donc le flux
+  /// n'émettrait jamais et l'écran resterait bloqué sur son indicateur de
+  /// chargement. On émet donc une première valeur immédiatement, puis on
+  /// interroge la fiche à intervalle régulier — robuste quelle que soit la
+  /// configuration Realtime du projet.
+  Stream<ServerVerification> verificationStream({
+    Duration every = const Duration(seconds: 6),
+  }) async* {
+    yield await _safeVerification();
+    while (true) {
+      await Future<void>.delayed(every);
+      final v = await _safeVerification();
+      yield v;
+      // Décision rendue : plus rien à surveiller.
+      if (v.isVerified) return;
+    }
+  }
+
+  /// `myVerification()` qui ne jette jamais (réseau coupé, RLS…) : l'écran
+  /// d'attente doit toujours pouvoir s'afficher.
+  Future<ServerVerification> _safeVerification() async {
+    try {
+      return await myVerification();
+    } catch (_) {
+      return const ServerVerification.none();
+    }
+  }
+
+  /// Envoie une pièce dans le bucket privé `id-cards`.
+  /// Le chemin DOIT commencer par l'uuid du serveur : la policy storage
+  /// « id-cards : serveur upload dans son dossier » l'exige.
+  /// [kind] ∈ {recto, verso, selfie}. Retourne le chemin stocké.
+  Future<String> uploadIdDocument({
+    required String kind,
+    required Uint8List bytes,
+    String extension = 'jpg',
+  }) async {
+    final me = Session.serverId;
+    if (me == null) throw Exception('Session expirée — reconnectez-vous.');
+    final path = '$me/$kind.$extension';
+    await _db.storage.from('id-cards').uploadBinary(
+          path,
+          bytes,
+          fileOptions: const FileOptions(upsert: true),
+        );
+    return path;
+  }
+
+  /// Enregistre les documents sur la fiche serveur et (re)met la demande en
+  /// attente de contrôle par l'équipe Guesto. Le statut lui-même n'est
+  /// modifiable que par l'admin (trigger guard_server_verification) — on ne le
+  /// repositionne à 'pending' que lors d'un renvoi après refus, ce que la base
+  /// autorise puisque c'est l'admin qui l'avait passé à 'rejected'.
+  Future<void> submitVerification({
+    required String rectoPath,
+    required String versoPath,
+    required String selfiePath,
+  }) async {
+    final me = Session.serverId;
+    if (me == null) throw Exception('Session expirée — reconnectez-vous.');
+    await _db.from('servers').update({
+      'id_card_url': rectoPath,
+      'id_card_back_url': versoPath,
+      'selfie_url': selfiePath,
+      'submitted_at': DateTime.now().toUtc().toIso8601String(),
+    }).eq('id', me);
   }
 
   // ---------------------------------------------------------------------------
@@ -435,11 +626,14 @@ class ServerRepo {
     final me = Session.serverId!;
     final rows = await _db
         .from('notifications')
-        .select('kind, title, body, is_read, created_at')
+        .select('kind, title, body, is_read, created_at, meta')
         .eq('profile_id', me)
         .order('created_at', ascending: false)
         .limit(40);
     return rows.map<AppNotification>((n) {
+      // `meta` porte order_id/table_id pour les alertes de commande
+      // (cf. supabase/order-notifications.sql).
+      final meta = (n['meta'] as Map?) ?? const {};
       return AppNotification(
         title: (n['title'] ?? '') as String,
         body: (n['body'] ?? '') as String,
@@ -452,8 +646,21 @@ class ServerRepo {
           _ => NotifKind.system,
         },
         unread: !((n['is_read'] ?? false) as bool),
+        orderId: meta['order_id'] as String?,
       );
     }).toList();
+  }
+
+  /// Flux temps réel des notifications du serveur (la table `notifications`
+  /// est publiée en Realtime — cf. schema.sql).
+  Stream<List<AppNotification>> notificationsStream() {
+    final me = Session.serverId;
+    if (me == null) return Stream.value(const <AppNotification>[]);
+    return _db
+        .from('notifications')
+        .stream(primaryKey: ['id'])
+        .eq('profile_id', me)
+        .asyncMap((_) => notifications());
   }
 
   Future<void> markAllNotificationsRead() async {
@@ -705,6 +912,91 @@ extension _OrderTableId on Order {
   static final _ids = Expando<String>();
   String? get _tableId => _ids[this];
   set _tableId(String? v) => _ids[this] = v;
+}
+
+/// Revenu généré par le serveur sur une période (écran Performance).
+class RevenueStats {
+  /// Total encaissé sur la période, en TND.
+  final double total;
+
+  /// Évolution en % vs la période précédente de même durée.
+  final double changePct;
+
+  /// Montant par jour, du plus ancien au plus récent.
+  final List<double> perDay;
+  final int days;
+
+  const RevenueStats({
+    required this.total,
+    required this.changePct,
+    required this.perDay,
+    required this.days,
+  });
+
+  RevenueStats.empty(this.days)
+      : total = 0,
+        changePct = 0,
+        perDay = const [];
+
+  /// Hauteurs normalisées 0→1 pour l'histogramme (0 si aucune vente).
+  List<double> get bars {
+    if (perDay.isEmpty) return List<double>.filled(days, 0);
+    final max = perDay.reduce((a, b) => a > b ? a : b);
+    if (max <= 0) return List<double>.filled(perDay.length, 0);
+    return perDay.map((v) => v / max).toList();
+  }
+
+  /// Libellé court du jour de la semaine, aligné sur `perDay`.
+  List<String> dayLabels() {
+    const names = ['L', 'M', 'M', 'J', 'V', 'S', 'D'];
+    final now = DateTime.now();
+    final start = DateTime(now.year, now.month, now.day)
+        .subtract(Duration(days: days - 1));
+    return List.generate(days, (i) {
+      final d = start.add(Duration(days: i));
+      return names[(d.weekday - 1) % 7];
+    });
+  }
+}
+
+/// État du dossier de vérification d'identité d'un serveur.
+class ServerVerification {
+  /// false = aucune fiche `servers` (compte créé sans dossier).
+  final bool exists;
+  final VerificationStatus status;
+
+  /// Code SRV-XXXX — n'a de valeur qu'une fois `verified`.
+  final String code;
+  final String cin;
+  final bool hasRecto;
+  final bool hasVerso;
+  final bool hasSelfie;
+
+  const ServerVerification({
+    required this.exists,
+    required this.status,
+    required this.code,
+    required this.cin,
+    required this.hasRecto,
+    required this.hasVerso,
+    required this.hasSelfie,
+  });
+
+  const ServerVerification.none()
+      : exists = false,
+        status = VerificationStatus.pending,
+        code = '',
+        cin = '',
+        hasRecto = false,
+        hasVerso = false,
+        hasSelfie = false;
+
+  bool get isVerified => status == VerificationStatus.verified;
+  bool get isRejected => status == VerificationStatus.rejected;
+
+  /// Les 3 pièces ont été envoyées et attendent le contrôle de l'équipe Guesto.
+  bool get awaitingReview =>
+      exists && !isVerified && hasRecto && hasVerso && hasSelfie;
 }
 
 /// Catégorie du menu (écran « Ouvrir le menu » du serveur).

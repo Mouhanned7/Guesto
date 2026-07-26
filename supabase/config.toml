@@ -1,0 +1,26 @@
+# ============================================================
+# Configuration du projet Supabase (CLI)
+# ------------------------------------------------------------
+# Sert au déploiement des Edge Functions depuis le poste de dev :
+#
+#   npx supabase login
+#   npx supabase link --project-ref jrbirsjowuktpvaympgr
+#   npx supabase functions deploy push-notification
+#
+# ============================================================
+
+project_id = "jrbirsjowuktpvaympgr"
+
+# ------------------------------------------------------------
+# Edge Function d'envoi des notifications push (OneSignal).
+# ------------------------------------------------------------
+# verify_jwt = false : la fonction est appelée par un TRIGGER de la base
+# (push-webhook.sql), pas par un utilisateur connecté — il n'y a donc aucun
+# jeton d'utilisateur à valider. Laisser la vérification active ferait
+# répondre 401 à chaque appel, et aucune notification ne partirait.
+#
+# Ce n'est pas une faille : la fonction ne lit que le corps de la requête et
+# n'expose aucune donnée. La clé REST OneSignal, elle, reste dans les secrets
+# du projet.
+[functions.push-notification]
+verify_jwt = false

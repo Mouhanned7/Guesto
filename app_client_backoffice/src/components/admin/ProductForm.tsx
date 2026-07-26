@@ -4,6 +4,7 @@ import { useActionState, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { colors } from "@/lib/theme";
+import { compressFileInput } from "@/lib/image-utils";
 import { saveProduct, deleteProduct, type ActionState } from "@/lib/admin-actions";
 import type { AdminCategory, AdminProduct } from "@/data/admin";
 
@@ -144,7 +145,13 @@ function MediaList({
   );
   useEffect(() => () => previews.forEach((p) => URL.revokeObjectURL(p.url)), [previews]);
 
-  const syncFiles = () => setFiles(Array.from(fileRef.current?.files ?? []));
+  // Les photos sont réduites AVANT d'entrer dans le formulaire : une photo de
+  // téléphone (8-12 Mo) tombe à quelques centaines de Ko, l'envoi passe sans
+  // buter sur la taille de requête. Les vidéos ne sont pas touchées.
+  const syncFiles = async () => {
+    if (kind === "image") await compressFileInput(fileRef.current);
+    setFiles(Array.from(fileRef.current?.files ?? []));
+  };
   const removeFile = (idx: number) => {
     if (!fileRef.current) return;
     const dt = new DataTransfer();
@@ -263,7 +270,9 @@ export default function ProductForm({
 
   useEffect(() => () => { if (coverFile) URL.revokeObjectURL(coverFile.url); }, [coverFile]);
 
-  const onCoverFile = () => {
+  const onCoverFile = async () => {
+    // Photo principale : réduite avant l'envoi (cf. syncFiles).
+    await compressFileInput(coverFileRef.current);
     const f = coverFileRef.current?.files?.[0];
     if (coverFile) URL.revokeObjectURL(coverFile.url);
     setCoverFile(f ? { name: f.name, url: URL.createObjectURL(f) } : null);

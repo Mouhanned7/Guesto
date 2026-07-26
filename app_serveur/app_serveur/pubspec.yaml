@@ -41,6 +41,16 @@ dependencies:
   # Backend Supabase (auth, base PostgreSQL, Realtime) — App Serveur dynamique.
   supabase_flutter: ^2.8.0
 
+  # Capture des pièces d'identité (CIN recto/verso + selfie) pour la
+  # vérification du compte serveur par l'équipe Guesto.
+  image_picker: ^1.1.2
+
+  # Notifications push (nouvelle commande, encaissement, vérification
+  # d'identité) — envoyées par l'Edge Function `push-notification`.
+  # Version figée (recommandation OneSignal : pas de plage de versions, le SDK
+  # embarque du code natif qui doit rester aligné avec la configuration iOS).
+  onesignal_flutter: 5.6.6
+
 dev_dependencies:
   flutter_test:
     sdk: flutter

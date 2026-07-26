@@ -53,11 +53,20 @@ class AppNotification {
   final String timeAgo;
   final NotifKind kind;
   final bool unread;
+
+  /// Commande concernée (colonne `meta->>order_id`), quand la notification en
+  /// vise une : permet d'ouvrir directement le détail pour confirmer vite.
+  final String? orderId;
+
   const AppNotification({
     required this.title,
     required this.body,
     required this.timeAgo,
     required this.kind,
     this.unread = false,
+    this.orderId,
   });
+
+  /// Une action « Voir la commande » a-t-elle un sens ici ?
+  bool get hasOrder => orderId != null && orderId!.isNotEmpty;
 }

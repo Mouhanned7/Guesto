@@ -64,11 +64,11 @@ export default async function HistoryPage() {
               <Icon name="clock" size={38} color={colors.brand} />
             </div>
             <div style={{ font: "700 18px var(--font)", color: colors.ink, marginBottom: 8 }}>
-              {currentUser.isGuest ? "Retrouvez vos visites ici" : "Aucune visite pour le moment"}
+              {currentUser.isGuest ? "Retrouvez vos achats ici" : "Aucun achat pour le moment"}
             </div>
             <div style={{ font: "400 14px var(--font)", color: colors.inkMute, marginBottom: 24, lineHeight: 1.5 }}>
               {currentUser.isGuest
-                ? "Connectez-vous avec Google pour retrouver vos visites et vos points."
+                ? "Connectez-vous avec Google pour retrouver vos achats et vos points."
                 : "Votre première commande apparaîtra ici."}
             </div>
             <Link

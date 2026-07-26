@@ -60,6 +60,11 @@
 			</array>
 		</dict>
 	</dict>
+	<!-- Vérification d'identité : photo de la CIN (recto/verso) + selfie. -->
+	<key>NSCameraUsageDescription</key>
+	<string>Guesto utilise l'appareil photo pour photographier votre carte d'identité et votre selfie de vérification.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Guesto accède à vos photos pour joindre votre carte d'identité à votre demande de vérification.</string>
 	<key>UIApplicationSupportsIndirectInputEvents</key>
 	<true/>
 	<key>UILaunchStoryboardName</key>

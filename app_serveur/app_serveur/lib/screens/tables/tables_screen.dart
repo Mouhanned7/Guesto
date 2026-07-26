@@ -3,7 +3,7 @@ import 'package:app_serveur/data/server_repository.dart';
 import 'package:app_serveur/models/models.dart';
 import 'package:app_serveur/theme/app_colors.dart';
 import 'package:app_serveur/widgets/widgets.dart';
-import 'package:app_serveur/screens/orders/order_detail_screen.dart';
+import 'package:app_serveur/screens/orders/table_orders_screen.dart';
 
 /// Onglet « Tables » — plan de salle temps réel du serveur (données Supabase).
 class TablesScreen extends StatefulWidget {
@@ -186,12 +186,14 @@ class _TablesScreenState extends State<TablesScreen> {
       borderRadius: BorderRadius.circular(18),
       child: InkWell(
         borderRadius: BorderRadius.circular(18),
-        onTap: t.activeOrderId == null
-            ? null
-            : () => Navigator.push(
-                  context,
-                  MaterialPageRoute(builder: (_) => OrderDetailScreen(orderId: t.activeOrderId!)),
-                ),
+        // Une table s'ouvre TOUJOURS sur la liste de ses commandes (avec
+        // filtres) — y compris libre, pour consulter son historique.
+        onTap: () => Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => TableOrdersScreen(tableId: t.id, tableLabel: t.label),
+          ),
+        ),
         child: Padding(
           padding: const EdgeInsets.all(11),
           child: Column(

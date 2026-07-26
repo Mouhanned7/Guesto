@@ -2,6 +2,8 @@ import Link from "next/link";
 import { getAllServers, isBackofficeSchemaReady } from "@/data/superadmin";
 import { reviewServerIdentity } from "@/lib/superadmin-actions";
 import { colors } from "@/lib/theme";
+import CreateServerAccount from "@/components/superadmin/CreateServerAccount";
+import AccountCredentials from "@/components/superadmin/AccountCredentials";
 
 const ACCENT = "#8A4FBE";
 
@@ -42,6 +44,8 @@ export default async function SuperServersPage({
         {servers.length} inscrit{servers.length > 1 ? "s" : ""} · {pending} identité{pending > 1 ? "s" : ""} à vérifier
       </div>
 
+      <CreateServerAccount />
+
       {/* filtres */}
       <div style={{ display: "flex", gap: 10, marginTop: 22 }}>
         <Link href="/superadmin/serveurs" style={chip(!filter)}>Tous</Link>
@@ -76,13 +80,35 @@ export default async function SuperServersPage({
                 {s.activeTeams.map((t) => (
                   <span key={t} style={{ padding: "4px 10px", borderRadius: 9, background: "#F5EEF9", color: ACCENT, font: "600 11px var(--font)" }}>{t}</span>
                 ))}
-                <div style={{ flex: 1 }} />
-                {s.idCardUrl ? (
-                  <a href={s.idCardUrl} target="_blank" rel="noreferrer" style={{ font: "600 12px var(--font)", color: ACCENT }}>
-                    Voir la pièce d&apos;identité ↗
-                  </a>
-                ) : (
-                  <span style={{ font: "500 11px var(--font)", color: "#B0A8AE" }}>Pièce d&apos;identité non accessible</span>
+              </div>
+
+              {/* pièces d'identité envoyées depuis l'App Serveur — à contrôler
+                  avant d'approuver (CIN recto/verso + selfie). */}
+              <div style={{ marginTop: 12, display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                <span style={{ font: "500 11px var(--font)", color: "#9A9299" }}>PIÈCES :</span>
+                {([
+                  ["CIN recto", s.idCardUrl],
+                  ["CIN verso", s.idCardBackUrl],
+                  ["Selfie", s.selfieUrl],
+                ] as const).map(([label, url]) =>
+                  url ? (
+                    <a
+                      key={label}
+                      href={url}
+                      target="_blank"
+                      rel="noreferrer"
+                      style={{ padding: "5px 11px", borderRadius: 9, background: "#F5EEF9", color: ACCENT, font: "600 11px var(--font)" }}
+                    >
+                      {label} ↗
+                    </a>
+                  ) : (
+                    <span
+                      key={label}
+                      style={{ padding: "5px 11px", borderRadius: 9, background: "#F5F3F1", color: "#B0A8AE", font: "600 11px var(--font)" }}
+                    >
+                      {label} — manquant
+                    </span>
+                  ),
                 )}
               </div>
 
@@ -113,6 +139,8 @@ export default async function SuperServersPage({
                   </button>
                 </form>
               )}
+
+              <AccountCredentials userId={s.id} email={s.email} kind="server" label={s.name} />
             </div>
           );
         })}

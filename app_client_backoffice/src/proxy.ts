@@ -71,7 +71,37 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
   // du token se joue ici.
   const {
     data: { user },
+    error: authError,
   } = await supabase.auth.getUser();
+
+  // Session irrécupérable : le jeton d'accès ET le refresh token sont périmés
+  // (onglet resté ouvert plusieurs jours, session anonyme expirée, compte
+  // supprimé…). Le cookie survit et empoisonne CHAQUE requête suivante, qui
+  // échoue en « JWT expired » — l'app entière semble cassée.
+  //
+  // On purge donc les cookies Supabase pour repartir propre : le client
+  // redevient un simple visiteur (une nouvelle session anonyme sera créée au
+  // premier ajout au panier) et le staff est renvoyé vers sa page de
+  // connexion par les gardes ci-dessous.
+  if (authError && !user) {
+    const cleaned = NextResponse.next({ request });
+    request.cookies
+      .getAll()
+      .filter((c) => c.name.startsWith("sb-"))
+      .forEach((c) => cleaned.cookies.delete(c.name));
+
+    if (isAdminRoute && !isLoginRoute) {
+      const to = NextResponse.redirect(new URL("/admin/login", request.url));
+      cleaned.cookies.getAll().forEach((c) => to.cookies.set(c));
+      return to;
+    }
+    if (isSuperRoute && !isSuperLogin) {
+      const to = NextResponse.redirect(new URL("/superadmin/login", request.url));
+      cleaned.cookies.getAll().forEach((c) => to.cookies.set(c));
+      return to;
+    }
+    return cleaned;
+  }
 
   const redirectTo = (path: string) => {
     const response = NextResponse.redirect(new URL(path, request.url));

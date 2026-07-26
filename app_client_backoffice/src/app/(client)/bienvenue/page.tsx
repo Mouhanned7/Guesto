@@ -55,23 +55,24 @@ export default async function WelcomePage() {
         }}
       />
 
-      {/* Badge de marque : carte blanche + logo « contain » + nom → lisible
-          comme un LOGO, distinct des bulles de plats (cercles photo pleine image). */}
+      <div style={{ position: "relative", zIndex: 5 }}>
+        <StatusBar time="10:40" color="#fff" />
+      </div>
+
+      {/* Badge de marque : carte blanche + logo « contain » seul (sans le nom,
+          déjà affiché dans le titre « Bienvenue chez … »). Dans le FLUX (sous
+          la safe-area, au-dessus des bulles) : aucun chevauchement avec
+          l'encoche ni avec les bulles, quelle que soit la taille d'écran. */}
       <div
         style={{
-          position: "absolute",
-          left: "50%",
-          top: 44,
-          transform: "translateX(-50%)",
+          position: "relative",
           zIndex: 6,
-          display: "flex",
-          alignItems: "center",
-          gap: 10,
-          padding: "7px 15px 7px 7px",
+          alignSelf: "center",
+          margin: "10px 0 4px",
+          padding: 7,
           background: "rgba(255,255,255,.96)",
           borderRadius: 18,
           boxShadow: "0 10px 26px rgba(0,0,0,.45)",
-          maxWidth: "80%",
         }}
       >
         {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -79,30 +80,14 @@ export default async function WelcomePage() {
           src={restaurant.logo}
           alt={restaurant.name}
           style={{
-            width: 42,
-            height: 42,
+            width: 46,
+            height: 46,
             objectFit: "contain",
-            borderRadius: 11,
+            borderRadius: 12,
             background: "#fff",
-            flex: "0 0 auto",
+            display: "block",
           }}
         />
-        <span
-          style={{
-            font: "800 16px var(--font)",
-            color: "#15100c",
-            whiteSpace: "nowrap",
-            overflow: "hidden",
-            textOverflow: "ellipsis",
-            paddingRight: 2,
-          }}
-        >
-          {restaurant.name}
-        </span>
-      </div>
-
-      <div style={{ position: "relative", zIndex: 5 }}>
-        <StatusBar time="10:40" color="#fff" />
       </div>
 
       {/* bulles flottantes = les produits les plus demandés (dynamique) */}

@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:app_serveur/data/server_repository.dart';
 import 'package:app_serveur/models/models.dart';
 import 'package:app_serveur/theme/app_colors.dart';
@@ -8,6 +9,7 @@ import 'package:app_serveur/screens/messages/messages_screen.dart';
 import 'package:app_serveur/screens/points/points_screen.dart';
 import 'package:app_serveur/screens/notifications/notifications_screen.dart';
 import 'package:app_serveur/screens/stats/stats_screen.dart';
+import 'package:app_serveur/screens/orders/order_detail_screen.dart';
 
 /// Bottom-nav de la maquette : Tables / Messages / Points / Alertes / Stats.
 class MainShell extends StatefulWidget {
@@ -39,7 +41,10 @@ class _MainShellState extends State<MainShell> {
     if (!_firstBatch) {
       final fresh = pending.where((o) => !_seenPending.contains(o.id)).toList();
       for (final o in fresh) {
-        _notify('Nouvelle commande · ${o.tableLabel} · ${o.itemCount} article${o.itemCount > 1 ? 's' : ''}');
+        _notify(
+          'Nouvelle commande · ${o.tableLabel} · ${o.itemCount} article${o.itemCount > 1 ? 's' : ''}',
+          orderId: o.id,
+        );
       }
     }
     _seenPending
@@ -49,17 +54,41 @@ class _MainShellState extends State<MainShell> {
     if (mounted) setState(() => _pendingCount = pending.length);
   }
 
-  void _notify(String message) {
+  /// Alerte « nouvelle commande ». Avec [orderId], le bouton « Voir » ouvre
+  /// DIRECTEMENT le détail de la commande : le serveur la confirme en deux
+  /// taps, sans avoir à la retrouver dans le plan de salle.
+  void _notify(String message, {String? orderId}) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
+
+    // Alerte SONORE + VIBRATION : le téléphone du serveur est souvent en
+    // poche ou posé sur une console — un bandeau visuel seul passe inaperçu
+    // en plein service. On utilise les retours natifs du système (aucun
+    // fichier audio à embarquer, volume géré par l'OS).
+    SystemSound.play(SystemSoundType.alert);
+    HapticFeedback.heavyImpact();
+
+    final messenger = ScaffoldMessenger.of(context);
+    messenger.showSnackBar(
       SnackBar(
         content: Text(message),
         backgroundColor: AppColors.brand,
         behavior: SnackBarBehavior.floating,
+        duration: const Duration(seconds: 6),
         action: SnackBarAction(
           label: 'Voir',
           textColor: Colors.white,
-          onPressed: () => setState(() => _index = 0),
+          onPressed: () {
+            messenger.hideCurrentSnackBar();
+            if (orderId == null) {
+              setState(() => _index = 0); // repli : plan de salle
+              return;
+            }
+            Navigator.of(context).push(
+              MaterialPageRoute(
+                builder: (_) => OrderDetailScreen(orderId: orderId),
+              ),
+            );
+          },
         ),
       ),
     );

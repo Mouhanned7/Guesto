@@ -1,4 +1,5 @@
 import PhoneFrame from "@/components/device/PhoneFrame";
+import OneSignalProvider from "@/components/push/OneSignalProvider";
 import { ToastProvider } from "@/components/ui/Toast";
 import { FONT_CSS } from "@/lib/theme";
 import { getRestaurant } from "@/data/restaurant";
@@ -27,6 +28,8 @@ export default async function ClientLayout({
   return (
     <PhoneFrame>
       <div style={{ position: "absolute", inset: 0, fontFamily: "var(--font)", ...themeVars }}>
+        {/* Push « états de commande » : confirmée → en préparation → servie → payée. */}
+        <OneSignalProvider />
         <ToastProvider>{children}</ToastProvider>
       </div>
     </PhoneFrame>

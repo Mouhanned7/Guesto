@@ -5,10 +5,11 @@ import 'package:app_serveur/models/models.dart';
 import 'package:app_serveur/data/server_repository.dart';
 import 'package:app_serveur/screens/orders/history_screen.dart';
 
-/// Données agrégées de l'écran Stats (profil + compteurs + avis).
+/// Données agrégées de l'écran Stats (profil + compteurs + revenu + avis).
 typedef _StatsData = ({
   ServerProfile? profile,
   ({int today, int week, int total, int served, int inProgress}) stats,
+  RevenueStats revenue,
   List<Review> reviews,
 });
 
@@ -23,13 +24,16 @@ class StatsScreen extends StatefulWidget {
 class _StatsScreenState extends State<StatsScreen> {
   late Future<_StatsData> _future;
 
+  /// Période du revenu : 7 jours (semaine) ou 30 jours (mois).
+  int _days = 7;
+
   @override
   void initState() {
     super.initState();
     _future = _load();
   }
 
-  /// Charge le profil, les compteurs de commandes et les avis. Toute erreur est
+  /// Charge le profil, les compteurs, le revenu et les avis. Toute erreur est
   /// absorbée silencieusement (valeurs à 0 / listes vides).
   Future<_StatsData> _load() async {
     final repo = ServerRepo.instance;
@@ -40,13 +44,26 @@ class _StatsScreenState extends State<StatsScreen> {
       ).catchError(
         (_) => (today: 0, week: 0, total: 0, served: 0, inProgress: 0),
       ),
+      repo
+          .revenueStats(days: _days)
+          .then<RevenueStats>((r) => r)
+          .catchError((_) => RevenueStats.empty(_days)),
       repo.reviews().then<List<Review>>((r) => r).catchError((_) => <Review>[]),
     ]);
     return (
       profile: results[0] as ServerProfile?,
       stats: results[1] as ({int today, int week, int total, int served, int inProgress}),
-      reviews: results[2] as List<Review>,
+      revenue: results[2] as RevenueStats,
+      reviews: results[3] as List<Review>,
     );
+  }
+
+  void _setPeriod(int days) {
+    if (days == _days) return;
+    setState(() {
+      _days = days;
+      _future = _load();
+    });
   }
 
   @override
@@ -60,13 +77,14 @@ class _StatsScreenState extends State<StatsScreen> {
               padding: const EdgeInsets.fromLTRB(24, 18, 24, 0),
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: const [
-                  Text('Performance', style: TextStyle(fontSize: 23, fontWeight: FontWeight.w700, color: AppColors.textPrimary)),
+                children: [
+                  const Text('Performance', style: TextStyle(fontSize: 23, fontWeight: FontWeight.w700, color: AppColors.textPrimary)),
+                  // Sélecteur de période réel : recharge les chiffres.
                   Row(
                     children: [
-                      Text('Cette semaine', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: AppColors.textMuted)),
-                      SizedBox(width: 5),
-                      Icon(Icons.keyboard_arrow_down, size: 17, color: AppColors.textMuted),
+                      _periodChip('7 j', 7),
+                      const SizedBox(width: 7),
+                      _periodChip('30 j', 30),
                     ],
                   ),
                 ],
@@ -86,12 +104,13 @@ class _StatsScreenState extends State<StatsScreen> {
                       (today: 0, week: 0, total: 0, served: 0, inProgress: 0);
                   final profile = data?.profile;
                   final reviews = data?.reviews ?? const <Review>[];
+                  final revenue = data?.revenue ?? RevenueStats.empty(_days);
                   return SingleChildScrollView(
                     padding: const EdgeInsets.only(bottom: 20),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        _revenueCard(),
+                        _revenueCard(revenue),
                         _myOrders(context, stats),
                         _smallStats(profile),
                         if (reviews.isNotEmpty) ...[
@@ -120,11 +139,39 @@ class _StatsScreenState extends State<StatsScreen> {
     );
   }
 
-  // ---- carte revenu + mini bar chart (décoratif) --------------------------
-  Widget _revenueCard() {
-    const bars = [
-      (0.42, false), (0.58, false), (0.50, false), (0.74, true), (0.64, false), (0.88, true), (1.0, true),
-    ];
+  /// Chip de période (7 j / 30 j) — recharge réellement les données.
+  Widget _periodChip(String label, int days) {
+    final on = days == _days;
+    return Material(
+      color: on ? AppColors.brand : AppColors.surface,
+      borderRadius: BorderRadius.circular(11),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(11),
+        onTap: () => _setPeriod(days),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 7),
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              color: on ? Colors.white : AppColors.textMuted,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  // ---- carte revenu : chiffres RÉELS du serveur + histogramme par jour -----
+  Widget _revenueCard(RevenueStats revenue) {
+    final bars = revenue.bars;
+    final labels = revenue.dayLabels();
+    final change = revenue.changePct;
+    final positive = change >= 0;
+    // Au-delà d'une semaine, l'axe des jours devient illisible : on le masque.
+    final showLabels = bars.length <= 10;
+
     return Container(
       margin: const EdgeInsets.fromLTRB(24, 16, 24, 0),
       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 18),
@@ -132,40 +179,83 @@ class _StatsScreenState extends State<StatsScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text('Revenu généré', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: AppColors.textMuted)),
+          Text(
+            'Revenu généré · ${revenue.days} derniers jours',
+            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: AppColors.textMuted),
+          ),
           const SizedBox(height: 4),
           Row(
             crossAxisAlignment: CrossAxisAlignment.end,
-            children: const [
-              Text('\$4,820', style: TextStyle(fontSize: 34, fontWeight: FontWeight.w800, color: Colors.white, height: 1.1)),
-              SizedBox(width: 9),
-              Padding(
-                padding: EdgeInsets.only(bottom: 5),
-                child: Text('+18%', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.success)),
+            children: [
+              Text(
+                '${revenue.total.toStringAsFixed(revenue.total >= 1000 ? 0 : 2)} DT',
+                style: const TextStyle(fontSize: 32, fontWeight: FontWeight.w800, color: Colors.white, height: 1.1),
               ),
+              const SizedBox(width: 9),
+              if (revenue.total > 0 || change != 0)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 5),
+                  child: Text(
+                    '${positive ? '+' : ''}${change.toStringAsFixed(0)}%',
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: positive ? AppColors.success : AppColors.danger,
+                    ),
+                  ),
+                ),
             ],
           ),
           const SizedBox(height: 14),
-          SizedBox(
-            height: 64,
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                for (final (h, hot) in bars) ...[
-                  Expanded(
-                    child: Container(
-                      height: 64 * h,
-                      decoration: BoxDecoration(
-                        color: hot ? AppColors.brand : const Color(0xFF252C35),
-                        borderRadius: BorderRadius.circular(6),
+          if (revenue.total == 0)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 18),
+              child: Text(
+                'Aucune commande encaissée sur la période.',
+                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: AppColors.textFaint),
+              ),
+            )
+          else ...[
+            SizedBox(
+              height: 64,
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  for (var i = 0; i < bars.length; i++) ...[
+                    Expanded(
+                      child: Container(
+                        // Hauteur minimale pour qu'un jour sans vente reste visible.
+                        height: (64 * bars[i]).clamp(4.0, 64.0),
+                        decoration: BoxDecoration(
+                          // Le jour le plus fort de la période est mis en avant.
+                          color: bars[i] >= 0.999 ? AppColors.brand : const Color(0xFF252C35),
+                          borderRadius: BorderRadius.circular(6),
+                        ),
                       ),
                     ),
-                  ),
-                  if ((h, hot) != bars.last) const SizedBox(width: 9),
+                    if (i < bars.length - 1) const SizedBox(width: 6),
+                  ],
                 ],
-              ],
+              ),
             ),
-          ),
+            if (showLabels) ...[
+              const SizedBox(height: 7),
+              Row(
+                children: [
+                  for (var i = 0; i < labels.length; i++) ...[
+                    Expanded(
+                      child: Text(
+                        labels[i],
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w500, color: AppColors.textFaint),
+                      ),
+                    ),
+                    if (i < labels.length - 1) const SizedBox(width: 6),
+                  ],
+                ],
+              ),
+            ],
+          ],
         ],
       ),
     );

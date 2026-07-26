@@ -4,6 +4,7 @@ import { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { colors } from "@/lib/theme";
 import { updateClientProfile } from "@/lib/client-auth-actions";
+import { downscaleImage } from "@/lib/image-utils";
 import { useToast } from "@/components/ui/Toast";
 
 /**
@@ -12,6 +13,7 @@ import { useToast } from "@/components/ui/Toast";
  * - Tap sur le nom → champ éditable.
  * Un bouton « Enregistrer » apparaît dès qu'il y a un changement.
  */
+
 export default function ProfileIdentity({
   name,
   email,
@@ -32,11 +34,15 @@ export default function ProfileIdentity({
 
   const dirty = file !== null || nameValue.trim() !== name;
 
-  const onPick = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const onPick = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const f = e.target.files?.[0];
     if (!f) return;
-    setFile(f);
-    setPreview(URL.createObjectURL(f));
+    // Les photos de téléphone font plusieurs Mo : on réduit à 512px côté
+    // client avant l'envoi (un avatar n'a pas besoin de plus) — l'upload
+    // reste sous la limite des Server Actions et rapide même en 4G.
+    const small = await downscaleImage(f, { maxSide: 512 });
+    setFile(small);
+    setPreview(URL.createObjectURL(small));
   };
 
   const save = () => {

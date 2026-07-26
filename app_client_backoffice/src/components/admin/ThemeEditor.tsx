@@ -2,6 +2,7 @@
 
 import { useActionState, useEffect, useState } from "react";
 import { colors, FONT_CSS } from "@/lib/theme";
+import { compressFileInput } from "@/lib/image-utils";
 import { saveTheme, type ActionState } from "@/lib/admin-actions";
 import type { RestaurantTheme } from "@/data/admin";
 
@@ -149,7 +150,9 @@ export default function ThemeEditor({ initial }: { initial: RestaurantTheme }) {
                   name="logoFile"
                   accept="image/*"
                   style={{ display: "none" }}
-                  onChange={(e) => {
+                  onChange={async (e) => {
+                    // Logo réduit avant envoi (cf. lib/image-utils).
+                    await compressFileInput(e.target, { maxSide: 512 });
                     const f = e.target.files?.[0];
                     if (f) setLogoPreview(URL.createObjectURL(f));
                   }}
