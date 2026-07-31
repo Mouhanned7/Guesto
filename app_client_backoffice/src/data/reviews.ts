@@ -11,7 +11,9 @@ export async function getDishReviews(productId: string): Promise<Review[]> {
     .select("id, author_name, avatar_url, rating, comment, created_at")
     .eq("product_id", productId)
     .order("created_at", { ascending: false })
-    .limit(10);
+    // La fiche produit n'en affiche que 3 ; « Voir plus » déroule le reste sans
+    // second aller-retour. 50 borne le poids de la page sur un plat très noté.
+    .limit(50);
 
   if (error) throw new Error(`Chargement des avis impossible : ${error.message}`);
 

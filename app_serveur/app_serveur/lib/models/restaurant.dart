@@ -47,11 +47,11 @@ enum TableStatus { free, seated, ordering, awaitingPayment }
 
 extension TableStatusX on TableStatus {
   String get label => switch (this) {
-        TableStatus.free => 'Libre',
-        TableStatus.seated => 'Occupée',
-        TableStatus.ordering => 'Commande',
-        TableStatus.awaitingPayment => 'À encaisser',
-      };
+    TableStatus.free => 'Libre',
+    TableStatus.seated => 'Occupée',
+    TableStatus.ordering => 'Commande',
+    TableStatus.awaitingPayment => 'À encaisser',
+  };
 }
 
 class TableModel {

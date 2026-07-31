@@ -4,9 +4,10 @@ import LoginForm from "@/components/admin/LoginForm";
 
 export default function OwnerLoginPage() {
   return (
-    <div style={{ display: "flex", height: "100dvh", fontFamily: "var(--font)", overflow: "hidden" }}>
-      {/* brand panel */}
-      <div style={{ flex: "0 0 46%", position: "relative", background: "#17131C", overflow: "hidden" }}>
+    <div className="login-split" style={{ display: "flex", height: "100dvh", fontFamily: "var(--font)", overflow: "hidden" }}>
+      {/* Panneau de marque — masqué sur mobile (cf. .login-brand) : à 46 % de
+          largeur il écrasait le formulaire et hachait le titre mot par mot. */}
+      <div className="login-brand" style={{ flex: "0 0 46%", position: "relative", background: "#17131C", overflow: "hidden" }}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src={IMG.hero} alt="" style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover", opacity: 0.45 }} />
         <div style={{ position: "absolute", inset: 0, background: "linear-gradient(160deg, rgba(244,104,46,.55), rgba(23,19,28,.85))" }} />

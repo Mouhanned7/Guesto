@@ -16,10 +16,18 @@ class AppRadii {
 class AppShadows {
   AppShadows._();
   static List<BoxShadow> card = [
-    BoxShadow(color: Colors.black.withValues(alpha: 0.28), blurRadius: 24, offset: const Offset(0, 10)),
+    BoxShadow(
+      color: Colors.black.withValues(alpha: 0.28),
+      blurRadius: 24,
+      offset: const Offset(0, 10),
+    ),
   ];
   static List<BoxShadow> brand = [
-    BoxShadow(color: AppColors.brand.withValues(alpha: 0.35), blurRadius: 22, offset: const Offset(0, 10)),
+    BoxShadow(
+      color: AppColors.brand.withValues(alpha: 0.35),
+      blurRadius: 22,
+      offset: const Offset(0, 10),
+    ),
   ];
 }
 
@@ -63,11 +71,40 @@ class AppTheme {
 /// Reusable text style helpers (Poppins is applied globally, these set size/weight).
 class AppText {
   AppText._();
-  static const h1 = TextStyle(fontSize: 26, fontWeight: FontWeight.w800, color: AppColors.textPrimary, height: 1.15);
-  static const h2 = TextStyle(fontSize: 21, fontWeight: FontWeight.w700, color: AppColors.textPrimary);
-  static const h3 = TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: AppColors.textPrimary);
-  static const title = TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: AppColors.textPrimary);
-  static const body = TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: AppColors.textSecondary);
-  static const small = TextStyle(fontSize: 12.5, fontWeight: FontWeight.w500, color: AppColors.textMuted);
-  static const tiny = TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: AppColors.textMuted);
+  static const h1 = TextStyle(
+    fontSize: 26,
+    fontWeight: FontWeight.w800,
+    color: AppColors.textPrimary,
+    height: 1.15,
+  );
+  static const h2 = TextStyle(
+    fontSize: 21,
+    fontWeight: FontWeight.w700,
+    color: AppColors.textPrimary,
+  );
+  static const h3 = TextStyle(
+    fontSize: 17,
+    fontWeight: FontWeight.w700,
+    color: AppColors.textPrimary,
+  );
+  static const title = TextStyle(
+    fontSize: 15,
+    fontWeight: FontWeight.w600,
+    color: AppColors.textPrimary,
+  );
+  static const body = TextStyle(
+    fontSize: 14,
+    fontWeight: FontWeight.w500,
+    color: AppColors.textSecondary,
+  );
+  static const small = TextStyle(
+    fontSize: 12.5,
+    fontWeight: FontWeight.w500,
+    color: AppColors.textMuted,
+  );
+  static const tiny = TextStyle(
+    fontSize: 11,
+    fontWeight: FontWeight.w600,
+    color: AppColors.textMuted,
+  );
 }

@@ -1,7 +1,9 @@
 "use server";
 
+import { updateTag } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { scannedRestaurantSlug } from "@/lib/scan-context";
+import { restaurantTag } from "@/data/restaurant";
 
 /**
  * Note de visite : écrit un avis « restaurant » dans la table `ratings`.
@@ -97,6 +99,9 @@ export async function submitRating(
 
   // 2) Note service = note du serveur de la commande.
   await recordServerRating(supabase, restaurant.id, user, orderId, serviceStars, "");
+
+  // La note moyenne/le nb d'avis du résumé restaurant sont en cache Next.
+  updateTag(restaurantTag(await scannedRestaurantSlug()));
 
   return { ok: true };
 }
@@ -218,6 +223,9 @@ export async function submitVisitReview(input: VisitReviewInput): Promise<VisitR
     const { data } = await supabase.rpc("award_review_points", { p_order: input.orderId });
     points = Number(data) || 0;
   }
+
+  // La note moyenne/le nb d'avis du résumé restaurant sont en cache Next.
+  updateTag(restaurantTag(await scannedRestaurantSlug()));
 
   return { ok: true, points };
 }

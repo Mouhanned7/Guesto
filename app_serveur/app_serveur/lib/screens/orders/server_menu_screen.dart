@@ -17,7 +17,9 @@ class ServerMenuScreen extends StatelessWidget {
       body: Column(
         children: [
           DeepHeader(
-            title: tableLabel.isEmpty ? 'Menu' : 'Menu · ${_tableTitle(tableLabel)}',
+            title: tableLabel.isEmpty
+                ? 'Menu'
+                : 'Menu · ${_tableTitle(tableLabel)}',
             subtitle: 'Choisissez une catégorie',
           ),
           Expanded(
@@ -26,13 +28,16 @@ class ServerMenuScreen extends StatelessWidget {
               builder: (context, snap) {
                 if (snap.connectionState == ConnectionState.waiting) {
                   return const Center(
-                      child: CircularProgressIndicator(color: AppColors.brand));
+                    child: CircularProgressIndicator(color: AppColors.brand),
+                  );
                 }
                 final cats = snap.data ?? const [];
                 if (cats.isEmpty) {
                   return const Center(
-                    child: Text('Aucune catégorie au menu',
-                        style: TextStyle(color: AppColors.textMuted)),
+                    child: Text(
+                      'Aucune catégorie au menu',
+                      style: TextStyle(color: AppColors.textMuted),
+                    ),
                   );
                 }
                 return Padding(
@@ -43,9 +48,7 @@ class ServerMenuScreen extends StatelessWidget {
                     mainAxisSpacing: 14,
                     childAspectRatio: 157 / 130,
                     padding: EdgeInsets.zero,
-                    children: [
-                      for (final c in cats) _categoryCard(context, c),
-                    ],
+                    children: [for (final c in cats) _categoryCard(context, c)],
                   ),
                 );
               },
@@ -94,11 +97,14 @@ class ServerMenuScreen extends StatelessWidget {
             Positioned(
               left: 14,
               bottom: 12,
-              child: Text(c.name,
-                  style: const TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w700,
-                      color: Colors.white)),
+              child: Text(
+                c.name,
+                style: const TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
+                  color: Colors.white,
+                ),
+              ),
             ),
           ],
         ),
@@ -130,10 +136,8 @@ class _MenuProductsScreenState extends State<MenuProductsScreen> {
   bool _adding = false;
 
   int get _count => _qty.values.fold(0, (s, q) => s + q);
-  double get _total => _products.fold(
-        0,
-        (s, p) => s + p.price * (_qty[p.id] ?? 0),
-      );
+  double get _total =>
+      _products.fold(0, (s, p) => s + p.price * (_qty[p.id] ?? 0));
 
   Future<void> _submit() async {
     if (_count == 0 || _adding) return;
@@ -151,17 +155,24 @@ class _MenuProductsScreenState extends State<MenuProductsScreen> {
             name: p.name,
             price: p.price,
             image: p.imageUrl,
-            qty: _qty[p.id]!
+            qty: _qty[p.id]!,
           ),
     ];
-    final err = await ServerRepo.instance.addItemsToOrder(widget.orderId!, lines);
+    final err = await ServerRepo.instance.addItemsToOrder(
+      widget.orderId!,
+      lines,
+    );
     if (!mounted) return;
     setState(() => _adding = false);
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-      content: Text(err == null
-          ? '$_count produit(s) ajouté(s) à la commande'
-          : 'Ajout impossible : $err'),
-    ));
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          err == null
+              ? '$_count produit(s) ajouté(s) à la commande'
+              : 'Ajout impossible : $err',
+        ),
+      ),
+    );
     if (err == null) Navigator.of(context).maybePop();
   }
 
@@ -176,8 +187,10 @@ class _MenuProductsScreenState extends State<MenuProductsScreen> {
             subtitle: widget.tableLabel.isEmpty
                 ? 'Ajouter à la commande'
                 : '${_tableTitle(widget.tableLabel)} · ajouter à la commande',
-            trailing:
-                const SquareIconBox(Icons.search, iconColor: AppColors.textMuted),
+            trailing: const SquareIconBox(
+              Icons.search,
+              iconColor: AppColors.textMuted,
+            ),
           ),
           Expanded(
             child: FutureBuilder<List<MenuItem>>(
@@ -185,13 +198,16 @@ class _MenuProductsScreenState extends State<MenuProductsScreen> {
               builder: (context, snap) {
                 if (snap.connectionState == ConnectionState.waiting) {
                   return const Center(
-                      child: CircularProgressIndicator(color: AppColors.brand));
+                    child: CircularProgressIndicator(color: AppColors.brand),
+                  );
                 }
                 _products = snap.data ?? const [];
                 if (_products.isEmpty) {
                   return const Center(
-                    child: Text('Aucun produit dans cette catégorie',
-                        style: TextStyle(color: AppColors.textMuted)),
+                    child: Text(
+                      'Aucun produit dans cette catégorie',
+                      style: TextStyle(color: AppColors.textMuted),
+                    ),
                   );
                 }
                 return ListView.separated(
@@ -206,7 +222,11 @@ class _MenuProductsScreenState extends State<MenuProductsScreen> {
           if (_count > 0)
             Padding(
               padding: EdgeInsets.fromLTRB(
-                  24, 0, 24, MediaQuery.of(context).padding.bottom + 16),
+                24,
+                0,
+                24,
+                MediaQuery.of(context).padding.bottom + 16,
+              ),
               child: Material(
                 color: AppColors.brand,
                 borderRadius: BorderRadius.circular(18),
@@ -222,13 +242,18 @@ class _MenuProductsScreenState extends State<MenuProductsScreen> {
                               width: 22,
                               height: 22,
                               child: CircularProgressIndicator(
-                                  strokeWidth: 2.4, color: Colors.white))
+                                strokeWidth: 2.4,
+                                color: Colors.white,
+                              ),
+                            )
                           : Text(
                               'Ajouter $_count produit${_count > 1 ? 's' : ''} · \$${_total.toStringAsFixed(2)}',
                               style: const TextStyle(
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.w700,
-                                  color: Colors.white)),
+                                fontSize: 16,
+                                fontWeight: FontWeight.w700,
+                                color: Colors.white,
+                              ),
+                            ),
                     ),
                   ),
                 ),
@@ -258,19 +283,25 @@ class _MenuProductsScreenState extends State<MenuProductsScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(p.name,
-                    style: const TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.textPrimary)),
+                Text(
+                  p.name,
+                  style: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.textPrimary,
+                  ),
+                ),
                 if (p.description.isNotEmpty)
-                  Text(p.description,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w500,
-                          color: AppColors.textMuted)),
+                  Text(
+                    p.description,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w500,
+                      color: AppColors.textMuted,
+                    ),
+                  ),
               ],
             ),
           ),
@@ -278,11 +309,14 @@ class _MenuProductsScreenState extends State<MenuProductsScreen> {
           Column(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
-              Text('\$${p.price.toStringAsFixed(2)}',
-                  style: const TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.textPrimary)),
+              Text(
+                '\$${p.price.toStringAsFixed(2)}',
+                style: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.textPrimary,
+                ),
+              ),
               const SizedBox(height: 6),
               qty == 0
                   ? _plusButton(() => setState(() => _qty[p.id] = 1))
@@ -295,50 +329,57 @@ class _MenuProductsScreenState extends State<MenuProductsScreen> {
   }
 
   Widget _plusButton(VoidCallback onTap) => InkWell(
+    borderRadius: BorderRadius.circular(9),
+    onTap: onTap,
+    child: Container(
+      width: 28,
+      height: 28,
+      decoration: BoxDecoration(
+        color: AppColors.brand,
         borderRadius: BorderRadius.circular(9),
-        onTap: onTap,
-        child: Container(
-          width: 28,
-          height: 28,
-          decoration: BoxDecoration(
-              color: AppColors.brand, borderRadius: BorderRadius.circular(9)),
-          child: const Icon(Icons.add, size: 15, color: Colors.white),
-        ),
-      );
+      ),
+      child: const Icon(Icons.add, size: 15, color: Colors.white),
+    ),
+  );
 
   Widget _stepper(MenuItem p, int qty) => Row(
-        children: [
-          _miniBtn(Icons.remove, () {
-            setState(() {
-              final n = qty - 1;
-              if (n <= 0) {
-                _qty.remove(p.id);
-              } else {
-                _qty[p.id] = n;
-              }
-            });
-          }),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 8),
-            child: Text('$qty',
-                style: const TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w700,
-                    color: AppColors.textPrimary)),
+    children: [
+      _miniBtn(Icons.remove, () {
+        setState(() {
+          final n = qty - 1;
+          if (n <= 0) {
+            _qty.remove(p.id);
+          } else {
+            _qty[p.id] = n;
+          }
+        });
+      }),
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8),
+        child: Text(
+          '$qty',
+          style: const TextStyle(
+            fontSize: 14,
+            fontWeight: FontWeight.w700,
+            color: AppColors.textPrimary,
           ),
-          _miniBtn(Icons.add, () => setState(() => _qty[p.id] = qty + 1)),
-        ],
-      );
+        ),
+      ),
+      _miniBtn(Icons.add, () => setState(() => _qty[p.id] = qty + 1)),
+    ],
+  );
 
   Widget _miniBtn(IconData icon, VoidCallback onTap) => InkWell(
+    borderRadius: BorderRadius.circular(8),
+    onTap: onTap,
+    child: Container(
+      width: 26,
+      height: 26,
+      decoration: BoxDecoration(
+        color: AppColors.brand,
         borderRadius: BorderRadius.circular(8),
-        onTap: onTap,
-        child: Container(
-          width: 26,
-          height: 26,
-          decoration: BoxDecoration(
-              color: AppColors.brand, borderRadius: BorderRadius.circular(8)),
-          child: Icon(icon, size: 14, color: Colors.white),
-        ),
-      );
+      ),
+      child: Icon(icon, size: 14, color: Colors.white),
+    ),
+  );
 }

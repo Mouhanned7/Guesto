@@ -35,6 +35,9 @@ export default function ProductDetails({
   const [qty, setQty] = useState(1);
   const [adding, startAdding] = useTransition();
   const [descOpen, setDescOpen] = useState(false);
+  // Les avis sont sous les « plats similaires » : les dérouler tous par défaut
+  // repousserait ces suggestions hors de portée du pouce.
+  const [allReviews, setAllReviews] = useState(false);
 
   // Ajout réel à la sélection de la table (Supabase) : on reste sur la page et
   // on affiche une notification avec un raccourci vers le panier.
@@ -56,18 +59,24 @@ export default function ProductDetails({
   const trackRef = useRef<HTMLDivElement>(null);
 
   // Toutes les vidéos : `videos` (multi) si présent, sinon la vidéo unique legacy.
-  const videos =
+  const videos = (
     product.videos && product.videos.length
       ? product.videos
       : product.video
         ? [product.video]
-        : [];
+        : []
+  ).filter(Boolean);
+
+  const hasVideo = videos.length > 0;
+
+  // LES VIDÉOS D'ABORD, puis les photos : une vidéo de plat vend mieux qu'une
+  // photo, on l'ouvre donc en premier dans la visionneuse.
   const media: { type: "image" | "video"; src: string }[] = [
-    { type: "image", src: product.image },
+    ...videos.map((src) => ({ type: "video" as const, src })),
+    { type: "image" as const, src: product.image },
     ...(product.gallery ?? [])
       .filter((g) => g !== product.image)
       .map((src) => ({ type: "image" as const, src })),
-    ...videos.map((src) => ({ type: "video" as const, src })),
   ];
 
   useEffect(() => {
@@ -75,6 +84,24 @@ export default function ProductDetails({
       trackRef.current.scrollLeft = active * trackRef.current.clientWidth;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [galleryOpen]);
+
+  // Une seule vidéo joue à la fois : celle affichée. Elle démarre toute seule
+  // (la visionneuse s'ouvre sur un tap, donc le geste utilisateur requis par
+  // les navigateurs est déjà acquis) et se met en pause dès qu'on glisse vers
+  // une photo — sinon le son continuerait en fond.
+  const videoRefs = useRef<(HTMLVideoElement | null)[]>([]);
+  useEffect(() => {
+    videoRefs.current.forEach((el, i) => {
+      if (!el) return;
+      if (galleryOpen && i === active) {
+        void el.play().catch(() => {
+          /* lecture refusée par le navigateur : les contrôles restent là */
+        });
+      } else {
+        el.pause();
+      }
+    });
+  }, [galleryOpen, active]);
 
   const goTo = (i: number) =>
     trackRef.current?.scrollTo({ left: i * trackRef.current.clientWidth, behavior: "smooth" });
@@ -140,7 +167,9 @@ export default function ProductDetails({
     pullAxis.current = "?";
   };
 
-  const hasMedia = media.length > 1 || media.some((m) => m.type === "video");
+  // Le bouton « lecture » ne s'affiche QUE si une vidéo existe : sur un
+  // produit sans vidéo, il promettait une lecture qui n'arrivait jamais.
+  const hasMedia = hasVideo;
 
   return (
     <div style={{ position: "absolute", inset: 0, background: "#fff", overflow: "hidden" }}>
@@ -186,8 +215,11 @@ export default function ProductDetails({
             </button>
           )}
 
-          {/* note + titre superposés en bas du héros */}
-          <div style={{ position: "absolute", left: 0, right: 0, bottom: 0, padding: "0 24px 20px" }}>
+          {/* note + titre superposés en bas du héros.
+              La carte blanche remonte de 22 px (marginTop: -22) : sans marge
+              basse suffisante, elle venait mordre sur le titre. 44 px laissent
+              ~20 px d'air réellement visibles sous le nom du plat. */}
+          <div style={{ position: "absolute", left: 0, right: 0, bottom: 0, padding: "0 24px 44px" }}>
             <div style={{ display: "inline-flex", alignItems: "center", gap: 6, height: 28, padding: "0 11px", borderRadius: 14, background: "rgba(20,15,12,.5)", backdropFilter: "blur(4px)" }}>
               <Icon name="star" size={13} color={colors.star} />
               <span style={{ font: "700 12px var(--font)", color: "#fff" }}>{product.rating.toFixed(1)}</span>
@@ -297,7 +329,7 @@ export default function ProductDetails({
               </div>
             ) : (
               <div style={{ display: "flex", flexDirection: "column", gap: 11 }}>
-                {reviews.map((r) => (
+                {(allReviews ? reviews : reviews.slice(0, 3)).map((r) => (
                   <div key={r.id} style={{ background: "#fff", borderRadius: 18, padding: "13px 15px", boxShadow: "0 6px 16px rgba(0,0,0,.05)" }}>
                     <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
                       {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -315,6 +347,28 @@ export default function ProductDetails({
                     {r.text && <div style={{ font: "400 12px/1.5 var(--font)", color: "#5d574f", marginTop: 8 }}>{r.text}</div>}
                   </div>
                 ))}
+
+                {reviews.length > 3 && (
+                  <button
+                    type="button"
+                    onClick={() => setAllReviews((v) => !v)}
+                    style={{
+                      height: 44,
+                      borderRadius: 22,
+                      border: `1.5px solid ${colors.brand}`,
+                      background: "#fff",
+                      color: colors.brand,
+                      font: "700 13px var(--font)",
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      gap: 6,
+                    }}
+                  >
+                    {allReviews ? "Réduire les avis" : `Voir les ${reviews.length} avis`}
+                    <span style={{ transform: allReviews ? "rotate(180deg)" : "none", lineHeight: 1 }}>⌄</span>
+                  </button>
+                )}
               </div>
             )}
           </div>
@@ -439,7 +493,16 @@ export default function ProductDetails({
                     /* eslint-disable-next-line @next/next/no-img-element */
                     <img src={m.src} alt={`${product.name} ${i + 1}`} draggable={false} style={{ maxWidth: "100%", maxHeight: "100%", objectFit: "contain", borderRadius: 18, pointerEvents: "none" }} />
                   ) : (
-                    <video src={m.src} controls playsInline style={{ maxWidth: "100%", maxHeight: "100%", borderRadius: 18 }} />
+                    <video
+                      ref={(el) => {
+                        videoRefs.current[i] = el;
+                      }}
+                      src={m.src}
+                      controls
+                      playsInline
+                      preload="metadata"
+                      style={{ maxWidth: "100%", maxHeight: "100%", borderRadius: 18 }}
+                    />
                   )}
                 </div>
               ))}

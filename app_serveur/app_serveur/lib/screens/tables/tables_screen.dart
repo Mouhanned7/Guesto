@@ -33,7 +33,17 @@ class _TablesScreenState extends State<TablesScreen> {
         _greetingName = p.name.split(' ').first;
         _avatarUrl = p.avatar;
       });
-    } catch (_) {/* header reste générique */}
+    } catch (_) {
+      /* header reste générique */
+    }
+  }
+
+  /// Tirer pour rafraîchir : recharge le plan de salle ET l'en-tête.
+  ///
+  /// L'écran est branché sur Realtime, mais un websocket tombé laisse des
+  /// données figées sans le signaler. Ce geste est le recours du serveur.
+  Future<void> _refresh() async {
+    await Future.wait([_repo.refreshAll(), _loadHeader()]);
   }
 
   String get _greeting {
@@ -51,61 +61,81 @@ class _TablesScreenState extends State<TablesScreen> {
           stream: _stream,
           builder: (context, snap) {
             final tables = snap.data ?? const <TableModel>[];
-            final occupied = tables.where((t) => t.status != TableStatus.free).length;
+            final occupied = tables
+                .where((t) => t.status != TableStatus.free)
+                .length;
             final free = tables.length - occupied;
             final toServe = tables
-                .where((t) => t.status == TableStatus.ordering || t.status == TableStatus.awaitingPayment)
+                .where(
+                  (t) =>
+                      t.status == TableStatus.ordering ||
+                      t.status == TableStatus.awaitingPayment,
+                )
                 .length;
 
-            return SingleChildScrollView(
-              padding: const EdgeInsets.only(bottom: 24),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  _header(),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(24, 18, 24, 0),
-                    child: Row(
-                      children: [
-                        _statCard('$occupied', 'Occupées', highlight: true),
-                        const SizedBox(width: 12),
-                        _statCard('$free', 'Libres'),
-                        const SizedBox(width: 12),
-                        _statCard('$toServe', 'À servir'),
-                      ],
-                    ),
-                  ),
-                  if (snap.connectionState == ConnectionState.waiting)
-                    const Padding(
-                      padding: EdgeInsets.only(top: 80),
-                      child: Center(child: CircularProgressIndicator(color: AppColors.brand)),
-                    )
-                  else if (tables.isEmpty)
-                    const Padding(
-                      padding: EdgeInsets.fromLTRB(24, 60, 24, 0),
-                      child: EmptyState(
-                        icon: Icons.table_restaurant_outlined,
-                        title: 'Aucune table',
-                        subtitle: "Vous n'êtes assigné à aucune salle pour le moment.",
-                      ),
-                    )
-                  else
+            return RefreshIndicator(
+              color: AppColors.brand,
+              backgroundColor: AppColors.surface,
+              onRefresh: _refresh,
+              child: SingleChildScrollView(
+                // `always` : sans contenu débordant (salle vide, 3 tables), un
+                // ScrollView non défilable ne déclencherait jamais le geste.
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: const EdgeInsets.only(bottom: 24),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _header(),
                     Padding(
-                      padding: const EdgeInsets.fromLTRB(24, 20, 24, 0),
-                      child: GridView.builder(
-                        shrinkWrap: true,
-                        physics: const NeverScrollableScrollPhysics(),
-                        padding: EdgeInsets.zero,
-                        itemCount: tables.length,
-                        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                          crossAxisCount: 3,
-                          crossAxisSpacing: 12,
-                          mainAxisSpacing: 12,
-                        ),
-                        itemBuilder: (context, i) => _tableCard(tables[i]),
+                      padding: const EdgeInsets.fromLTRB(24, 18, 24, 0),
+                      child: Row(
+                        children: [
+                          _statCard('$occupied', 'Occupées', highlight: true),
+                          const SizedBox(width: 12),
+                          _statCard('$free', 'Libres'),
+                          const SizedBox(width: 12),
+                          _statCard('$toServe', 'À servir'),
+                        ],
                       ),
                     ),
-                ],
+                    if (snap.connectionState == ConnectionState.waiting)
+                      const Padding(
+                        padding: EdgeInsets.only(top: 80),
+                        child: Center(
+                          child: CircularProgressIndicator(
+                            color: AppColors.brand,
+                          ),
+                        ),
+                      )
+                    else if (tables.isEmpty)
+                      const Padding(
+                        padding: EdgeInsets.fromLTRB(24, 60, 24, 0),
+                        child: EmptyState(
+                          icon: Icons.table_restaurant_outlined,
+                          title: 'Aucune table',
+                          subtitle:
+                              "Vous n'êtes assigné à aucune salle pour le moment.",
+                        ),
+                      )
+                    else
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(24, 20, 24, 0),
+                        child: GridView.builder(
+                          shrinkWrap: true,
+                          physics: const NeverScrollableScrollPhysics(),
+                          padding: EdgeInsets.zero,
+                          itemCount: tables.length,
+                          gridDelegate:
+                              const SliverGridDelegateWithFixedCrossAxisCount(
+                                crossAxisCount: 3,
+                                crossAxisSpacing: 12,
+                                mainAxisSpacing: 12,
+                              ),
+                          itemBuilder: (context, i) => _tableCard(tables[i]),
+                        ),
+                      ),
+                  ],
+                ),
               ),
             );
           },
@@ -123,9 +153,23 @@ class _TablesScreenState extends State<TablesScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(_greeting, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: AppColors.textWarm)),
+                Text(
+                  _greeting,
+                  style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w500,
+                    color: AppColors.textWarm,
+                  ),
+                ),
                 const SizedBox(height: 2),
-                const Text('Tables', style: TextStyle(fontSize: 23, fontWeight: FontWeight.w700, color: Colors.white)),
+                const Text(
+                  'Tables',
+                  style: TextStyle(
+                    fontSize: 23,
+                    fontWeight: FontWeight.w700,
+                    color: Colors.white,
+                  ),
+                ),
               ],
             ),
           ),
@@ -140,7 +184,11 @@ class _TablesScreenState extends State<TablesScreen> {
           InkWell(
             borderRadius: BorderRadius.circular(14),
             onTap: () => Navigator.pushNamed(context, '/profile'),
-            child: Avatar(url: _avatarUrl, name: _greetingName.isEmpty ? 'S' : _greetingName, size: 44),
+            child: Avatar(
+              url: _avatarUrl,
+              name: _greetingName.isEmpty ? 'S' : _greetingName,
+              size: 44,
+            ),
           ),
         ],
       ),
@@ -158,13 +206,22 @@ class _TablesScreenState extends State<TablesScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(value, style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w700, color: Colors.white)),
+            Text(
+              value,
+              style: const TextStyle(
+                fontSize: 24,
+                fontWeight: FontWeight.w700,
+                color: Colors.white,
+              ),
+            ),
             Text(
               label,
               style: TextStyle(
                 fontSize: 12,
                 fontWeight: FontWeight.w500,
-                color: highlight ? Colors.white.withValues(alpha: 0.85) : AppColors.textWarm,
+                color: highlight
+                    ? Colors.white.withValues(alpha: 0.85)
+                    : AppColors.textWarm,
               ),
             ),
           ],
@@ -174,10 +231,10 @@ class _TablesScreenState extends State<TablesScreen> {
   }
 
   Color _dotColor(TableStatus s) => switch (s) {
-        TableStatus.free => AppColors.successDeep,
-        TableStatus.awaitingPayment => AppColors.amber,
-        _ => const Color(0xFF171C23),
-      };
+    TableStatus.free => AppColors.successDeep,
+    TableStatus.awaitingPayment => AppColors.amber,
+    _ => const Color(0xFF171C23),
+  };
 
   Widget _tableCard(TableModel t) {
     final occupied = t.status != TableStatus.free;
@@ -191,7 +248,8 @@ class _TablesScreenState extends State<TablesScreen> {
         onTap: () => Navigator.push(
           context,
           MaterialPageRoute(
-            builder: (_) => TableOrdersScreen(tableId: t.id, tableLabel: t.label),
+            builder: (_) =>
+                TableOrdersScreen(tableId: t.id, tableLabel: t.label),
           ),
         ),
         child: Padding(
@@ -203,20 +261,40 @@ class _TablesScreenState extends State<TablesScreen> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Icon(Icons.table_restaurant_outlined, size: 18, color: occupied ? Colors.white : const Color(0xFF5D574F)),
-                  Container(width: 8, height: 8, decoration: BoxDecoration(shape: BoxShape.circle, color: _dotColor(t.status))),
+                  Icon(
+                    Icons.table_restaurant_outlined,
+                    size: 18,
+                    color: occupied ? Colors.white : const Color(0xFF5D574F),
+                  ),
+                  Container(
+                    width: 8,
+                    height: 8,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: _dotColor(t.status),
+                    ),
+                  ),
                 ],
               ),
               Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(t.label, style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w700, color: Colors.white)),
+                  Text(
+                    t.label,
+                    style: const TextStyle(
+                      fontSize: 19,
+                      fontWeight: FontWeight.w700,
+                      color: Colors.white,
+                    ),
+                  ),
                   Text(
                     occupied ? '${t.guests} couv.' : 'Libre',
                     style: TextStyle(
                       fontSize: 11,
                       fontWeight: FontWeight.w500,
-                      color: occupied ? Colors.white.withValues(alpha: 0.85) : AppColors.textWarm,
+                      color: occupied
+                          ? Colors.white.withValues(alpha: 0.85)
+                          : AppColors.textWarm,
                     ),
                   ),
                 ],

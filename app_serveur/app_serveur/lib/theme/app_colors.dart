@@ -47,5 +47,6 @@ class AppColors {
   static const teal = Color(0xFF14A8A0);
 
   /// Soft translucent tint of a semantic color for badge backgrounds on dark.
-  static Color tint(Color c, [double opacity = 0.16]) => c.withValues(alpha: opacity);
+  static Color tint(Color c, [double opacity = 0.16]) =>
+      c.withValues(alpha: opacity);
 }

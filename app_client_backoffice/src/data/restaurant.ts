@@ -1,5 +1,7 @@
 import { cache } from "react";
+import { unstable_cache } from "next/cache";
 import { createClient, getAuthUser } from "@/lib/supabase/server";
+import { publicClient } from "@/lib/supabase/public";
 import { scannedRestaurantSlug, scannedTableNumber } from "@/lib/scan-context";
 import { ASSET, IMG, toWebp } from "./images";
 
@@ -23,39 +25,80 @@ export interface RestaurantInfo {
   rating: number;
   reviewCount: number;
   accentColor: string | null;
+  /** Fiche Google du restaurant — proposée au client après le paiement. */
+  googleMapsUrl: string | null;
+  instagramUrl: string | null;
   /** Thème publié depuis le back-office (restaurants.theme) — repli Canari. */
   themePrimary: string;
   themeSecondary: string;
   themeFont: string;
 }
 
+/** Tag d'invalidation du résumé public d'un restaurant (thème, nom, logo,
+ *  notes) — révoqué par saveTheme (back-office) et par les avis clients. */
+export const restaurantTag = (slug: string) => `restaurant-${slug}`;
+
+// Résumé PUBLIC du restaurant, servi depuis le cache de données Next entre
+// deux navigations : sans lui, chaque page refaisait le même aller-retour
+// Supabase pour des données quasi immuables (nom, logo, thème). Client anon
+// sans cookies (contrainte unstable_cache) — données publiques uniquement.
+// Invalidations : tag ci-dessus + repli 5 min (revalidate) pour tout ce qui
+// n'a pas de point d'invalidation explicite.
+const SUMMARY_COLS =
+  "id, slug, name, cuisine, city, phone, logo_url, cover_url, accent_color, theme, avg_rating, review_count";
+
+// Liens publics ajoutés par `supabase/restaurant-social-links.sql`. Tant que ce
+// patch n'est pas passé, la colonne n'existe pas et Postgres renvoie 42703 :
+// on relit alors sans ces colonnes plutôt que de faire tomber TOUTES les pages
+// de l'App Client pour deux liens optionnels.
+const SUMMARY_LINKS = "google_maps_url, instagram_url";
+
+type RestaurantSummaryRow = {
+  id: string;
+  slug: string;
+  name: string;
+  cuisine: string | null;
+  city: string | null;
+  phone: string | null;
+  logo_url: string | null;
+  cover_url: string | null;
+  accent_color: string | null;
+  theme: unknown;
+  avg_rating: number | string | null;
+  review_count: number | string | null;
+  /** Absents tant que `restaurant-social-links.sql` n'a pas été exécuté. */
+  google_maps_url?: string | null;
+  instagram_url?: string | null;
+};
+
+const fetchRestaurantSummary = (slug: string) =>
+  unstable_cache(
+    async (): Promise<RestaurantSummaryRow | null> => {
+      const read = (cols: string) =>
+        publicClient.from("restaurant_summary").select(cols).eq("slug", slug).maybeSingle();
+
+      let { data, error } = await read(`${SUMMARY_COLS}, ${SUMMARY_LINKS}`);
+      if (error?.code === "42703") ({ data, error } = await read(SUMMARY_COLS));
+      if (error) throw new Error(`Chargement du restaurant impossible : ${error.message}`);
+
+      return data as RestaurantSummaryRow | null;
+    },
+    ["restaurant-summary", slug],
+    { tags: [restaurantTag(slug)], revalidate: 300 },
+  )();
+
 // cache() : une seule requête restaurant par rendu, même si plusieurs
 // modules data l'appellent (catégories, produits, page…).
 export const getRestaurant = cache(async (): Promise<RestaurantInfo> => {
-  const supabase = await createClient();
   const [slug, tableNumber] = await Promise.all([
     scannedRestaurantSlug(),
     scannedTableNumber(),
   ]);
-  const { data, error } = await supabase
-    .from("restaurant_summary")
-    .select("id, slug, name, cuisine, city, phone, logo_url, cover_url, accent_color, theme, avg_rating, review_count")
-    .eq("slug", slug)
-    .single();
+  const data = await fetchRestaurantSummary(slug);
 
-  if (error || !data) {
-    // Distinguer les deux causes : un slug inconnu (donnée) et une session
-    // expirée (authentification) ne se corrigent pas du tout de la même façon.
-    // Confondre les deux envoie chercher un problème de configuration là où
-    // il suffit de recharger la page.
-    const isAuthIssue =
-      !!error &&
-      /jwt|token|expired|unauthor/i.test(`${error.message} ${error.code ?? ""}`);
-
+  if (!data) {
     throw new Error(
-      isAuthIssue
-        ? `Session expirée — rechargez la page pour continuer. (${error.message})`
-        : `Restaurant "${slug}" introuvable dans Supabase — vérifiez le QR scanné ou NEXT_PUBLIC_RESTAURANT_SLUG. (${error?.message ?? "aucune ligne"})`,
+      `Restaurant "${slug}" introuvable dans Supabase — vérifiez le QR scanné ou NEXT_PUBLIC_RESTAURANT_SLUG.`,
     );
   }
 
@@ -75,6 +118,8 @@ export const getRestaurant = cache(async (): Promise<RestaurantInfo> => {
     rating: Number(data.avg_rating) || 0,
     reviewCount: Number(data.review_count) || 0,
     accentColor: data.accent_color,
+    googleMapsUrl: data.google_maps_url ?? null,
+    instagramUrl: data.instagram_url ?? null,
     themePrimary: theme.primary ?? data.accent_color ?? "#F4682E",
     themeSecondary: theme.secondary ?? "#F8964F",
     themeFont: theme.font ?? "Poppins",

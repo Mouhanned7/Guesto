@@ -56,8 +56,9 @@ class _SignupScreenState extends State<SignupScreen> {
     }
   }
 
-  void _toast(String m) => ScaffoldMessenger.of(context)
-      .showSnackBar(SnackBar(content: Text(m), backgroundColor: AppColors.danger));
+  void _toast(String m) => ScaffoldMessenger.of(
+    context,
+  ).showSnackBar(SnackBar(content: Text(m), backgroundColor: AppColors.danger));
 
   @override
   Widget build(BuildContext context) {
@@ -87,24 +88,44 @@ class _SignupScreenState extends State<SignupScreen> {
                     children: const [
                       Icon(Icons.check, size: 12, color: AppColors.success),
                       SizedBox(width: 4),
-                      Text('Unique', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w600, color: AppColors.success)),
+                      Text(
+                        'Unique',
+                        style: TextStyle(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.success,
+                        ),
+                      ),
                     ],
                   ),
                 ),
                 const SizedBox(height: 6),
                 const Text(
                   'Identifiant national — garantit un compte unique par personne.',
-                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.w400, color: AppColors.textFaint),
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w400,
+                    color: AppColors.textFaint,
+                  ),
                 ),
                 const SizedBox(height: 16),
                 _label('Téléphone'),
                 _field(icon: Icons.phone_outlined, controller: _phone),
                 const SizedBox(height: 16),
                 _label('Email'),
-                _field(icon: Icons.mail_outline, controller: _email, hint: 'vous@exemple.com'),
+                _field(
+                  icon: Icons.mail_outline,
+                  controller: _email,
+                  hint: 'vous@exemple.com',
+                ),
                 const SizedBox(height: 16),
                 _label('Mot de passe'),
-                _field(icon: Icons.lock_outline, controller: _password, hint: '••••••••', obscured: true),
+                _field(
+                  icon: Icons.lock_outline,
+                  controller: _password,
+                  hint: '••••••••',
+                  obscured: true,
+                ),
                 const SizedBox(height: 22),
                 Material(
                   color: AppColors.brand,
@@ -116,8 +137,22 @@ class _SignupScreenState extends State<SignupScreen> {
                       height: 54,
                       child: Center(
                         child: _loading
-                            ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.4, color: Colors.white))
-                            : const Text('Créer mon compte', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: Colors.white)),
+                            ? const SizedBox(
+                                width: 22,
+                                height: 22,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2.4,
+                                  color: Colors.white,
+                                ),
+                              )
+                            : const Text(
+                                'Créer mon compte',
+                                style: TextStyle(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w700,
+                                  color: Colors.white,
+                                ),
+                              ),
                       ),
                     ),
                   ),
@@ -129,9 +164,16 @@ class _SignupScreenState extends State<SignupScreen> {
                     child: const Text.rich(
                       TextSpan(
                         text: 'Déjà inscrit ? ',
-                        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: AppColors.textMuted),
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w500,
+                          color: AppColors.textMuted,
+                        ),
                         children: [
-                          TextSpan(text: 'Se connecter', style: TextStyle(color: AppColors.brand)),
+                          TextSpan(
+                            text: 'Se connecter',
+                            style: TextStyle(color: AppColors.brand),
+                          ),
                         ],
                       ),
                     ),
@@ -146,9 +188,16 @@ class _SignupScreenState extends State<SignupScreen> {
   }
 
   Widget _label(String text) => Padding(
-        padding: const EdgeInsets.only(bottom: 7),
-        child: Text(text, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.textMuted)),
-      );
+    padding: const EdgeInsets.only(bottom: 7),
+    child: Text(
+      text,
+      style: const TextStyle(
+        fontSize: 12,
+        fontWeight: FontWeight.w600,
+        color: AppColors.textMuted,
+      ),
+    ),
+  );
 
   Widget _field({
     required IconData icon,
@@ -177,12 +226,21 @@ class _SignupScreenState extends State<SignupScreen> {
               controller: controller,
               obscureText: obscured,
               cursorColor: AppColors.brand,
-              style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: AppColors.textPrimary, letterSpacing: letterSpacing),
+              style: TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w500,
+                color: AppColors.textPrimary,
+                letterSpacing: letterSpacing,
+              ),
               decoration: InputDecoration(
                 border: InputBorder.none,
                 isDense: true,
                 hintText: hint,
-                hintStyle: const TextStyle(fontSize: 14, color: AppColors.textMuted, fontWeight: FontWeight.w500),
+                hintStyle: const TextStyle(
+                  fontSize: 14,
+                  color: AppColors.textMuted,
+                  fontWeight: FontWeight.w500,
+                ),
               ),
             ),
           ),

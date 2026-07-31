@@ -17,11 +17,13 @@ class _ChatScreenState extends State<ChatScreen> {
   final _repo = ServerRepo.instance;
   final _input = TextEditingController();
   final _scroll = ScrollController();
-  late final Stream<List<ChatMessage>> _messages =
-      _repo.messagesStream(widget.thread.id);
+  late final Stream<List<ChatMessage>> _messages = _repo.messagesStream(
+    widget.thread.id,
+  );
   bool _sending = false;
 
-  String get _tableName => 'Table ${widget.thread.tableLabel.replaceFirst('T', '')}';
+  String get _tableName =>
+      'Table ${widget.thread.tableLabel.replaceFirst('T', '')}';
 
   @override
   void dispose() {
@@ -40,7 +42,10 @@ class _ChatScreenState extends State<ChatScreen> {
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Envoi impossible'), backgroundColor: AppColors.danger),
+          const SnackBar(
+            content: Text('Envoi impossible'),
+            backgroundColor: AppColors.danger,
+          ),
         );
       }
     } finally {
@@ -62,12 +67,18 @@ class _ChatScreenState extends State<ChatScreen> {
                 final msgs = snap.data ?? widget.thread.messages;
                 WidgetsBinding.instance.addPostFrameCallback((_) {
                   if (_scroll.hasClients) {
-                    _scroll.animateTo(_scroll.position.maxScrollExtent,
-                        duration: const Duration(milliseconds: 250), curve: Curves.easeOut);
+                    _scroll.animateTo(
+                      _scroll.position.maxScrollExtent,
+                      duration: const Duration(milliseconds: 250),
+                      curve: Curves.easeOut,
+                    );
                   }
                 });
-                if (snap.connectionState == ConnectionState.waiting && msgs.isEmpty) {
-                  return const Center(child: CircularProgressIndicator(color: AppColors.brand));
+                if (snap.connectionState == ConnectionState.waiting &&
+                    msgs.isEmpty) {
+                  return const Center(
+                    child: CircularProgressIndicator(color: AppColors.brand),
+                  );
                 }
                 return ListView(
                   controller: _scroll,
@@ -75,13 +86,29 @@ class _ChatScreenState extends State<ChatScreen> {
                   children: [
                     Center(
                       child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-                        decoration: BoxDecoration(color: const Color(0xFF272E37), borderRadius: BorderRadius.circular(11)),
-                        child: const Text("Aujourd'hui", style: TextStyle(fontSize: 11, fontWeight: FontWeight.w500, color: AppColors.textMuted)),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF272E37),
+                          borderRadius: BorderRadius.circular(11),
+                        ),
+                        child: const Text(
+                          "Aujourd'hui",
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w500,
+                            color: AppColors.textMuted,
+                          ),
+                        ),
                       ),
                     ),
                     const SizedBox(height: 12),
-                    for (final m in msgs) ...[_bubble(m), const SizedBox(height: 12)],
+                    for (final m in msgs) ...[
+                      _bubble(m),
+                      const SizedBox(height: 12),
+                    ],
                   ],
                 );
               },
@@ -111,7 +138,12 @@ class _ChatScreenState extends State<ChatScreen> {
   Widget _header() {
     return Container(
       width: double.infinity,
-      padding: EdgeInsets.fromLTRB(24, MediaQuery.of(context).padding.top + 14, 24, 16),
+      padding: EdgeInsets.fromLTRB(
+        24,
+        MediaQuery.of(context).padding.top + 14,
+        24,
+        16,
+      ),
       decoration: const BoxDecoration(
         color: AppColors.bgDeep,
         borderRadius: BorderRadius.vertical(bottom: Radius.circular(26)),
@@ -120,7 +152,11 @@ class _ChatScreenState extends State<ChatScreen> {
         children: [
           InkWell(
             onTap: () => Navigator.of(context).maybePop(),
-            child: const Icon(Icons.arrow_back_ios_new, size: 20, color: Colors.white),
+            child: const Icon(
+              Icons.arrow_back_ios_new,
+              size: 20,
+              color: Colors.white,
+            ),
           ),
           const SizedBox(width: 12),
           Avatar(url: widget.thread.avatar, name: widget.thread.name, size: 42),
@@ -129,14 +165,34 @@ class _ChatScreenState extends State<ChatScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('${widget.thread.name} · $_tableName',
-                    style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: Colors.white)),
+                Text(
+                  '${widget.thread.name} · $_tableName',
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                    color: Colors.white,
+                  ),
+                ),
                 const SizedBox(height: 2),
                 Row(
                   children: [
-                    Container(width: 7, height: 7, decoration: const BoxDecoration(shape: BoxShape.circle, color: AppColors.success)),
+                    Container(
+                      width: 7,
+                      height: 7,
+                      decoration: const BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: AppColors.success,
+                      ),
+                    ),
                     const SizedBox(width: 5),
-                    const Text('En ligne', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: AppColors.success)),
+                    const Text(
+                      'En ligne',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w500,
+                        color: AppColors.success,
+                      ),
+                    ),
                   ],
                 ),
               ],
@@ -149,14 +205,22 @@ class _ChatScreenState extends State<ChatScreen> {
 
   Widget _inputBar() {
     return Container(
-      padding: EdgeInsets.fromLTRB(18, 12, 18, MediaQuery.of(context).padding.bottom + 14),
+      padding: EdgeInsets.fromLTRB(
+        18,
+        12,
+        18,
+        MediaQuery.of(context).padding.bottom + 14,
+      ),
       decoration: const BoxDecoration(color: AppColors.surface),
       child: Row(
         children: [
           Container(
             width: 42,
             height: 42,
-            decoration: const BoxDecoration(shape: BoxShape.circle, color: AppColors.bg),
+            decoration: const BoxDecoration(
+              shape: BoxShape.circle,
+              color: AppColors.bg,
+            ),
             child: const Icon(Icons.add, size: 20, color: AppColors.textMuted),
           ),
           const SizedBox(width: 10),
@@ -164,11 +228,18 @@ class _ChatScreenState extends State<ChatScreen> {
             child: Container(
               height: 42,
               padding: const EdgeInsets.symmetric(horizontal: 16),
-              decoration: BoxDecoration(color: AppColors.bg, borderRadius: BorderRadius.circular(21)),
+              decoration: BoxDecoration(
+                color: AppColors.bg,
+                borderRadius: BorderRadius.circular(21),
+              ),
               child: Center(
                 child: TextField(
                   controller: _input,
-                  style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w400, color: AppColors.textPrimary),
+                  style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w400,
+                    color: AppColors.textPrimary,
+                  ),
                   cursorColor: AppColors.brand,
                   textInputAction: TextInputAction.send,
                   onSubmitted: (_) => _send(),
@@ -176,7 +247,11 @@ class _ChatScreenState extends State<ChatScreen> {
                     isDense: true,
                     border: InputBorder.none,
                     hintText: 'Écrire un message…',
-                    hintStyle: TextStyle(fontSize: 13, fontWeight: FontWeight.w400, color: AppColors.textHint),
+                    hintStyle: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w400,
+                      color: AppColors.textHint,
+                    ),
                   ),
                 ),
               ),
@@ -189,8 +264,15 @@ class _ChatScreenState extends State<ChatScreen> {
             child: Container(
               width: 46,
               height: 46,
-              decoration: const BoxDecoration(shape: BoxShape.circle, color: AppColors.brand),
-              child: const Icon(Icons.send_rounded, size: 20, color: Colors.white),
+              decoration: const BoxDecoration(
+                shape: BoxShape.circle,
+                color: AppColors.brand,
+              ),
+              child: const Icon(
+                Icons.send_rounded,
+                size: 20,
+                color: Colors.white,
+              ),
             ),
           ),
         ],
@@ -220,7 +302,12 @@ class _ChatScreenState extends State<ChatScreen> {
             children: [
               Text(
                 m.text,
-                style: TextStyle(fontSize: 14, fontWeight: FontWeight.w400, height: 1.4, color: fromMe ? Colors.white : AppColors.textPrimary),
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w400,
+                  height: 1.4,
+                  color: fromMe ? Colors.white : AppColors.textPrimary,
+                ),
               ),
               const SizedBox(height: 4),
               Align(
@@ -230,7 +317,9 @@ class _ChatScreenState extends State<ChatScreen> {
                   style: TextStyle(
                     fontSize: 10,
                     fontWeight: FontWeight.w500,
-                    color: fromMe ? Colors.white.withValues(alpha: 0.8) : AppColors.textHint,
+                    color: fromMe
+                        ? Colors.white.withValues(alpha: 0.8)
+                        : AppColors.textHint,
                   ),
                 ),
               ),
@@ -246,8 +335,18 @@ class _ChatScreenState extends State<ChatScreen> {
       onTap: () => _send(label),
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-        decoration: BoxDecoration(color: AppColors.surface, borderRadius: BorderRadius.circular(18)),
-        child: Text(label, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: AppColors.textSecondary)),
+        decoration: BoxDecoration(
+          color: AppColors.surface,
+          borderRadius: BorderRadius.circular(18),
+        ),
+        child: Text(
+          label,
+          style: const TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w500,
+            color: AppColors.textSecondary,
+          ),
+        ),
       ),
     );
   }

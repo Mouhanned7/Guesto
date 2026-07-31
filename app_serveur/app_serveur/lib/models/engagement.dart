@@ -21,7 +21,11 @@ class ChatMessage {
   final String text;
   final bool fromMe;
   final String time;
-  const ChatMessage({required this.text, required this.fromMe, required this.time});
+  const ChatMessage({
+    required this.text,
+    required this.fromMe,
+    required this.time,
+  });
 }
 
 class ChatThread {

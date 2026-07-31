@@ -1,6 +1,7 @@
 import type { Category } from "@/lib/types";
 import { cache } from "react";
-import { createClient } from "@/lib/supabase/server";
+import { unstable_cache } from "next/cache";
+import { publicClient } from "@/lib/supabase/public";
 import { getRestaurant } from "./restaurant";
 import { IMG, toWebp } from "./images";
 
@@ -22,20 +23,35 @@ const toCategory = (row: MenuCategoryRow): Category => ({
   count: Number(row.product_count) || 0,
 });
 
+/** Tag d'invalidation du menu public d'un restaurant — révoqué par le CRUD
+ *  catégories/produits du back-office (admin-actions). */
+export const menuTag = (restaurantId: string) => `menu-${restaurantId}`;
+
+// Catégories servies depuis le cache de données Next entre deux navigations
+// (elles ne changent que depuis le back-office, qui invalide le tag). Client
+// anon sans cookies (contrainte unstable_cache) — la liste est publique.
+// Repli 5 min pour les modifications faites hors back-office (SQL direct…).
+const fetchCategories = (restaurantId: string) =>
+  unstable_cache(
+    async () => {
+      const { data, error } = await publicClient
+        .from("menu_categories")
+        .select("id, slug, name, emoji, image_url, product_count")
+        .eq("restaurant_id", restaurantId)
+        .eq("is_active", true)
+        .order("sort_order");
+      if (error) throw new Error(`Chargement des catégories impossible : ${error.message}`);
+      return (data ?? []) as MenuCategoryRow[];
+    },
+    ["menu-categories", restaurantId],
+    { tags: [menuTag(restaurantId)], revalidate: 300 },
+  )();
+
 /** Catégories actives du restaurant, ordonnées comme dans le back-office.
  *  cache() : dédupliqué par rendu (page + getCategory partagent la requête). */
 export const getCategories = cache(async (): Promise<Category[]> => {
-  const supabase = await createClient();
   const restaurant = await getRestaurant();
-  const { data, error } = await supabase
-    .from("menu_categories")
-    .select("id, slug, name, emoji, image_url, product_count")
-    .eq("restaurant_id", restaurant.id)
-    .eq("is_active", true)
-    .order("sort_order");
-
-  if (error) throw new Error(`Chargement des catégories impossible : ${error.message}`);
-  return (data ?? []).map(toCategory);
+  return (await fetchCategories(restaurant.id)).map(toCategory);
 });
 
 export async function getCategory(slug: string): Promise<Category | undefined> {

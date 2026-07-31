@@ -24,7 +24,13 @@ class _InvitationsScreenState extends State<InvitationsScreen> {
       await _repo.respondInvitation(inv.id, accept: accept);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(accept ? 'Vous avez rejoint ${inv.restaurantName}' : 'Invitation refusée')),
+        SnackBar(
+          content: Text(
+            accept
+                ? 'Vous avez rejoint ${inv.restaurantName}'
+                : 'Invitation refusée',
+          ),
+        ),
       );
       if (accept) {
         Navigator.pushNamedAndRemoveUntil(context, '/home', (r) => false);
@@ -38,7 +44,10 @@ class _InvitationsScreenState extends State<InvitationsScreen> {
       if (!mounted) return;
       setState(() => _acting = false);
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Action impossible'), backgroundColor: AppColors.danger),
+        const SnackBar(
+          content: Text('Action impossible'),
+          backgroundColor: AppColors.danger,
+        ),
       );
     }
   }
@@ -60,16 +69,33 @@ class _InvitationsScreenState extends State<InvitationsScreen> {
                     children: [
                       InkWell(
                         onTap: () => Navigator.of(context).maybePop(),
-                        child: const Icon(Icons.arrow_back_ios_new, size: 20, color: Colors.white),
+                        child: const Icon(
+                          Icons.arrow_back_ios_new,
+                          size: 20,
+                          color: Colors.white,
+                        ),
                       ),
                       const SizedBox(width: 12),
                       const Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text('Invitations', style: TextStyle(fontSize: 21, fontWeight: FontWeight.w700, color: Colors.white)),
+                          Text(
+                            'Invitations',
+                            style: TextStyle(
+                              fontSize: 21,
+                              fontWeight: FontWeight.w700,
+                              color: Colors.white,
+                            ),
+                          ),
                           SizedBox(height: 2),
-                          Text('Rejoindre une équipe',
-                              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: AppColors.textMuted)),
+                          Text(
+                            'Rejoindre une équipe',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w500,
+                              color: AppColors.textMuted,
+                            ),
+                          ),
                         ],
                       ),
                     ],
@@ -77,19 +103,25 @@ class _InvitationsScreenState extends State<InvitationsScreen> {
                 ),
                 Expanded(
                   child: snap.connectionState == ConnectionState.waiting
-                      ? const Center(child: CircularProgressIndicator(color: AppColors.brand))
+                      ? const Center(
+                          child: CircularProgressIndicator(
+                            color: AppColors.brand,
+                          ),
+                        )
                       : invitations.isEmpty
-                          ? const EmptyState(
-                              icon: Icons.mail_outline,
-                              title: 'Aucune invitation',
-                              subtitle: "Communiquez votre code serveur à un restaurant pour recevoir une invitation.",
-                            )
-                          : ListView.separated(
-                              padding: const EdgeInsets.fromLTRB(24, 24, 24, 24),
-                              itemCount: invitations.length,
-                              separatorBuilder: (_, _) => const SizedBox(height: 16),
-                              itemBuilder: (_, i) => _card(invitations[i]),
-                            ),
+                      ? const EmptyState(
+                          icon: Icons.mail_outline,
+                          title: 'Aucune invitation',
+                          subtitle:
+                              "Communiquez votre code serveur à un restaurant pour recevoir une invitation.",
+                        )
+                      : ListView.separated(
+                          padding: const EdgeInsets.fromLTRB(24, 24, 24, 24),
+                          itemCount: invitations.length,
+                          separatorBuilder: (_, _) =>
+                              const SizedBox(height: 16),
+                          itemBuilder: (_, i) => _card(invitations[i]),
+                        ),
                 ),
               ],
             );
@@ -102,16 +134,26 @@ class _InvitationsScreenState extends State<InvitationsScreen> {
   Widget _card(Invitation inv) {
     return Container(
       padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(color: AppColors.surface, borderRadius: BorderRadius.circular(20)),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(20),
+      ),
       child: Column(
         children: [
           Row(
             children: [
               inv.cover.isEmpty
                   ? Container(
-                      width: 64, height: 64,
-                      decoration: BoxDecoration(color: Color(inv.accentColor).withValues(alpha: 0.2), borderRadius: BorderRadius.circular(20)),
-                      child: Icon(Icons.storefront, color: Color(inv.accentColor)),
+                      width: 64,
+                      height: 64,
+                      decoration: BoxDecoration(
+                        color: Color(inv.accentColor).withValues(alpha: 0.2),
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      child: Icon(
+                        Icons.storefront,
+                        color: Color(inv.accentColor),
+                      ),
                     )
                   : AppImage(inv.cover, width: 64, height: 64, radius: 20),
               const SizedBox(width: 14),
@@ -119,13 +161,32 @@ class _InvitationsScreenState extends State<InvitationsScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(inv.restaurantName, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: Colors.white)),
+                    Text(
+                      inv.restaurantName,
+                      style: const TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.w700,
+                        color: Colors.white,
+                      ),
+                    ),
                     const SizedBox(height: 3),
-                    Text('${inv.city} · ${inv.tableCount} table${inv.tableCount > 1 ? 's' : ''}',
-                        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: AppColors.textMuted)),
+                    Text(
+                      '${inv.city} · ${inv.tableCount} table${inv.tableCount > 1 ? 's' : ''}',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w500,
+                        color: AppColors.textMuted,
+                      ),
+                    ),
                     const SizedBox(height: 3),
-                    Text('Invité ${inv.timeAgo}',
-                        style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w500, color: AppColors.textFaint)),
+                    Text(
+                      'Invité ${inv.timeAgo}',
+                      style: const TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w500,
+                        color: AppColors.textFaint,
+                      ),
+                    ),
                   ],
                 ),
               ),
@@ -143,9 +204,19 @@ class _InvitationsScreenState extends State<InvitationsScreen> {
                     onTap: _acting ? null : () => _respond(inv, false),
                     child: Container(
                       height: 50,
-                      decoration: BoxDecoration(borderRadius: BorderRadius.circular(15), border: Border.all(color: AppColors.surfaceHi)),
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(15),
+                        border: Border.all(color: AppColors.surfaceHi),
+                      ),
                       child: const Center(
-                        child: Text('Refuser', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: AppColors.textSecondary)),
+                        child: Text(
+                          'Refuser',
+                          style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.textSecondary,
+                          ),
+                        ),
                       ),
                     ),
                   ),
@@ -164,9 +235,22 @@ class _InvitationsScreenState extends State<InvitationsScreen> {
                       height: 50,
                       child: Center(
                         child: _acting
-                            ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2.2, color: Colors.white))
-                            : const Text('Confirmer & rejoindre',
-                                style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: Colors.white)),
+                            ? const SizedBox(
+                                width: 20,
+                                height: 20,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2.2,
+                                  color: Colors.white,
+                                ),
+                              )
+                            : const Text(
+                                'Confirmer & rejoindre',
+                                style: TextStyle(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w700,
+                                  color: Colors.white,
+                                ),
+                              ),
                       ),
                     ),
                   ),

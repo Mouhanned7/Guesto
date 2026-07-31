@@ -24,7 +24,23 @@ export const config = {
 export async function proxy(request: NextRequest): Promise<NextResponse> {
   let supabaseResponse = NextResponse.next({ request });
 
-  const { pathname } = request.nextUrl;
+  const { pathname, searchParams } = request.nextUrl;
+
+  // Retour OAuth atterri AILLEURS que sur /auth/callback.
+  //
+  // Quand l'URL demandée (`redirectTo`) n'est pas déclarée dans Supabase
+  // (Authentication → URL Configuration → Redirect URLs), Supabase ignore la
+  // demande et retombe sur le « Site URL » : le code arrive alors sur `/?code=…`
+  // et personne ne l'échange — la connexion échoue en silence.
+  // On le réachemine vers la route prévue, qui sait le traiter.
+  if (pathname !== "/auth/callback" && searchParams.has("code")) {
+    const target = new URL("/auth/callback", request.url);
+    target.searchParams.set("code", searchParams.get("code")!);
+    // On repart vers la page d'origine si ce n'était pas la racine.
+    target.searchParams.set("next", pathname === "/" ? "/menu" : pathname);
+    return NextResponse.redirect(target);
+  }
+
   const isAdminRoute = pathname === "/admin" || pathname.startsWith("/admin/");
   const isLoginRoute = pathname === "/admin/login";
   // Back-office équipe Guesto (superadmin) — même mécanique que /admin.
@@ -67,6 +83,30 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
     },
   );
 
+  // Routes client (non-staff) : aucune garde d'accès ici — la session ne sert
+  // qu'aux données personnelles (panier, points). getSession() lit le cookie
+  // et ne touche le réseau QUE si le jeton d'accès est expiré (refresh),
+  // contrairement à getUser() qui interroge Supabase Auth à chaque
+  // navigation ; c'est ce qui rendait chaque transition ~100-400 ms plus
+  // lente dès qu'une session anonyme existait (créée au 1er ajout au panier).
+  if (!isAdminRoute && !isSuperRoute) {
+    const { error: refreshError } = await supabase.auth.getSession();
+    if (refreshError) {
+      // Refresh token mort : on purge les cookies Supabase (cf. commentaire
+      // ci-dessous) — le client redevient un simple visiteur.
+      const cleaned = NextResponse.next({ request });
+      request.cookies
+        .getAll()
+        .filter((c) => c.name.startsWith("sb-"))
+        .forEach((c) => cleaned.cookies.delete(c.name));
+      return cleaned;
+    }
+    return supabaseResponse;
+  }
+
+  // Routes staff (/admin, /superadmin) : getUser() authentifie le jeton auprès
+  // de Supabase Auth — obligatoire pour une garde d'accès (un getSession()
+  // seul se contente du cookie, falsifiable).
   // IMPORTANT : pas de code entre createServerClient et getUser — le refresh
   // du token se joue ici.
   const {

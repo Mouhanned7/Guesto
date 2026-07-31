@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
+import { GameSessionProvider } from "./GameSessionContext";
 import BackButton from "@/components/navigation/BackButton";
 import Icon from "@/components/ui/Icon";
 import StatusBar from "@/components/device/StatusBar";
@@ -191,6 +192,18 @@ export default function GamesBoard({
   const [played, setPlayed] = useState<Set<GameKey>>(new Set(initialPlayed));
   const [active, setActive] = useState<GameKey | null>(null);
   const [filter, setFilter] = useState<(typeof FILTERS)[number]>("Tous");
+  // Compteur de parties : sert de `key` au jeu affiché. L'incrémenter remonte
+  // le composant à neuf — c'est le « Rejouer », sans avoir à écrire une remise
+  // à zéro dans chacun des 14 jeux.
+  const [round, setRound] = useState(0);
+
+  const session = useMemo(
+    () => ({
+      replay: () => setRound((r) => r + 1),
+      exit: () => setActive(null),
+    }),
+    [],
+  );
 
   const handleWin = async (key: GameKey, score?: number): Promise<ClaimResult> => {
     const res = await claimGameReward(key, score);
@@ -390,7 +403,11 @@ export default function GamesBoard({
               ✕
             </button>
           </div>
-          <div style={{ flex: 1, minHeight: 0, position: "relative" }}>
+          {/* `key={round}` : « Rejouer » incrémente le compteur, ce qui
+              remonte le jeu à neuf. `session` fournit les deux actions de fin
+              de partie à <GameOutcome>, sans modifier les jeux eux-mêmes. */}
+          <GameSessionProvider value={session}>
+          <div key={round} style={{ flex: 1, minHeight: 0, position: "relative" }}>
             {active === "spin" && <SpinWheel alreadyPlayed={played.has("spin")} onWin={() => handleWin("spin")} />}
             {active === "quiz" && <FoodQuiz alreadyPlayed={played.has("quiz")} onWin={(score) => handleWin("quiz", score)} />}
             {active === "scratch" && <LuckyScratch alreadyPlayed={played.has("scratch")} onWin={() => handleWin("scratch")} />}
@@ -406,6 +423,7 @@ export default function GamesBoard({
             {active === "quizbattle" && <QuizBattle alreadyPlayed={played.has("quizbattle")} onWin={(score) => handleWin("quizbattle", score)} />}
             {active === "ludo" && <Ludo alreadyPlayed={played.has("ludo")} onWin={(score) => handleWin("ludo", score)} />}
           </div>
+          </GameSessionProvider>
         </div>
       )}
     </div>

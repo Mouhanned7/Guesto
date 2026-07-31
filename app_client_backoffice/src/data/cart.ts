@@ -2,12 +2,26 @@ import { createClient, getAuthUser } from "@/lib/supabase/server";
 import { IMG, toWebp } from "./images";
 
 /**
- * Lecture du panier réel : la commande `selection` (éditable) ou
- * `pending_confirmation` (envoyée, en attente du serveur) du client courant.
- * Sans session ou sans commande active → null (panier vide).
+ * Lecture du panier / de la commande ACTIVE du client.
+ *
+ * Couvre tout le cycle tant que la commande n'est pas payée :
+ *   selection            → panier éditable
+ *   pending_confirmation → envoyée, le serveur arrive confirmer
+ *   confirmed            → validée en salle, part en cuisine
+ *   preparing            → en cuisine
+ *   served               → servie ← SEUL moment où le paiement s'ouvre
+ *
+ * (`paid` clôt la commande : elle bascule dans l'historique, le panier
+ * redevient vide.) Sans ce suivi complet, le client perdait la visibilité de
+ * sa commande dès la confirmation du serveur.
  */
 
-export type CartStatus = "selection" | "pending_confirmation";
+export type CartStatus =
+  | "selection"
+  | "pending_confirmation"
+  | "confirmed"
+  | "preparing"
+  | "served";
 
 export interface CartLine {
   id: string;
@@ -23,6 +37,10 @@ export interface Cart {
   orderId: string;
   status: CartStatus;
   orderNumber: number | null;
+  /** unpaid / partial / paid — `paid` = réglé, en attente de clôture serveur. */
+  paymentStatus: string;
+  /** Un règlement en espèces a été demandé : le serveur vient encaisser. */
+  hasPendingPayment: boolean;
   lines: CartLine[];
 }
 
@@ -43,24 +61,42 @@ export async function getCart(): Promise<Cart | null> {
 
   const { data: order } = await supabase
     .from("orders")
-    .select("id, status, order_number")
+    .select("id, status, order_number, payment_status")
     .eq("created_by", user.id)
-    .in("status", ["selection", "pending_confirmation"])
+    .in("status", [
+      "selection",
+      "pending_confirmation",
+      "confirmed",
+      "preparing",
+      "served",
+    ])
     .order("created_at", { ascending: false })
     .limit(1)
     .maybeSingle();
   if (!order) return null;
 
-  const { data: items } = await supabase
-    .from("order_items")
-    .select("id, product_name, unit_price, image_url, qty, note, product:products(slug, tagline)")
-    .eq("order_id", order.id)
-    .order("created_at", { ascending: true });
+  const [{ data: items }, { data: pendingPayment }] = await Promise.all([
+    supabase
+      .from("order_items")
+      .select("id, product_name, unit_price, image_url, qty, note, product:products(slug, tagline)")
+      .eq("order_id", order.id)
+      .order("created_at", { ascending: true }),
+    // Espèces demandées, pas encore encaissées par le serveur.
+    supabase
+      .from("payments")
+      .select("id")
+      .eq("order_id", order.id)
+      .eq("state", "pending")
+      .limit(1)
+      .maybeSingle(),
+  ]);
 
   return {
     orderId: order.id,
     status: order.status as CartStatus,
     orderNumber: order.order_number,
+    paymentStatus: (order.payment_status as string) ?? "unpaid",
+    hasPendingPayment: !!pendingPayment,
     lines: ((items ?? []) as unknown as CartItemRow[]).map((row) => ({
       id: row.id,
       slug: row.product?.slug ?? null,

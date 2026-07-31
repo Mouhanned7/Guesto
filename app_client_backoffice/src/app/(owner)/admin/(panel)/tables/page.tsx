@@ -7,6 +7,7 @@ import {
   getAdminTables,
   getLiveOrders,
   getOrderDetail,
+  getOwner,
   type AdminOrder,
   type AdminTable,
 } from "@/data/admin";
@@ -36,9 +37,10 @@ export default async function TablesPage({
   const historyTableId = typeof params.table === "string" ? params.table : "";
   const detailId = typeof params.commande === "string" ? params.commande : "";
 
-  const [tables, detail] = await Promise.all([
+  const [tables, detail, owner] = await Promise.all([
     getAdminTables(),
     detailId ? getOrderDetail(detailId) : Promise.resolve(null),
+    getOwner(), // mémoïsé par requête — le layout l'a déjà chargé
   ]);
   const historyTable = tables.find((t) => t.id === historyTableId) ?? null;
   const history = historyTable ? await getLiveOrders(100, { tableId: historyTable.id }) : [];
@@ -49,10 +51,9 @@ export default async function TablesPage({
 
   return (
     <div>
-      <RealtimeRefresher table="orders" />
-      <RealtimeRefresher table="tables" />
-      {/* Encaissements : la ligne « payée » doit s'afficher sans rechargement. */}
-      <RealtimeRefresher table="payments" />
+      {/* Tout le cycle de commande en DIRECT : nouvelle commande, articles
+          ajoutés par le serveur, statuts, encaissements, plan de salle. */}
+      <RealtimeRefresher tables={["orders", "order_items", "tables", "payments"]} />
       <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between" }}>
         <div>
           <div style={{ font: "700 24px var(--font)", color: "#1A1520" }}>Tables</div>
@@ -78,7 +79,7 @@ export default async function TablesPage({
         <AddTableForm variant="tile" />
       </div>
 
-      {qrTable && <QrModal table={qrTable} />}
+      {qrTable && <QrModal table={qrTable} restaurantName={owner.restaurantName} restaurantLogo={owner.restaurantLogo} />}
       {historyTable && !detail && (
         <HistoryPanel table={historyTable} orders={history} />
       )}
@@ -212,9 +213,9 @@ function HistoryPanel({ table, orders }: { table: AdminTable; orders: AdminOrder
 }
 
 /** Modal QR : aperçu scannable + régénération du jeton (invalide l'ancien QR imprimé). */
-function QrModal({ table }: { table: AdminTable }) {
-  // Adresse encodée : constante QR_HOST (src/lib/qr-config.ts) — l'IP LAN,
-  // scannable depuis le téléphone du client sur le Wi-Fi du restaurant.
+function QrModal({ table, restaurantName, restaurantLogo }: { table: AdminTable; restaurantName: string; restaurantLogo: string }) {
+  // Adresse encodée : le SITE PUBLIC (src/lib/qr-config.ts) — scannable depuis
+  // n'importe quel réseau. Le restaurant et la table sont résolus par /t/<jeton>.
   const url = tableQrUrl(table.qrToken);
   return (
     <div style={{ position: "fixed", inset: 0, zIndex: 70, display: "flex", alignItems: "center", justifyContent: "center" }}>
@@ -228,7 +229,15 @@ function QrModal({ table }: { table: AdminTable }) {
         </div>
 
         <div style={{ display: "inline-block", padding: 18, borderRadius: 18, border: "1.5px solid #ECE8E4", marginTop: 20 }}>
-          <QrCode value={url} downloadName={`qr-${table.label.toLowerCase()}`} />
+          {/* Étiquette (nom du restaurant + table) visible à l'écran ET dans
+              le fichier téléchargé pour impression. */}
+          <QrCode
+            value={url}
+            downloadName={`qr-${table.label.toLowerCase()}`}
+            title={restaurantName}
+            subtitle={`Table ${table.label.replace(/^T/, "")}`}
+            restaurantLogo={restaurantLogo}
+          />
         </div>
         <div style={{ font: "500 12px var(--font)", color: "#9A9299", marginTop: 14, wordBreak: "break-all" }}>{url}</div>
 

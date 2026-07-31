@@ -42,12 +42,29 @@ class PrimaryButton extends StatelessWidget {
             ),
             child: Center(
               child: loading
-                  ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.4, color: Colors.white))
+                  ? const SizedBox(
+                      width: 22,
+                      height: 22,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2.4,
+                        color: Colors.white,
+                      ),
+                    )
                   : Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        if (icon != null) ...[Icon(icon, size: 19, color: Colors.white), const SizedBox(width: 9)],
-                        Text(label, style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w700, color: Colors.white)),
+                        if (icon != null) ...[
+                          Icon(icon, size: 19, color: Colors.white),
+                          const SizedBox(width: 9),
+                        ],
+                        Text(
+                          label,
+                          style: const TextStyle(
+                            fontSize: 15.5,
+                            fontWeight: FontWeight.w700,
+                            color: Colors.white,
+                          ),
+                        ),
                       ],
                     ),
             ),
@@ -98,8 +115,18 @@ class GhostButton extends StatelessWidget {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                if (icon != null) ...[Icon(icon, size: 18, color: c), const SizedBox(width: 8)],
-                Text(label, style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600, color: c)),
+                if (icon != null) ...[
+                  Icon(icon, size: 18, color: c),
+                  const SizedBox(width: 8),
+                ],
+                Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: 14.5,
+                    fontWeight: FontWeight.w600,
+                    color: c,
+                  ),
+                ),
               ],
             ),
           ),
@@ -130,14 +157,20 @@ class CircleIconButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return Material(
       color: background ?? AppColors.surface,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadii.sm)),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppRadii.sm),
+      ),
       child: InkWell(
         borderRadius: BorderRadius.circular(AppRadii.sm),
         onTap: onPressed,
         child: SizedBox(
           width: size,
           height: size,
-          child: Icon(icon, size: size * 0.46, color: iconColor ?? AppColors.textPrimary),
+          child: Icon(
+            icon,
+            size: size * 0.46,
+            color: iconColor ?? AppColors.textPrimary,
+          ),
         ),
       ),
     );

@@ -1,9 +1,11 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { revalidatePath, updateTag } from "next/cache";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getOwner } from "@/data/admin";
+import { menuTag } from "@/data/categories";
+import { restaurantTag } from "@/data/restaurant";
 
 /**
  * Actions serveur du back-office owner. Toutes les écritures passent par le
@@ -289,6 +291,9 @@ export async function createCategory(_prev: ActionState, formData: FormData): Pr
     };
 
   revalidatePath("/admin/menu");
+  // L'app client sert les catégories depuis le cache de données Next → toute
+  // modification du menu doit révoquer le tag pour être visible immédiatement.
+  updateTag(menuTag(owner.restaurantId));
   return { success: `Catégorie « ${name} » créée.` };
 }
 
@@ -315,19 +320,80 @@ export async function updateCategory(_prev: ActionState, formData: FormData): Pr
   if (error) return { error: error.message };
 
   revalidatePath("/admin/menu");
+  // L'app client sert les catégories depuis le cache de données Next → toute
+  // modification du menu doit révoquer le tag pour être visible immédiatement.
+  updateTag(menuTag(owner.restaurantId));
   return { success: "Catégorie mise à jour." };
 }
 
+/**
+ * Réordonne une catégorie d'un cran (`direction` = "up" | "down").
+ *
+ * C'est l'ordre du menu vu par le client : mettre les entrées avant les
+ * desserts change ce qu'il commande.
+ *
+ * Toute la liste est renumérotée 0..n-1 après permutation, plutôt que
+ * d'échanger les deux `sort_order` concernés. Les valeurs héritées d'un import
+ * ou d'un seed sont souvent espacées (1, 5, 9) voire nulles ou en double : un
+ * simple échange produirait alors deux catégories au même rang, donc un ordre
+ * indéterminé côté client. La renumérotation répare la liste au passage.
+ */
+export async function moveCategory(formData: FormData): Promise<void> {
+  const id = String(formData.get("id") ?? "");
+  const direction = String(formData.get("direction") ?? "");
+  if (!id || (direction !== "up" && direction !== "down")) return;
+
+  const supabase = await createClient();
+  const owner = await getOwner();
+
+  const { data: rows } = await supabase
+    .from("categories")
+    .select("id, sort_order")
+    .eq("restaurant_id", owner.restaurantId)
+    .order("sort_order")
+    // Départage stable des ex æquo : sans ce second critère, l'ordre lu
+    // pourrait changer d'un appel à l'autre et le déplacement « sauter ».
+    .order("id");
+  const list = ((rows ?? []) as { id: string }[]).map((c) => c.id);
+
+  const index = list.indexOf(id);
+  const target = index + (direction === "up" ? -1 : 1);
+  if (index < 0 || target < 0 || target >= list.length) return; // déjà au bout
+
+  [list[index], list[target]] = [list[target], list[index]];
+
+  await Promise.all(
+    list.map((catId, rank) =>
+      supabase
+        .from("categories")
+        .update({ sort_order: rank })
+        .eq("id", catId)
+        .eq("restaurant_id", owner.restaurantId),
+    ),
+  );
+
+  revalidatePath("/admin/menu");
+  updateTag(menuTag(owner.restaurantId));
+}
+
+/**
+ * Supprime une catégorie. Ses produits NE SONT PAS supprimés : la clé étrangère
+ * est `on delete set null`, ils se retrouvent simplement sans catégorie et
+ * restent modifiables depuis « Tout le menu ». Le compte de produits concernés
+ * est affiché à la confirmation côté back-office.
+ */
 export async function deleteCategory(formData: FormData): Promise<void> {
   const id = String(formData.get("id") ?? "");
   if (!id) return;
 
   const supabase = await createClient();
   const owner = await getOwner();
-  // Les produits de la catégorie ne sont pas supprimés (FK on delete set null).
   await supabase.from("categories").delete().eq("id", id).eq("restaurant_id", owner.restaurantId);
 
   revalidatePath("/admin/menu");
+  // L'app client sert les catégories depuis le cache de données Next → toute
+  // modification du menu doit révoquer le tag pour être visible immédiatement.
+  updateTag(menuTag(owner.restaurantId));
   redirect("/admin/menu");
 }
 
@@ -503,6 +569,9 @@ export async function saveProduct(_prev: ActionState, formData: FormData): Promi
   }
 
   revalidatePath("/admin/menu");
+  // L'app client sert les catégories depuis le cache de données Next → toute
+  // modification du menu doit révoquer le tag pour être visible immédiatement.
+  updateTag(menuTag(owner.restaurantId));
   const done = id ? "Produit mis à jour." : `« ${name} » ajouté au menu.`;
   return {
     success: patchMissing
@@ -525,6 +594,9 @@ export async function toggleProductAvailability(formData: FormData): Promise<voi
     .eq("restaurant_id", owner.restaurantId);
 
   revalidatePath("/admin/menu");
+  // L'app client sert les catégories depuis le cache de données Next → toute
+  // modification du menu doit révoquer le tag pour être visible immédiatement.
+  updateTag(menuTag(owner.restaurantId));
 }
 
 /** Supprime le produit ; s'il figure dans des commandes, on le retire du menu. */
@@ -548,6 +620,9 @@ export async function deleteProduct(formData: FormData): Promise<void> {
   }
 
   revalidatePath("/admin/menu");
+  // L'app client sert les catégories depuis le cache de données Next → toute
+  // modification du menu doit révoquer le tag pour être visible immédiatement.
+  updateTag(menuTag(owner.restaurantId));
   redirect("/admin/menu");
 }
 
@@ -730,6 +805,24 @@ export async function saveTheme(_prev: ActionState, formData: FormData): Promise
   const supabase = await createClient();
   const owner = await getOwner();
 
+  // IDENTITÉ VERROUILLÉE APRÈS LA 1re PUBLICATION.
+  //
+  // Nom, logo et couleurs figurent sur les QR codes imprimés et dans l'App
+  // Client : on ne les laisse pas changer en plein service. L'owner configure
+  // une fois, puis seule l'équipe Guesto peut rouvrir (theme-lock.sql).
+  const { data: restaurant } = await supabase
+    .from("restaurants")
+    .select("theme_locked, slug")
+    .eq("id", owner.restaurantId)
+    .maybeSingle();
+
+  if (restaurant?.theme_locked) {
+    return {
+      error:
+        "La personnalisation est verrouillée. Contactez l'équipe Guesto pour modifier le nom, le logo ou le thème.",
+    };
+  }
+
   let logoUrl: string | undefined;
   if (logoFile instanceof File && logoFile.size > 0) {
     if (logoFile.size > 2 * 1024 * 1024) return { error: "Logo trop lourd (max 2 Mo)." };
@@ -749,12 +842,20 @@ export async function saveTheme(_prev: ActionState, formData: FormData): Promise
       accent_color: primary,
       theme: { primary, secondary, font },
       ...(logoUrl ? { logo_url: logoUrl } : {}),
+      // Publication effectuée → l'identité se fige.
+      theme_locked: true,
     })
     .eq("id", owner.restaurantId);
   if (error) return { error: error.message };
 
   revalidatePath("/admin/theme");
   revalidatePath("/");
-  return { success: "Thème publié — l'app client l'applique immédiatement." };
+  // Le résumé public (nom, logo, thème) est en cache côté app client : sans
+  // cette révocation, la publication n'apparaîtrait qu'au bout de 5 min.
+  if (restaurant?.slug) updateTag(restaurantTag(restaurant.slug));
+  return {
+    success:
+      "Identité publiée — l'app client l'applique immédiatement. Elle est désormais verrouillée : contactez l'équipe Guesto pour toute modification.",
+  };
 }
 

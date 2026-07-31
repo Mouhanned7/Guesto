@@ -25,7 +25,10 @@ values
   ('d0000000-0000-4000-8000-000000000001',
    (select id from categories where restaurant_id='d0000000-0000-4000-8000-000000000001' and slug='thes-infusions'),
    'the-menthe', 'Thé à la menthe', 'Servi bien sucré', 'Thé vert infusé, menthe fraîche et pignons de pin.',
-   3.500, 'https://images.unsplash.com/photo-1571934811356-5cc061b6821f?w=800', '{thé vert,menthe,pignons,sucre}', '{fruits à coque}', 90, 5, 'Incontournable', true),
+   3.500, 'https://images.unsplash.com/photo-1571934811356-5cc061b6821f?w=800',    -- Badge COURT : il sert à la fois de gros titre du bandeau « À la une » et
+   -- de pastille posée sur la photo du plat (96 px de large). « Incontournable »
+   -- débordait des deux.
+   '{thé vert,menthe,pignons,sucre}', '{fruits à coque}', 90, 5, 'Top', true),
   ('d0000000-0000-4000-8000-000000000001',
    (select id from categories where restaurant_id='d0000000-0000-4000-8000-000000000001' and slug='thes-infusions'),
    'the-pignons', 'Thé aux pignons', 'Riche et parfumé', 'Thé noir corsé servi avec une généreuse dose de pignons grillés.',

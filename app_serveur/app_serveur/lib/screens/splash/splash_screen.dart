@@ -50,17 +50,38 @@ class _SplashScreenState extends State<SplashScreen> {
                   color: Colors.white.withValues(alpha: 0.16),
                   borderRadius: BorderRadius.circular(AppRadii.xl),
                 ),
-                child: const Icon(Icons.restaurant_menu, color: Colors.white, size: 46),
+                child: const Icon(
+                  Icons.restaurant_menu,
+                  color: Colors.white,
+                  size: 46,
+                ),
               ),
               const SizedBox(height: 22),
-              const Text('Guesto', style: TextStyle(fontSize: 34, fontWeight: FontWeight.w800, color: Colors.white)),
+              const Text(
+                'Guesto',
+                style: TextStyle(
+                  fontSize: 34,
+                  fontWeight: FontWeight.w800,
+                  color: Colors.white,
+                ),
+              ),
               const SizedBox(height: 6),
-              Text('Espace serveur', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: Colors.white.withValues(alpha: 0.85))),
+              Text(
+                'Espace serveur',
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w500,
+                  color: Colors.white.withValues(alpha: 0.85),
+                ),
+              ),
               const SizedBox(height: 40),
               SizedBox(
                 width: 26,
                 height: 26,
-                child: CircularProgressIndicator(strokeWidth: 2.4, color: Colors.white.withValues(alpha: 0.9)),
+                child: CircularProgressIndicator(
+                  strokeWidth: 2.4,
+                  color: Colors.white.withValues(alpha: 0.9),
+                ),
               ),
             ],
           ),

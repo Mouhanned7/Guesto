@@ -21,11 +21,13 @@ import 'screens/profile/limited_profile_screen.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
-    statusBarColor: Colors.transparent,
-    statusBarIconBrightness: Brightness.light,
-    statusBarBrightness: Brightness.dark,
-  ));
+  SystemChrome.setSystemUIOverlayStyle(
+    const SystemUiOverlayStyle(
+      statusBarColor: Colors.transparent,
+      statusBarIconBrightness: Brightness.light,
+      statusBarBrightness: Brightness.dark,
+    ),
+  );
   await Supabase.initialize(
     url: SupabaseConfig.url,
     publishableKey: SupabaseConfig.anonKey,
@@ -44,6 +46,9 @@ class GuestoServeurApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MaterialApp(
       title: 'Guesto Serveur',
+      // Permet d'ouvrir une commande depuis un clic sur une notification push
+      // (navigation déclenchée hors de l'arbre de widgets).
+      navigatorKey: PushService.navigatorKey,
       debugShowCheckedModeBanner: false,
       theme: AppTheme.dark,
       initialRoute: '/',

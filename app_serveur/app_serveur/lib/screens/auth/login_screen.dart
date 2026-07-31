@@ -105,22 +105,30 @@ class _LoginScreenState extends State<LoginScreen> {
                               borderRadius: BorderRadius.circular(16),
                               boxShadow: AppShadows.brand,
                             ),
-                            child: const Icon(Icons.restaurant_menu,
-                                color: Colors.white, size: 28),
+                            child: const Icon(
+                              Icons.restaurant_menu,
+                              color: Colors.white,
+                              size: 28,
+                            ),
                           ),
                           const SizedBox(width: 12),
                           const Text('Guesto', style: AppText.h2),
                         ],
                       ),
                       const SizedBox(height: 8),
-                      const Text('Espace serveur',
-                          style: AppText.small, textAlign: TextAlign.center),
+                      const Text(
+                        'Espace serveur',
+                        style: AppText.small,
+                        textAlign: TextAlign.center,
+                      ),
                       const SizedBox(height: 40),
                       // Hero
                       const Text('Bon retour 👋', style: AppText.h1),
                       const SizedBox(height: 8),
-                      const Text('Connectez-vous à votre espace serveur',
-                          style: AppText.small),
+                      const Text(
+                        'Connectez-vous à votre espace serveur',
+                        style: AppText.small,
+                      ),
                       const SizedBox(height: 28),
                       // Fields
                       _LoginField(
@@ -175,8 +183,10 @@ class _LoginScreenState extends State<LoginScreen> {
                       Row(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          const Text('Pas encore de compte ?',
-                              style: AppText.small),
+                          const Text(
+                            'Pas encore de compte ?',
+                            style: AppText.small,
+                          ),
                           const SizedBox(width: 6),
                           GestureDetector(
                             onTap: () =>
@@ -267,8 +277,10 @@ class _LoginField extends StatelessWidget {
               border: InputBorder.none,
               enabledBorder: InputBorder.none,
               focusedBorder: InputBorder.none,
-              contentPadding:
-                  const EdgeInsets.symmetric(horizontal: 8, vertical: 16),
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 8,
+                vertical: 16,
+              ),
             ),
           ),
         ),

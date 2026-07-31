@@ -1,21 +1,66 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import Link from "next/link";
+import { createClient } from "@/lib/supabase/client";
 import { colors } from "@/lib/theme";
 import { price } from "@/lib/format";
-import { setItemQty, removeItem, submitSelection } from "@/lib/order-actions";
+import { setItemQty, removeItem, submitSelection, callServer, cancelOrder } from "@/lib/order-actions";
 import type { CartLine, CartStatus } from "@/data/cart";
 import StatusBar from "@/components/device/StatusBar";
 import BottomNav from "@/components/navigation/BottomNav";
 import Icon from "@/components/ui/Icon";
 import { PushOptIn } from "@/components/push/OneSignalProvider";
 
+/** Habillage du bandeau d'étape, par statut de commande. */
+const STEP_STYLE: Record<
+  string,
+  { bg: string; dot: string; title: string; sub: string }
+> = {
+  pending_confirmation: {
+    bg: "#FDF0E3",
+    dot: "#C7841E",
+    title: "Commande envoyée !",
+    sub: "Le serveur arrive à votre table pour confirmer.",
+  },
+  confirmed: {
+    bg: "#EAF2FD",
+    dot: "#2A6FDB",
+    title: "Commande confirmée ✔",
+    sub: "Votre commande part en cuisine.",
+  },
+  preparing: {
+    bg: "#F3EDFA",
+    dot: "#8A4FBE",
+    title: "En préparation 👨‍🍳",
+    sub: "La cuisine s'active — encore un peu de patience.",
+  },
+  served: {
+    bg: "#E7F6EC",
+    dot: "#1F8A5B",
+    title: "Servie — bon appétit !",
+    sub: "Réglez quand vous le souhaitez, depuis cette page.",
+  },
+};
+
+/**
+ * Motifs proposés au client. Ils alimentent `orders.cancel_reason`, donc les
+ * statistiques du back-office : un motif libre ne serait pas exploitable.
+ */
+const CANCEL_REASONS = [
+  "Je me suis trompé de commande",
+  "L'attente est trop longue",
+  "Je dois partir",
+  "Autre raison",
+];
+
 export default function CartView({
   orderId,
   status,
   orderNumber,
+  paymentStatus = "unpaid",
+  hasPendingPayment = false,
   items,
   logo,
   avatar,
@@ -23,6 +68,8 @@ export default function CartView({
   orderId: string | null;
   status: CartStatus;
   orderNumber: number | null;
+  paymentStatus?: string;
+  hasPendingPayment?: boolean;
   items: CartLine[];
   logo: string;
   avatar: string;
@@ -33,6 +80,39 @@ export default function CartView({
   const [pending, startTransition] = useTransition();
 
   const editable = status === "selection" && orderId !== null;
+
+  // ORDRE DES ÉTAPES (jamais court-circuité) : le paiement ne s'ouvre qu'une
+  // fois la commande SERVIE — pas avant. Ensuite, c'est le serveur (ou le
+  // back-office) qui confirme l'encaissement pour clôturer.
+  const canPay = status === "served" && paymentStatus !== "paid" && !hasPendingPayment;
+  const awaitingSettle =
+    status === "served" && (paymentStatus === "paid" || hasPendingPayment);
+
+  // Le panier suit la commande EN DIRECT : dès que le serveur confirme, sert
+  // ou encaisse, l'écran bascule tout seul (statuts + bouton de paiement).
+  useEffect(() => {
+    if (!orderId) return;
+    const supabase = createClient();
+    const channel = supabase
+      .channel(`cart-${orderId}`)
+      .on(
+        "postgres_changes",
+        { event: "UPDATE", schema: "public", table: "orders", filter: `id=eq.${orderId}` },
+        () => router.refresh(),
+      )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "order_items", filter: `order_id=eq.${orderId}` },
+        () => router.refresh(),
+      )
+      .subscribe();
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [orderId, router]);
+
+  // Les lignes serveur (re-fetch) font foi dès que le panier n'est plus éditable.
+  useEffect(() => setRows(items), [items]);
 
   const changeQty = (line: CartLine, delta: number) => {
     if (!editable) return;
@@ -52,6 +132,35 @@ export default function CartView({
     if (!orderId) return;
     startTransition(async () => {
       const res = await submitSelection(orderId);
+      if (res.error) setError(res.error);
+      else router.refresh();
+    });
+  };
+
+  // Appel du serveur pendant l'attente de confirmation d'encaissement.
+  const [called, setCalled] = useState(false);
+  const callServerNow = () => {
+    if (!orderId || called) return;
+    startTransition(async () => {
+      const res = await callServer(orderId);
+      if (res.error) setError(res.error);
+      else setCalled(true);
+    });
+  };
+
+  // ---- Annulation, disponible à TOUTES les étapes non encaissées ----------
+  // Après le paiement (`awaitingSettle`), il n'y a plus rien à annuler : la
+  // somme est engagée, c'est un remboursement qui relève du serveur.
+  const [cancelOpen, setCancelOpen] = useState(false);
+  const canCancel = orderId !== null && !awaitingSettle;
+  // Le prévenir : passé la confirmation, la cuisine a commencé.
+  const cancelIsLate = status !== "selection" && status !== "pending_confirmation";
+
+  const confirmCancel = (reason: string) => {
+    if (!orderId) return;
+    startTransition(async () => {
+      const res = await cancelOrder(orderId, reason);
+      setCancelOpen(false);
       if (res.error) setError(res.error);
       else router.refresh();
     });
@@ -90,22 +199,33 @@ export default function CartView({
           </div>
         )}
 
-        {status === "pending_confirmation" && (
-          <div style={{ background: "#FDF0E3", borderRadius: 20, boxShadow: "0 6px 18px rgba(0,0,0,.07)", padding: 18, marginBottom: 14, display: "flex", gap: 12, alignItems: "center" }}>
-            <span style={{ width: 10, height: 10, borderRadius: "50%", background: "#C7841E", flex: "none", animation: "pulse 1.6s ease-in-out infinite" }} />
-            <div>
-              <div style={{ font: "700 14px var(--font)", color: "#C7841E" }}>
-                Commande {orderNumber ? `#${orderNumber} ` : ""}envoyée !
+        {/* ---- Bandeau d'étape : le client suit sa commande EN DIRECT ------
+            L'ordre est imposé : envoyée → confirmée → en cuisine → servie →
+            paiement → confirmation du serveur. Chaque étape a son bandeau. */}
+        {status !== "selection" && (
+          <div style={{ background: STEP_STYLE[status].bg, borderRadius: 20, boxShadow: "0 6px 18px rgba(0,0,0,.07)", padding: 18, marginBottom: 14, display: "flex", gap: 12, alignItems: "flex-start" }}>
+            <span style={{ width: 10, height: 10, borderRadius: "50%", background: STEP_STYLE[status].dot, flex: "none", marginTop: 5, animation: awaitingSettle ? "none" : "pulse 1.6s ease-in-out infinite" }} />
+            <div style={{ flex: 1 }}>
+              <div style={{ font: "700 14px var(--font)", color: STEP_STYLE[status].dot }}>
+                {awaitingSettle
+                  ? hasPendingPayment
+                    ? "Paiement demandé — le serveur arrive encaisser"
+                    : "Paiement enregistré ✔"
+                  : `${STEP_STYLE[status].title}${orderNumber ? ` · #${orderNumber}` : ""}`}
               </div>
               <div style={{ font: "400 12px var(--font)", color: colors.inkMute, marginTop: 2 }}>
-                Le serveur arrive à votre table pour confirmer.
+                {awaitingSettle
+                  ? "Le serveur confirme l'encaissement pour clôturer votre table."
+                  : STEP_STYLE[status].sub}
               </div>
-              {/* Le suivi d'état a de la valeur maintenant : on propose le push
-                  ici, sur un geste du client (et non au chargement de l'app). */}
-              <PushOptIn
-                label="Me prévenir de l'avancement"
-                style={{ marginTop: 10, height: 38, font: "600 12px var(--font)" }}
-              />
+              {status === "pending_confirmation" && (
+                /* Le suivi d'état a de la valeur maintenant : on propose le
+                   push ici, sur un geste du client. */
+                <PushOptIn
+                  label="Me prévenir de l'avancement"
+                  style={{ marginTop: 10, height: 38, font: "600 12px var(--font)" }}
+                />
+              )}
             </div>
           </div>
         )}
@@ -175,16 +295,13 @@ export default function CartView({
         )}
       </div>
 
-      {/* action principale */}
+      {/* ---- Action principale, selon l'étape ---------------------------
+          selection            → « Envoyer au serveur »
+          confirmée/en cuisine → étape affichée, paiement VERROUILLÉ
+          servie               → « Passer au paiement »
+          payée/espèces demandées → attente de la confirmation du serveur */}
       <div style={{ position: "absolute", left: 0, right: 0, bottom: 84, padding: "10px 24px 16px", background: "#F6F5F4" }}>
-        {status === "pending_confirmation" ? (
-          <button
-            onClick={() => router.push("/paiement")}
-            style={{ width: "100%", height: 58, borderRadius: 30, background: colors.brand, color: "#fff", border: "none", font: "700 16px var(--font)", boxShadow: "0 10px 24px color-mix(in srgb, var(--brand, #F4682E) 35%, transparent)" }}
-          >
-            Passer au paiement
-          </button>
-        ) : (
+        {status === "selection" ? (
           <button
             onClick={submit}
             disabled={pending || rows.length === 0 || !orderId}
@@ -201,10 +318,195 @@ export default function CartView({
           >
             {pending ? "Envoi…" : <>Envoyer au serveur&nbsp;•&nbsp;{price(subtotal)}</>}
           </button>
+        ) : canPay ? (
+          <button
+            onClick={() => router.push("/paiement")}
+            style={{ width: "100%", height: 58, borderRadius: 30, background: colors.brand, color: "#fff", border: "none", font: "700 16px var(--font)", boxShadow: "0 10px 24px color-mix(in srgb, var(--brand, #F4682E) 35%, transparent)" }}
+          >
+            Passer au paiement&nbsp;•&nbsp;{price(subtotal)}
+          </button>
+        ) : awaitingSettle ? (
+          /* Paiement déclenché : le client attend que le serveur vienne
+             confirmer l'encaissement. On lui donne de quoi l'appeler plutôt
+             que de le laisser devant un simple message d'attente. */
+          <div style={{ display: "flex", flexDirection: "column", gap: 9 }}>
+            <div
+              style={{
+                width: "100%",
+                height: 54,
+                borderRadius: 27,
+                background: "#FDF0E3",
+                color: "#C7841E",
+                font: "700 14px var(--font)",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                gap: 8,
+              }}
+            >
+              <Icon name="clock" size={16} color="#C7841E" strokeWidth={2} />
+              En attente de confirmation du serveur
+            </div>
+            <button
+              onClick={callServerNow}
+              disabled={pending || called}
+              style={{
+                width: "100%",
+                height: 48,
+                borderRadius: 24,
+                border: `1.5px solid ${colors.brand}`,
+                background: called ? "#FFF4EE" : "#fff",
+                color: colors.brand,
+                font: "700 14px var(--font)",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                gap: 8,
+                opacity: pending ? 0.6 : 1,
+              }}
+            >
+              <Icon name="bell" size={16} color={colors.brand} strokeWidth={2} />
+              {called ? "Serveur prévenu ✓" : "Appeler le serveur"}
+            </button>
+          </div>
+        ) : (
+          <div
+            style={{
+              width: "100%",
+              height: 58,
+              borderRadius: 30,
+              background: "#EDEAE6",
+              color: colors.inkMute,
+              font: "600 14px var(--font)",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              gap: 8,
+            }}
+          >
+            <Icon name="clock" size={16} color={colors.inkMute} strokeWidth={2} />
+            Paiement disponible une fois servi
+          </div>
+        )}
+
+        {canCancel && (
+          <button
+            type="button"
+            onClick={() => setCancelOpen(true)}
+            disabled={pending}
+            style={{
+              width: "100%",
+              height: 38,
+              marginTop: 8,
+              background: "none",
+              color: "#C0453F",
+              font: "600 13px var(--font)",
+              opacity: pending ? 0.5 : 1,
+            }}
+          >
+            Annuler ma commande
+          </button>
         )}
       </div>
 
+      {cancelOpen && (
+        <CancelSheet
+          late={cancelIsLate}
+          pending={pending}
+          onClose={() => setCancelOpen(false)}
+          onConfirm={confirmCancel}
+        />
+      )}
+
       <BottomNav />
+    </div>
+  );
+}
+
+/**
+ * Feuille de confirmation d'annulation. Le motif est obligatoire : c'est lui
+ * qui rend l'annulation exploitable côté restaurant (et il fait réfléchir une
+ * seconde avant de valider).
+ */
+function CancelSheet({
+  late,
+  pending,
+  onClose,
+  onConfirm,
+}: {
+  late: boolean;
+  pending: boolean;
+  onClose: () => void;
+  onConfirm: (reason: string) => void;
+}) {
+  const [reason, setReason] = useState<string | null>(null);
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      onClick={onClose}
+      style={{ position: "fixed", inset: 0, zIndex: 96, background: "rgba(20,15,12,.5)", display: "flex", alignItems: "flex-end" }}
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        style={{ width: "100%", background: "#fff", borderRadius: "26px 26px 0 0", padding: "22px 24px calc(24px + env(safe-area-inset-bottom, 0px))", boxShadow: "0 -20px 50px rgba(23,19,28,.22)" }}
+      >
+        <div style={{ width: 42, height: 5, borderRadius: 3, background: "#E7E2DE", margin: "0 auto 18px" }} />
+
+        <div style={{ font: "800 19px var(--font)", color: colors.ink }}>Annuler la commande ?</div>
+        <div style={{ font: "400 13px/1.55 var(--font)", color: colors.inkMute, marginTop: 6 }}>
+          {late
+            ? "Votre commande est déjà en cuisine. Le serveur sera prévenu immédiatement — il se peut qu'elle vous soit facturée."
+            : "Votre sélection sera supprimée. Vous pourrez en recommencer une à tout moment."}
+        </div>
+
+        <div style={{ display: "flex", flexDirection: "column", gap: 8, margin: "18px 0 4px" }}>
+          {CANCEL_REASONS.map((r) => (
+            <button
+              key={r}
+              type="button"
+              onClick={() => setReason(r)}
+              style={{
+                textAlign: "left",
+                padding: "13px 16px",
+                borderRadius: 14,
+                border: `1.5px solid ${reason === r ? "#C0453F" : "#EDEAE6"}`,
+                background: reason === r ? "#FDF2F1" : "#fff",
+                color: reason === r ? "#C0453F" : colors.ink,
+                font: "600 13px var(--font)",
+              }}
+            >
+              {r}
+            </button>
+          ))}
+        </div>
+
+        <div style={{ marginTop: 16, display: "flex", flexDirection: "column", gap: 10 }}>
+          <button
+            type="button"
+            onClick={() => reason && onConfirm(reason)}
+            disabled={!reason || pending}
+            style={{
+              height: 52,
+              borderRadius: 26,
+              background: "#C0453F",
+              color: "#fff",
+              font: "700 15px var(--font)",
+              opacity: !reason || pending ? 0.5 : 1,
+            }}
+          >
+            {pending ? "Annulation…" : "Confirmer l'annulation"}
+          </button>
+          <button
+            type="button"
+            onClick={onClose}
+            style={{ height: 44, background: "none", color: colors.inkMute, font: "600 13px var(--font)" }}
+          >
+            Garder ma commande
+          </button>
+        </div>
+      </div>
     </div>
   );
 }

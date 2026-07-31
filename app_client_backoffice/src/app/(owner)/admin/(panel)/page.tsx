@@ -1,8 +1,9 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
+import RealtimeRefresher from "@/components/admin/RealtimeRefresher";
 import { colors } from "@/lib/theme";
 import { price } from "@/lib/format";
-import { getOwner, getDashboardStats } from "@/data/admin";
+import { getOwner, getDashboardStats, type StageTiming } from "@/data/admin";
 
 const card: React.CSSProperties = { background: "#fff", borderRadius: 18, boxShadow: "0 8px 24px rgba(23,19,28,.05)" };
 
@@ -23,6 +24,10 @@ export default async function DashboardPage({
 
   return (
     <div>
+      {/* KPIs, ventes et « commandes en cours » vivent en TEMPS RÉEL : chaque
+          nouvelle commande, article ou paiement re-fetche le dashboard. */}
+      <RealtimeRefresher tables={["orders", "order_items", "payments"]} />
+
       <div style={{ font: "700 24px var(--font)", color: "#1A1520" }}>Bonjour {owner.firstName} 👋</div>
       <div style={{ font: "500 13px var(--font)", color: "#9A9299", marginTop: 3 }}>Voici l&apos;activité de votre restaurant aujourd&apos;hui.</div>
 
@@ -35,7 +40,7 @@ export default async function DashboardPage({
       </div>
 
       {/* chart + live orders */}
-      <div style={{ display: "grid", gridTemplateColumns: "1.6fr 1fr", gap: 18, marginTop: 20 }}>
+      <div className="admin-stack-sm" style={{ display: "grid", gridTemplateColumns: "1.6fr 1fr", gap: 18, marginTop: 20 }}>
         <div style={{ ...card, padding: 22 }}>
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
             <span style={{ font: "700 16px var(--font)", color: "#1A1520" }}>Ventes</span>
@@ -44,11 +49,13 @@ export default async function DashboardPage({
               <Link href="/admin?periode=30" style={{ padding: "6px 13px", borderRadius: 11, background: days === 30 ? colors.brand : "#F5F3F1", color: days === 30 ? "#fff" : "#9A9299", font: "600 12px var(--font)" }}>30 jours</Link>
             </div>
           </div>
-          <div style={{ display: "flex", alignItems: "flex-end", gap: 16, height: 190, marginTop: 22, padding: "0 4px" }}>
+          {/* `gap` en % plutôt qu'en pixels : sur 30 jours et petit écran, un
+              écart fixe de 16 px laissait des barres de 1 px de large. */}
+          <div style={{ display: "flex", alignItems: "flex-end", gap: "2%", height: 190, marginTop: 22, padding: "0 4px" }}>
             {stats.salesWeek.map((b, i) => (
-              <div key={`${b.day}-${i}`} style={{ flex: 1, display: "flex", flexDirection: "column", alignItems: "center", gap: 8 }} title={price(b.total)}>
+              <div key={`${b.day}-${i}`} style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", alignItems: "center", gap: 8 }} title={price(b.total)}>
                 <div style={{ width: "100%", height: b.h, background: b.hot ? colors.brand : "#F0DED4", borderRadius: 8 }} />
-                <span style={{ font: "500 11px var(--font)", color: "#B0A8AE" }}>{b.day}</span>
+                <span style={{ font: "500 11px var(--font)", color: "#B0A8AE", whiteSpace: "nowrap", overflow: "hidden" }}>{b.day}</span>
               </div>
             ))}
           </div>
@@ -68,11 +75,13 @@ export default async function DashboardPage({
             {live.map((o) => (
               <div key={o.id} style={{ display: "flex", alignItems: "center", gap: 12, padding: 11, borderRadius: 13, background: o.hot ? "#FCF1EB" : "#F5F3F1" }}>
                 <div style={{ width: 38, height: 38, borderRadius: 11, background: o.hot ? colors.brand : "#E7DFD9", color: o.hot ? "#fff" : "#5C5560", display: "flex", alignItems: "center", justifyContent: "center", font: "700 13px var(--font)" }}>{o.table}</div>
-                <div style={{ flex: 1 }}>
-                  <div style={{ font: "600 13px var(--font)", color: "#1A1520" }}>{o.customer} · #{o.number}</div>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ font: "600 13px var(--font)", color: "#1A1520", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                    {o.customer} · #{o.number}
+                  </div>
                   <div style={{ font: "500 11px var(--font)", color: "#9A9299" }}>{o.ago}</div>
                 </div>
-                <span style={{ font: "700 13px var(--font)", color: "#1A1520" }}>{price(o.total)}</span>
+                <span style={{ font: "700 13px var(--font)", color: "#1A1520", flex: "none", whiteSpace: "nowrap" }}>{price(o.total)}</span>
               </div>
             ))}
           </div>
@@ -80,7 +89,7 @@ export default async function DashboardPage({
       </div>
 
       {/* extra stats */}
-      <div style={{ display: "grid", gridTemplateColumns: "1.15fr 0.95fr 0.9fr", gap: 18, marginTop: 20 }}>
+      <div className="admin-stack-sm" style={{ display: "grid", gridTemplateColumns: "1.15fr 0.95fr 0.9fr", gap: 18, marginTop: 20 }}>
         {/* per server */}
         <div style={{ ...card, padding: 22 }}>
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
@@ -132,8 +141,80 @@ export default async function DashboardPage({
           <MiniKpi value={`${stats.pointsToday.toLocaleString("fr-FR")} pts`} label="Points distribués aujourd'hui" iconBg="rgba(138,79,190,.12)" icon={<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke={colors.violet} strokeWidth="1.9"><path d="M12 2l3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1z" /></svg>} />
         </div>
       </div>
+
+      {/* ---- Chronologie moyenne -------------------------------------------
+          La chronologie du détail d'une commande, mais moyennée sur la
+          période : elle montre à quelle étape le service perd du temps.
+          L'étape la plus longue est mise en avant — c'est celle sur laquelle
+          agir. */}
+      <StageTimings timings={stats.stageTimings} days={days} />
     </div>
   );
+}
+
+/** Durée moyenne de chaque étape du cycle de vie d'une commande. */
+function StageTimings({ timings, days }: { timings: StageTiming[]; days: number }) {
+  // La dernière ligne est le total : elle sert de référence, pas de concurrent
+  // pour le « plus long ».
+  const steps = timings.slice(0, -1);
+  const total = timings[timings.length - 1];
+  const worst = Math.max(...steps.map((s) => s.avgMin ?? 0));
+  const measured = steps.some((s) => s.sample > 0);
+
+  return (
+    <div style={{ ...card, padding: 22, marginTop: 20 }}>
+      <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
+        <span style={{ font: "700 16px var(--font)", color: "#1A1520" }}>Temps moyen par étape</span>
+        <span style={{ font: "500 12px var(--font)", color: "#9A9299" }}>
+          {total.avgMin != null ? `Service complet : ${fmtMin(total.avgMin)}` : `Sur ${days} jours`}
+        </span>
+      </div>
+
+      {!measured ? (
+        <div style={{ font: "500 13px var(--font)", color: "#9A9299", marginTop: 16 }}>
+          Aucune commande terminée sur la période — les moyennes apparaîtront dès le premier service.
+        </div>
+      ) : (
+        <div style={{ marginTop: 16, display: "flex", flexDirection: "column", gap: 14 }}>
+          {steps.map((s) => {
+            const slowest = s.avgMin != null && s.avgMin === worst && worst > 0;
+            return (
+              <div key={s.label} style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+                <span style={{ width: 9, height: 9, borderRadius: "50%", flex: "none", background: slowest ? colors.brand : colors.success }} />
+                <div style={{ flex: "1 1 180px", minWidth: 0 }}>
+                  <div style={{ font: "600 13px var(--font)", color: "#1A1520" }}>{s.label}</div>
+                  <div style={{ font: "500 11px var(--font)", color: "#9A9299", marginTop: 1 }}>
+                    {s.hint}
+                    {s.sample > 0 && ` · ${s.sample} commande${s.sample > 1 ? "s" : ""}`}
+                  </div>
+                </div>
+                <div style={{ flex: "2 1 120px", height: 8, borderRadius: 4, background: "#F0ECE8", overflow: "hidden", minWidth: 80 }}>
+                  <div
+                    style={{
+                      width: `${worst > 0 ? Math.round(((s.avgMin ?? 0) / worst) * 100) : 0}%`,
+                      height: "100%",
+                      borderRadius: 4,
+                      background: slowest ? colors.brand : colors.success,
+                    }}
+                  />
+                </div>
+                <span style={{ font: "700 13px var(--font)", color: slowest ? colors.brand : "#1A1520", width: 62, textAlign: "right", flex: "none" }}>
+                  {s.avgMin != null ? fmtMin(s.avgMin) : "—"}
+                </span>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** 0,8 → « 48 s » ; 4,5 → « 4,5 min » ; 92 → « 1 h 32 ». */
+function fmtMin(min: number): string {
+  if (min < 1) return `${Math.round(min * 60)} s`;
+  if (min < 60) return `${min.toLocaleString("fr-FR")} min`;
+  return `${Math.floor(min / 60)} h ${String(Math.round(min % 60)).padStart(2, "0")}`;
 }
 
 function DollarIcon({ color }: { color: string }) {

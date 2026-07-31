@@ -20,6 +20,8 @@ export interface OwnerInfo {
   avatar: string;
   restaurantId: string;
   restaurantName: string;
+  /** Logo du restaurant — apposé sur les QR codes imprimés. */
+  restaurantLogo: string;
 }
 
 // cache() : le layout et chaque section du panel appellent getOwner —
@@ -31,7 +33,7 @@ export const getOwner = cache(async (): Promise<OwnerInfo> => {
 
   const [{ data: profile }, { data: restaurant }] = await Promise.all([
     supabase.from("profiles").select("full_name, avatar_url").eq("id", user.id).single(),
-    supabase.from("restaurants").select("id, name").eq("owner_id", user.id).limit(1).single(),
+    supabase.from("restaurants").select("id, name, logo_url").eq("owner_id", user.id).limit(1).single(),
   ]);
   if (!restaurant) throw new Error("Aucun restaurant associé à ce compte.");
 
@@ -44,6 +46,7 @@ export const getOwner = cache(async (): Promise<OwnerInfo> => {
     avatar: toWebp(profile?.avatar_url ?? IMG.avatarMan),
     restaurantId: restaurant.id,
     restaurantName: restaurant.name,
+    restaurantLogo: restaurant.logo_url ?? "",
   };
 });
 
@@ -358,6 +361,19 @@ export interface DashboardStats {
   avgServiceMin: number | null;
   pointsToday: number;
   liveOrders: AdminOrder[];
+  /** Durée moyenne de chaque étape du cycle de vie, sur la fenêtre choisie. */
+  stageTimings: StageTiming[];
+}
+
+export interface StageTiming {
+  /** Ex. « Envoyée → Confirmée ». */
+  label: string;
+  /** Ce que l'étape mesure concrètement, pour l'owner. */
+  hint: string;
+  /** Moyenne en minutes, ou null si aucune commande n'a franchi l'étape. */
+  avgMin: number | null;
+  /** Nombre de commandes ayant réellement franchi l'étape (fiabilité). */
+  sample: number;
 }
 
 const DAY_LABELS = ["Dim", "Lun", "Mar", "Mer", "Jeu", "Ven", "Sam"];
@@ -375,8 +391,11 @@ export async function getDashboardStats(days: 7 | 30 = 7): Promise<DashboardStat
     payment_status: string;
     total_amount: number | string;
     created_at: string;
+    submitted_at: string | null;
     confirmed_at: string | null;
+    preparing_at: string | null;
     served_at: string | null;
+    paid_at: string | null;
     servers: { profiles: { full_name: string | null; avatar_url: string | null } | null } | null;
     order_items: { product_name: string; qty: number; image_url: string | null }[];
   };
@@ -385,7 +404,8 @@ export async function getDashboardStats(days: 7 | 30 = 7): Promise<DashboardStat
     supabase
       .from("orders")
       .select(
-        `status, payment_status, total_amount, created_at, confirmed_at, served_at,
+        `status, payment_status, total_amount, created_at,
+         submitted_at, confirmed_at, preparing_at, served_at, paid_at,
          servers ( profiles ( full_name, avatar_url ) ),
          order_items ( product_name, qty, image_url )`,
       )
@@ -496,6 +516,36 @@ export async function getDashboardStats(days: 7 | 30 = 7): Promise<DashboardStat
       )
     : null;
 
+  // ---- Durée moyenne de chaque étape ---------------------------------------
+  // Même découpage que la chronologie du détail d'une commande, mais moyenné :
+  // l'owner voit d'un coup d'œil OÙ le service perd du temps (attente d'un
+  // serveur en salle ? cuisine ? encaissement ?).
+  //
+  // Une étape n'est comptée que si SES DEUX horodatages existent : une commande
+  // encore en préparation ne doit pas tirer la moyenne « Servie » vers le bas.
+  // Les commandes annulées sont exclues — leurs étapes sont tronquées.
+  const timed = orders.filter((o) => o.status !== "cancelled");
+  const avgBetween = (from: keyof StatOrder, to: keyof StatOrder) => {
+    const spans = timed
+      .filter((o) => o[from] && o[to])
+      .map((o) => (new Date(o[to] as string).getTime() - new Date(o[from] as string).getTime()) / 60000)
+      // Une horloge client décalée peut produire un écart négatif : on l'écarte
+      // plutôt que de laisser une moyenne négative s'afficher.
+      .filter((m) => m >= 0);
+    return {
+      avgMin: spans.length ? Math.round((spans.reduce((s, m) => s + m, 0) / spans.length) * 10) / 10 : null,
+      sample: spans.length,
+    };
+  };
+
+  const stageTimings: StageTiming[] = [
+    { label: "Envoyée → Confirmée", hint: "Le serveur rejoint la table", ...avgBetween("submitted_at", "confirmed_at") },
+    { label: "Confirmée → En préparation", hint: "Passage en cuisine", ...avgBetween("confirmed_at", "preparing_at") },
+    { label: "En préparation → Servie", hint: "Temps de préparation", ...avgBetween("preparing_at", "served_at") },
+    { label: "Servie → Payée", hint: "Encaissement", ...avgBetween("served_at", "paid_at") },
+    { label: "Envoyée → Payée", hint: "Durée totale du service", ...avgBetween("submitted_at", "paid_at") },
+  ];
+
   return {
     caToday,
     ordersToday: today.length,
@@ -510,6 +560,7 @@ export async function getDashboardStats(days: 7 | 30 = 7): Promise<DashboardStat
     avgServiceMin,
     pointsToday: (pointsRes.data ?? []).reduce((s, p) => s + p.points, 0),
     liveOrders: live,
+    stageTimings,
   };
 }
 
@@ -523,6 +574,8 @@ export interface AdminCategory {
   emoji: string;
   imageUrl: string;
   count: number;
+  /** Rang d'affichage dans l'app client — réordonnable depuis le back-office. */
+  sortOrder: number;
 }
 
 export interface AdminProduct {
@@ -617,6 +670,7 @@ export async function getAdminMenu(): Promise<{
     emoji: c.emoji ?? "",
     imageUrl: c.image_url ?? "",
     count: products.filter((p) => p.categoryId === c.id).length,
+    sortOrder: c.sort_order ?? 0,
   }));
 
   return { categories, products };
@@ -778,6 +832,8 @@ export interface RestaurantTheme {
   font: string;
   logoUrl: string;
   restaurantName: string;
+  /** Identité figée après la 1re publication — seul le superadmin peut rouvrir. */
+  locked: boolean;
 }
 
 export async function getRestaurantTheme(): Promise<RestaurantTheme> {
@@ -786,7 +842,7 @@ export async function getRestaurantTheme(): Promise<RestaurantTheme> {
 
   const { data } = await supabase
     .from("restaurants")
-    .select("name, accent_color, logo_url, theme")
+    .select("name, accent_color, logo_url, theme, theme_locked")
     .eq("id", owner.restaurantId)
     .single();
 
@@ -797,5 +853,6 @@ export async function getRestaurantTheme(): Promise<RestaurantTheme> {
     font: theme.font ?? "Poppins",
     logoUrl: data?.logo_url ?? "",
     restaurantName: data?.name ?? "",
+    locked: data?.theme_locked === true,
   };
 }

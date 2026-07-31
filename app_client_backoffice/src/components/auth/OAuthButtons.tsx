@@ -47,7 +47,15 @@ export default function OAuthButtons({ next = "/menu" }: { next?: string }) {
     // En cas de succès le navigateur part chez Google — on ne revient ici
     // qu'en cas d'échec immédiat (provider désactivé, réseau…).
     if (error) {
-      setError("Connexion Google indisponible pour le moment.");
+      // Message BRUT de Supabase : « Unsupported provider: provider is not
+      // enabled » indique par exemple que Google n'est pas activé dans
+      // Authentication → Providers. Le masquer derrière un texte générique
+      // rendait le diagnostic impossible.
+      setError(
+        /not enabled|unsupported provider/i.test(error.message)
+          ? "Google n'est pas activé dans Supabase (Authentication → Providers → Google)."
+          : error.message,
+      );
       setPending(false);
     }
   };

@@ -13,6 +13,13 @@ import { price } from "@/lib/format";
  */
 type OfferItem = { slug: string; name: string; price: number; image: string; badge?: string };
 
+/**
+ * Ombre des boutons de la pop-up : halo BLANC, plus une ombre neutre discrète
+ * pour conserver le relief. L'ancien halo orange du thème tirait sur le rouge
+ * et donnait un air d'alerte à ce qui est une offre.
+ */
+const OFFER_CTA_SHADOW = "0 0 0 4px rgba(255,255,255,.9), 0 10px 24px rgba(23,19,28,.14)";
+
 export default function OfferBanner({
   offers,
   isGuest,
@@ -49,7 +56,21 @@ export default function OfferBanner({
           }}
         >
           <div style={{ paddingLeft: 24, paddingRight: 148, color: "#fff", zIndex: 1, minWidth: 0 }}>
-            <div style={{ font: "800 26px/1.15 var(--font)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{first.badge}</div>
+            {/* Le badge est saisi librement au back-office : « -30% » comme
+                « Notre spécialité maison ». Sur une seule ligne en 26 px, tout
+                ce qui dépasse 12 caractères était coupé. On réduit la taille et
+                on autorise une seconde ligne au lieu de tronquer. */}
+            <div
+              style={{
+                font: `800 ${(first.badge ?? "").length > 12 ? 19 : 26}px/1.15 var(--font)`,
+                display: "-webkit-box",
+                WebkitLineClamp: 2,
+                WebkitBoxOrient: "vertical",
+                overflow: "hidden",
+              }}
+            >
+              {first.badge}
+            </div>
             <div style={{ font: "600 14px/1.25 var(--font)", marginTop: 5 }}>{title}</div>
             <span
               style={{
@@ -187,7 +208,9 @@ function OfferModal({
               <div style={{ width: 96, height: 72, borderRadius: 14, overflow: "hidden", position: "relative" }}>
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img loading="lazy" decoding="async" src={o.image} alt={o.name} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
-                <span style={{ position: "absolute", top: 6, left: 6, padding: "2px 7px", borderRadius: 8, background: colors.brand, color: "#fff", font: "700 9px var(--font)" }}>
+                {/* Pastille posée sur une vignette de 96 px : un badge long
+                    la faisait déborder hors de la photo. */}
+                <span style={{ position: "absolute", top: 6, left: 6, maxWidth: 84, padding: "2px 7px", borderRadius: 8, background: colors.brand, color: "#fff", font: "700 9px var(--font)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                   {o.badge}
                 </span>
               </div>
@@ -202,7 +225,7 @@ function OfferModal({
             <>
               <Link
                 href="/inscription"
-                style={{ height: 54, borderRadius: 27, background: colors.brand, color: "#fff", font: "700 15px var(--font)", display: "flex", alignItems: "center", justifyContent: "center", boxShadow: "0 10px 24px rgba(244,104,46,.35)" }}
+                style={{ height: 54, borderRadius: 27, background: colors.brand, color: "#fff", font: "700 15px var(--font)", display: "flex", alignItems: "center", justifyContent: "center", boxShadow: OFFER_CTA_SHADOW }}
               >
                 Créer un compte
               </Link>
@@ -216,7 +239,7 @@ function OfferModal({
           ) : (
             <Link
               href="/offres"
-              style={{ height: 54, borderRadius: 27, background: colors.brand, color: "#fff", font: "700 15px var(--font)", display: "flex", alignItems: "center", justifyContent: "center", boxShadow: "0 10px 24px rgba(244,104,46,.35)" }}
+              style={{ height: 54, borderRadius: 27, background: colors.brand, color: "#fff", font: "700 15px var(--font)", display: "flex", alignItems: "center", justifyContent: "center", boxShadow: OFFER_CTA_SHADOW }}
             >
               Voir les offres
             </Link>

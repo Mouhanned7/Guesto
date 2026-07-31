@@ -92,7 +92,11 @@ class _CvScreenState extends State<CvScreen> {
                       left: 24,
                       child: InkWell(
                         onTap: () => Navigator.of(context).maybePop(),
-                        child: const Icon(Icons.arrow_back_ios_new, size: 20, color: Colors.white),
+                        child: const Icon(
+                          Icons.arrow_back_ios_new,
+                          size: 20,
+                          color: Colors.white,
+                        ),
                       ),
                     ),
                   ],
@@ -126,20 +130,47 @@ class _CvScreenState extends State<CvScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(profile?.name ?? '', style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w700, color: Colors.white)),
+                      Text(
+                        profile?.name ?? '',
+                        style: const TextStyle(
+                          fontSize: 21,
+                          fontWeight: FontWeight.w700,
+                          color: Colors.white,
+                        ),
+                      ),
                       const SizedBox(height: 2),
-                      Text('Serveur · ${profile?.srvCode ?? ''}', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: AppColors.textMuted)),
+                      Text(
+                        'Serveur · ${profile?.srvCode ?? ''}',
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w500,
+                          color: AppColors.textMuted,
+                        ),
+                      ),
                     ],
                   ),
                 ),
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                  decoration: BoxDecoration(color: AppColors.surface, borderRadius: BorderRadius.circular(14)),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 6,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppColors.surface,
+                    borderRadius: BorderRadius.circular(14),
+                  ),
                   child: Row(
                     children: [
                       const Icon(Icons.star, size: 15, color: AppColors.star),
                       const SizedBox(width: 5),
-                      Text((profile?.rating ?? 0).toStringAsFixed(1), style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: Colors.white)),
+                      Text(
+                        (profile?.rating ?? 0).toStringAsFixed(1),
+                        style: const TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w700,
+                          color: Colors.white,
+                        ),
+                      ),
                     ],
                   ),
                 ),
@@ -163,7 +194,14 @@ class _CvScreenState extends State<CvScreen> {
           if (career.isNotEmpty) ...[
             const Padding(
               padding: EdgeInsets.fromLTRB(24, 22, 24, 12),
-              child: Text('Expériences', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: AppColors.textPrimary)),
+              child: Text(
+                'Expériences',
+                style: TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.textPrimary,
+                ),
+              ),
             ),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 24),
@@ -181,7 +219,14 @@ class _CvScreenState extends State<CvScreen> {
           if (reviews.isNotEmpty) ...[
             const Padding(
               padding: EdgeInsets.fromLTRB(24, 22, 24, 12),
-              child: Text('Avis reçus', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: AppColors.textPrimary)),
+              child: Text(
+                'Avis reçus',
+                style: TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.textPrimary,
+                ),
+              ),
             ),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 24),
@@ -208,7 +253,9 @@ class _CvScreenState extends State<CvScreen> {
         decoration: BoxDecoration(
           color: active ? AppColors.tint(AppColors.brand) : AppColors.surface,
           borderRadius: BorderRadius.circular(14),
-          border: active ? Border.all(color: AppColors.brand.withValues(alpha: 0.5)) : null,
+          border: active
+              ? Border.all(color: AppColors.brand.withValues(alpha: 0.5))
+              : null,
         ),
         child: Text(
           label,
@@ -223,15 +270,27 @@ class _CvScreenState extends State<CvScreen> {
   }
 
   Widget _experience(CareerEntry entry) {
-    final letter = entry.restaurant.isEmpty ? '?' : entry.restaurant.characters.first.toUpperCase();
+    final letter = entry.restaurant.isEmpty
+        ? '?'
+        : entry.restaurant.characters.first.toUpperCase();
     return Row(
       children: [
         Container(
           width: 44,
           height: 44,
           alignment: Alignment.center,
-          decoration: BoxDecoration(color: AppColors.surface, borderRadius: BorderRadius.circular(13)),
-          child: Text(letter, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: Color(entry.logoColor))),
+          decoration: BoxDecoration(
+            color: AppColors.surface,
+            borderRadius: BorderRadius.circular(13),
+          ),
+          child: Text(
+            letter,
+            style: TextStyle(
+              fontSize: 15,
+              fontWeight: FontWeight.w700,
+              color: Color(entry.logoColor),
+            ),
+          ),
         ),
         const SizedBox(width: 13),
         Expanded(
@@ -242,14 +301,35 @@ class _CvScreenState extends State<CvScreen> {
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   Expanded(
-                    child: Text(entry.restaurant, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: AppColors.textPrimary)),
+                    child: Text(
+                      entry.restaurant,
+                      style: const TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.textPrimary,
+                      ),
+                    ),
                   ),
                   const SizedBox(width: 8),
-                  Text(entry.period, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w500, color: AppColors.textFaint)),
+                  Text(
+                    entry.period,
+                    style: const TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w500,
+                      color: AppColors.textFaint,
+                    ),
+                  ),
                 ],
               ),
               const SizedBox(height: 2),
-              Text(entry.city, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: AppColors.textMuted)),
+              Text(
+                entry.city,
+                style: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w500,
+                  color: AppColors.textMuted,
+                ),
+              ),
             ],
           ),
         ),
@@ -261,7 +341,10 @@ class _CvScreenState extends State<CvScreen> {
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 13),
-      decoration: BoxDecoration(color: AppColors.surface, borderRadius: BorderRadius.circular(16)),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(16),
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -273,16 +356,45 @@ class _CvScreenState extends State<CvScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(review.author, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.textPrimary)),
-                    Text(review.restaurant, style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w500, color: AppColors.textMuted)),
+                    Text(
+                      review.author,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.textPrimary,
+                      ),
+                    ),
+                    Text(
+                      review.restaurant,
+                      style: const TextStyle(
+                        fontSize: 10,
+                        fontWeight: FontWeight.w500,
+                        color: AppColors.textMuted,
+                      ),
+                    ),
                   ],
                 ),
               ),
-              Text(_stars(review.rating), style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: AppColors.star)),
+              Text(
+                _stars(review.rating),
+                style: const TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.star,
+                ),
+              ),
             ],
           ),
           const SizedBox(height: 8),
-          Text('« ${review.comment} »', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w400, height: 1.5, color: AppColors.textSecondary)),
+          Text(
+            '« ${review.comment} »',
+            style: const TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w400,
+              height: 1.5,
+              color: AppColors.textSecondary,
+            ),
+          ),
         ],
       ),
     );
@@ -298,5 +410,9 @@ class _CvData {
   final ServerProfile profile;
   final List<CareerEntry> career;
   final List<Review> reviews;
-  const _CvData({required this.profile, required this.career, required this.reviews});
+  const _CvData({
+    required this.profile,
+    required this.career,
+    required this.reviews,
+  });
 }

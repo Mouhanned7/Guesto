@@ -4,6 +4,7 @@ import { useActionState, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { colors } from "@/lib/theme";
+import { createClient } from "@/lib/supabase/client";
 import { compressFileInput } from "@/lib/image-utils";
 import { saveProduct, deleteProduct, type ActionState } from "@/lib/admin-actions";
 import type { AdminCategory, AdminProduct } from "@/data/admin";
@@ -138,6 +139,9 @@ function MediaList({
   const [urls, setUrls] = useState<string[]>(initial);
   const fileRef = useRef<HTMLInputElement>(null);
   const [files, setFiles] = useState<File[]>([]);
+  // Téléversement direct des vidéos (voir `uploadVideosNow`).
+  const [uploading, setUploading] = useState<string | null>(null);
+  const [uploadError, setUploadError] = useState<string | null>(null);
 
   const previews = useMemo(
     () => files.map((f) => ({ name: f.name, url: URL.createObjectURL(f) })),
@@ -147,10 +151,56 @@ function MediaList({
 
   // Les photos sont réduites AVANT d'entrer dans le formulaire : une photo de
   // téléphone (8-12 Mo) tombe à quelques centaines de Ko, l'envoi passe sans
-  // buter sur la taille de requête. Les vidéos ne sont pas touchées.
+  // buter sur la taille de requête.
   const syncFiles = async () => {
     if (kind === "image") await compressFileInput(fileRef.current);
     setFiles(Array.from(fileRef.current?.files ?? []));
+  };
+
+  /**
+   * VIDÉOS : téléversement DIRECT navigateur → Supabase Storage, avant même
+   * d'enregistrer le produit.
+   *
+   * Une vidéo de plat pèse des dizaines de Mo. La faire transiter par la
+   * Server Action du formulaire saturait la requête et faisait échouer
+   * l'enregistrement. Ici, le fichier part directement vers le Storage, et
+   * seule l'URL obtenue est soumise avec le formulaire — l'owner voit d'abord
+   * l'envoi aboutir, puis confirme l'enregistrement du produit.
+   */
+  const uploadVideosNow = async () => {
+    const input = fileRef.current;
+    const list = Array.from(input?.files ?? []);
+    if (!list.length) return;
+
+    setUploadError(null);
+    const supabase = createClient();
+
+    for (const file of list) {
+      setUploading(file.name);
+      const ext = (file.name.split(".").pop() || "mp4").toLowerCase();
+      const path = `videos/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+      const { error } = await supabase.storage
+        .from("product-media")
+        .upload(path, file, { contentType: file.type || "video/mp4", upsert: false });
+
+      if (error) {
+        setUploading(null);
+        setUploadError(
+          /exceeded|too large|size/i.test(error.message)
+            ? `« ${file.name} » dépasse la taille autorisée par le Storage. Réduisez la vidéo (ou relevez la limite du bucket dans Supabase → Storage → product-media).`
+            : `Envoi impossible : ${error.message}`,
+        );
+        return;
+      }
+
+      const url = supabase.storage.from("product-media").getPublicUrl(path).data.publicUrl;
+      setUrls((prev) => [...prev, url]);
+    }
+
+    setUploading(null);
+    // Le fichier ne doit PAS repartir avec le formulaire : l'URL suffit.
+    if (input) input.value = "";
+    setFiles([]);
   };
   const removeFile = (idx: number) => {
     if (!fileRef.current) return;
@@ -209,15 +259,48 @@ function MediaList({
       </label>
       <input
         ref={fileRef}
-        name={fileName}
+        // Les vidéos ne transitent PAS par le formulaire (pas de `name`) :
+        // elles sont envoyées directement au Storage, puis ajoutées comme URL.
+        name={kind === "video" ? undefined : fileName}
         type="file"
         accept={kind === "image" ? "image/*" : "video/*"}
         multiple
-        onChange={syncFiles}
+        onChange={kind === "video" ? uploadVideosNow : syncFiles}
+        disabled={!!uploading}
         style={fileInput}
       />
 
-      {previews.length > 0 && (
+      {/* Vidéos : retour d'envoi AVANT l'enregistrement du produit */}
+      {kind === "video" && uploading && (
+        <div style={{ display: "flex", alignItems: "center", gap: 9, marginTop: 10, padding: "10px 12px", borderRadius: 11, background: "#FFF4EE", font: "600 12px var(--font)", color: colors.brand }}>
+          <span
+            style={{
+              width: 14,
+              height: 14,
+              borderRadius: "50%",
+              border: `2px solid ${colors.brand}`,
+              borderTopColor: "transparent",
+              animation: "loaderSpin .8s linear infinite",
+              flex: "none",
+            }}
+          />
+          Envoi de « {uploading} »… ne fermez pas cette page.
+        </div>
+      )}
+      {kind === "video" && uploadError && (
+        <div style={{ marginTop: 10, padding: "10px 12px", borderRadius: 11, background: "#FDECEC", font: "500 12px/1.5 var(--font)", color: "#D64545" }}>
+          {uploadError}
+        </div>
+      )}
+      {kind === "video" && !uploading && !uploadError && (
+        <div style={{ marginTop: 8, font: "500 11.5px var(--font)", color: "#9A9299" }}>
+          La vidéo est envoyée dès sa sélection ; enregistrez ensuite le produit pour la publier.
+        </div>
+      )}
+
+      {/* Aperçus des fichiers en attente — photos uniquement : une vidéo
+          téléversée rejoint directement la liste d'URLs ci-dessus. */}
+      {kind === "image" && previews.length > 0 && (
         <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 10 }}>
           {previews.map((p, i) => (
             <div key={i} style={{ position: "relative" }}>

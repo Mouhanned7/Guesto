@@ -1,6 +1,7 @@
 "use client";
 
 import { colors } from "@/lib/theme";
+import { useGameSession } from "./GameSessionContext";
 import type { ClaimResult } from "@/lib/game-actions";
 
 /**
@@ -20,6 +21,8 @@ export default function GameOutcome({
   const already = result.already;
   const error = result.error;
   const awarded = result.awarded ?? 0;
+  // Fourni par le tableau de bord des jeux ; null si le jeu est rendu ailleurs.
+  const session = useGameSession();
 
   return (
     <div style={{ position: "absolute", inset: 0, background: "rgba(10,7,14,.72)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 10, padding: 24 }}>
@@ -58,12 +61,41 @@ export default function GameOutcome({
           </>
         )}
 
-        <button
-          onClick={onClose}
-          style={{ marginTop: 22, width: "100%", height: 50, borderRadius: 14, border: "none", background: colors.brand, color: "#fff", font: "700 15px var(--font)" }}
-        >
-          Continuer
-        </button>
+        {/* ---- Fin de partie : que faire maintenant ? ---------------------
+            « Rejouer » remonte le jeu à neuf (le tableau de bord change sa
+            clé) ; « Retour aux jeux » referme l'overlay. « Continuer » seul
+            laissait le joueur bloqué sur l'écran terminé. */}
+        <div style={{ marginTop: 22, display: "flex", flexDirection: "column", gap: 9 }}>
+          {session ? (
+            <>
+              <button
+                onClick={session.replay}
+                style={{ width: "100%", height: 50, borderRadius: 14, border: "none", background: colors.brand, color: "#fff", font: "700 15px var(--font)" }}
+              >
+                Rejouer
+              </button>
+              <button
+                onClick={session.exit}
+                style={{ width: "100%", height: 46, borderRadius: 14, border: `1.5px solid ${colors.brand}`, background: "#fff", color: colors.brand, font: "600 14px var(--font)" }}
+              >
+                Retour aux jeux
+              </button>
+              <button
+                onClick={onClose}
+                style={{ width: "100%", height: 40, background: "none", color: colors.inkMute, font: "600 13px var(--font)" }}
+              >
+                Rester sur cet écran
+              </button>
+            </>
+          ) : (
+            <button
+              onClick={onClose}
+              style={{ width: "100%", height: 50, borderRadius: 14, border: "none", background: colors.brand, color: "#fff", font: "700 15px var(--font)" }}
+            >
+              Continuer
+            </button>
+          )}
+        </div>
       </div>
     </div>
   );

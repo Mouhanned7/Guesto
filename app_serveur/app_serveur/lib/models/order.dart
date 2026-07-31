@@ -3,70 +3,78 @@ import '../theme/app_colors.dart';
 
 /// The 6-status order lifecycle (+cancelled). Never short-circuited:
 /// nothing reaches the kitchen before the server confirms in the room.
-enum OrderStatus { selection, pendingConfirmation, confirmed, preparing, served, paid, cancelled }
+enum OrderStatus {
+  selection,
+  pendingConfirmation,
+  confirmed,
+  preparing,
+  served,
+  paid,
+  cancelled,
+}
 
 extension OrderStatusX on OrderStatus {
   String get label => switch (this) {
-        OrderStatus.selection => 'Sélection',
-        OrderStatus.pendingConfirmation => 'À confirmer',
-        OrderStatus.confirmed => 'Confirmée',
-        OrderStatus.preparing => 'En préparation',
-        OrderStatus.served => 'Servie',
-        OrderStatus.paid => 'Payée',
-        OrderStatus.cancelled => 'Annulée',
-      };
+    OrderStatus.selection => 'Sélection',
+    OrderStatus.pendingConfirmation => 'À confirmer',
+    OrderStatus.confirmed => 'Confirmée',
+    OrderStatus.preparing => 'En préparation',
+    OrderStatus.served => 'Servie',
+    OrderStatus.paid => 'Payée',
+    OrderStatus.cancelled => 'Annulée',
+  };
 
   Color get color => switch (this) {
-        OrderStatus.selection => AppColors.textMuted,
-        OrderStatus.pendingConfirmation => AppColors.amber,
-        OrderStatus.confirmed => AppColors.info,
-        OrderStatus.preparing => AppColors.violet,
-        OrderStatus.served => AppColors.success,
-        OrderStatus.paid => AppColors.teal,
-        OrderStatus.cancelled => AppColors.danger,
-      };
+    OrderStatus.selection => AppColors.textMuted,
+    OrderStatus.pendingConfirmation => AppColors.amber,
+    OrderStatus.confirmed => AppColors.info,
+    OrderStatus.preparing => AppColors.violet,
+    OrderStatus.served => AppColors.success,
+    OrderStatus.paid => AppColors.teal,
+    OrderStatus.cancelled => AppColors.danger,
+  };
 
   IconData get icon => switch (this) {
-        OrderStatus.selection => Icons.touch_app_outlined,
-        OrderStatus.pendingConfirmation => Icons.notifications_active_outlined,
-        OrderStatus.confirmed => Icons.check_circle_outline,
-        OrderStatus.preparing => Icons.local_fire_department_outlined,
-        OrderStatus.served => Icons.room_service_outlined,
-        OrderStatus.paid => Icons.payments_outlined,
-        OrderStatus.cancelled => Icons.cancel_outlined,
-      };
+    OrderStatus.selection => Icons.touch_app_outlined,
+    OrderStatus.pendingConfirmation => Icons.notifications_active_outlined,
+    OrderStatus.confirmed => Icons.check_circle_outline,
+    OrderStatus.preparing => Icons.local_fire_department_outlined,
+    OrderStatus.served => Icons.room_service_outlined,
+    OrderStatus.paid => Icons.payments_outlined,
+    OrderStatus.cancelled => Icons.cancel_outlined,
+  };
 
   /// The next action a server can take, or null if terminal.
   OrderStatus? get next => switch (this) {
-        OrderStatus.pendingConfirmation => OrderStatus.confirmed,
-        OrderStatus.confirmed => OrderStatus.preparing,
-        OrderStatus.preparing => OrderStatus.served,
-        OrderStatus.served => OrderStatus.paid,
-        _ => null,
-      };
+    OrderStatus.pendingConfirmation => OrderStatus.confirmed,
+    OrderStatus.confirmed => OrderStatus.preparing,
+    OrderStatus.preparing => OrderStatus.served,
+    OrderStatus.served => OrderStatus.paid,
+    _ => null,
+  };
 
   String get actionLabel => switch (this) {
-        OrderStatus.pendingConfirmation => 'Confirmer la commande',
-        OrderStatus.confirmed => 'Envoyer en cuisine',
-        OrderStatus.preparing => 'Marquer comme servie',
-        OrderStatus.served => 'Confirmer le paiement',
-        _ => '',
-      };
+    OrderStatus.pendingConfirmation => 'Confirmer la commande',
+    OrderStatus.confirmed => 'Envoyer en cuisine',
+    OrderStatus.preparing => 'Marquer comme servie',
+    OrderStatus.served => 'Confirmer le paiement',
+    _ => '',
+  };
 }
 
 enum PaymentStatus { unpaid, partial, paid }
 
 extension PaymentStatusX on PaymentStatus {
   String get label => switch (this) {
-        PaymentStatus.unpaid => 'Non payée',
-        PaymentStatus.partial => 'Partielle',
-        PaymentStatus.paid => 'Payée',
-      };
+    PaymentStatus.unpaid => 'Non payée',
+    PaymentStatus.partial => 'Partielle',
+    PaymentStatus.paid => 'Payée',
+  };
   Color get color => switch (this) {
-        PaymentStatus.unpaid => AppColors.danger,
-        PaymentStatus.partial => AppColors.amber,
-        PaymentStatus.paid => AppColors.success,
-      };
+    PaymentStatus.unpaid => AppColors.danger,
+    PaymentStatus.partial => AppColors.amber,
+    PaymentStatus.paid => AppColors.success,
+  };
 }
 
 /// A single line in an order, attributed to a diner (participant).
@@ -96,7 +104,12 @@ class Participant {
   final String? avatar;
   final bool isGuest;
   final int? points; // solde fidélité affiché sur la commande (compte lié)
-  const Participant({required this.name, this.avatar, this.isGuest = false, this.points});
+  const Participant({
+    required this.name,
+    this.avatar,
+    this.isGuest = false,
+    this.points,
+  });
 }
 
 class Order {

@@ -39,11 +39,14 @@ class _StatsScreenState extends State<StatsScreen> {
     final repo = ServerRepo.instance;
     final results = await Future.wait([
       repo.myProfile().then<ServerProfile?>((p) => p).catchError((_) => null),
-      repo.orderStats().then<({int today, int week, int total, int served, int inProgress})>(
-        (s) => s,
-      ).catchError(
-        (_) => (today: 0, week: 0, total: 0, served: 0, inProgress: 0),
-      ),
+      repo
+          .orderStats()
+          .then<({int today, int week, int total, int served, int inProgress})>(
+            (s) => s,
+          )
+          .catchError(
+            (_) => (today: 0, week: 0, total: 0, served: 0, inProgress: 0),
+          ),
       repo
           .revenueStats(days: _days)
           .then<RevenueStats>((r) => r)
@@ -52,10 +55,21 @@ class _StatsScreenState extends State<StatsScreen> {
     ]);
     return (
       profile: results[0] as ServerProfile?,
-      stats: results[1] as ({int today, int week, int total, int served, int inProgress}),
+      stats:
+          results[1]
+              as ({int today, int week, int total, int served, int inProgress}),
       revenue: results[2] as RevenueStats,
       reviews: results[3] as List<Review>,
     );
+  }
+
+  /// Tirer pour rafraîchir. `clearCache()` : une réaffectation de salle par le
+  /// back-office change le périmètre des chiffres, pas seulement leur valeur.
+  Future<void> _refresh() async {
+    ServerRepo.instance.clearCache();
+    final next = _load();
+    setState(() => _future = next);
+    await next;
   }
 
   void _setPeriod(int days) {
@@ -78,7 +92,14 @@ class _StatsScreenState extends State<StatsScreen> {
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const Text('Performance', style: TextStyle(fontSize: 23, fontWeight: FontWeight.w700, color: AppColors.textPrimary)),
+                  const Text(
+                    'Performance',
+                    style: TextStyle(
+                      fontSize: 23,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.textPrimary,
+                    ),
+                  ),
                   // Sélecteur de période réel : recharge les chiffres.
                   Row(
                     children: [
@@ -100,34 +121,42 @@ class _StatsScreenState extends State<StatsScreen> {
                     );
                   }
                   final data = snapshot.data;
-                  final stats = data?.stats ??
+                  final stats =
+                      data?.stats ??
                       (today: 0, week: 0, total: 0, served: 0, inProgress: 0);
                   final profile = data?.profile;
                   final reviews = data?.reviews ?? const <Review>[];
                   final revenue = data?.revenue ?? RevenueStats.empty(_days);
-                  return SingleChildScrollView(
-                    padding: const EdgeInsets.only(bottom: 20),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        _revenueCard(revenue),
-                        _myOrders(context, stats),
-                        _smallStats(profile),
-                        if (reviews.isNotEmpty) ...[
-                          _sectionHeader('Avis récents', 'Voir tout'),
-                          Padding(
-                            padding: const EdgeInsets.fromLTRB(24, 12, 24, 0),
-                            child: Column(
-                              children: [
-                                for (final r in reviews.take(3)) ...[
-                                  _reviewCard(r),
-                                  if (r != reviews.take(3).last) const SizedBox(height: 11),
+                  return RefreshIndicator(
+                    color: AppColors.brand,
+                    backgroundColor: AppColors.surface,
+                    onRefresh: _refresh,
+                    child: SingleChildScrollView(
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      padding: const EdgeInsets.only(bottom: 20),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          _revenueCard(revenue),
+                          _myOrders(context, stats),
+                          _smallStats(profile),
+                          if (reviews.isNotEmpty) ...[
+                            _sectionHeader('Avis récents', 'Voir tout'),
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(24, 12, 24, 0),
+                              child: Column(
+                                children: [
+                                  for (final r in reviews.take(3)) ...[
+                                    _reviewCard(r),
+                                    if (r != reviews.take(3).last)
+                                      const SizedBox(height: 11),
+                                  ],
                                 ],
-                              ],
+                              ),
                             ),
-                          ),
+                          ],
                         ],
-                      ],
+                      ),
                     ),
                   );
                 },
@@ -175,13 +204,20 @@ class _StatsScreenState extends State<StatsScreen> {
     return Container(
       margin: const EdgeInsets.fromLTRB(24, 16, 24, 0),
       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 18),
-      decoration: BoxDecoration(color: AppColors.bgDeep, borderRadius: BorderRadius.circular(24)),
+      decoration: BoxDecoration(
+        color: AppColors.bgDeep,
+        borderRadius: BorderRadius.circular(24),
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
             'Revenu généré · ${revenue.days} derniers jours',
-            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: AppColors.textMuted),
+            style: const TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w500,
+              color: AppColors.textMuted,
+            ),
           ),
           const SizedBox(height: 4),
           Row(
@@ -189,7 +225,12 @@ class _StatsScreenState extends State<StatsScreen> {
             children: [
               Text(
                 '${revenue.total.toStringAsFixed(revenue.total >= 1000 ? 0 : 2)} DT',
-                style: const TextStyle(fontSize: 32, fontWeight: FontWeight.w800, color: Colors.white, height: 1.1),
+                style: const TextStyle(
+                  fontSize: 32,
+                  fontWeight: FontWeight.w800,
+                  color: Colors.white,
+                  height: 1.1,
+                ),
               ),
               const SizedBox(width: 9),
               if (revenue.total > 0 || change != 0)
@@ -212,7 +253,11 @@ class _StatsScreenState extends State<StatsScreen> {
               padding: EdgeInsets.symmetric(vertical: 18),
               child: Text(
                 'Aucune commande encaissée sur la période.',
-                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: AppColors.textFaint),
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w500,
+                  color: AppColors.textFaint,
+                ),
               ),
             )
           else ...[
@@ -228,7 +273,9 @@ class _StatsScreenState extends State<StatsScreen> {
                         height: (64 * bars[i]).clamp(4.0, 64.0),
                         decoration: BoxDecoration(
                           // Le jour le plus fort de la période est mis en avant.
-                          color: bars[i] >= 0.999 ? AppColors.brand : const Color(0xFF252C35),
+                          color: bars[i] >= 0.999
+                              ? AppColors.brand
+                              : const Color(0xFF252C35),
                           borderRadius: BorderRadius.circular(6),
                         ),
                       ),
@@ -247,7 +294,11 @@ class _StatsScreenState extends State<StatsScreen> {
                       child: Text(
                         labels[i],
                         textAlign: TextAlign.center,
-                        style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w500, color: AppColors.textFaint),
+                        style: const TextStyle(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w500,
+                          color: AppColors.textFaint,
+                        ),
                       ),
                     ),
                     if (i < labels.length - 1) const SizedBox(width: 6),
@@ -271,7 +322,14 @@ class _StatsScreenState extends State<StatsScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text('Mes commandes', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.textMuted)),
+          const Text(
+            'Mes commandes',
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+              color: AppColors.textMuted,
+            ),
+          ),
           const SizedBox(height: 10),
           Row(
             children: [
@@ -288,22 +346,49 @@ class _StatsScreenState extends State<StatsScreen> {
             borderRadius: BorderRadius.circular(14),
             child: InkWell(
               borderRadius: BorderRadius.circular(14),
-              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const HistoryScreen())),
+              onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const HistoryScreen()),
+              ),
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 11,
+                ),
                 child: Row(
                   children: [
                     Container(
                       width: 30,
                       height: 30,
-                      decoration: BoxDecoration(color: AppColors.tint(AppColors.success, 0.15), borderRadius: BorderRadius.circular(9)),
-                      child: const Icon(Icons.check, size: 16, color: AppColors.success),
+                      decoration: BoxDecoration(
+                        color: AppColors.tint(AppColors.success, 0.15),
+                        borderRadius: BorderRadius.circular(9),
+                      ),
+                      child: const Icon(
+                        Icons.check,
+                        size: 16,
+                        color: AppColors.success,
+                      ),
                     ),
                     const SizedBox(width: 9),
                     Expanded(
-                      child: Text('${stats.served} servies · ${stats.inProgress} en cours', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.textPrimary)),
+                      child: Text(
+                        '${stats.served} servies · ${stats.inProgress} en cours',
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.textPrimary,
+                        ),
+                      ),
                     ),
-                    const Text('Voir', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.brand)),
+                    const Text(
+                      'Voir',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.brand,
+                      ),
+                    ),
                   ],
                 ),
               ),
@@ -326,11 +411,25 @@ class _StatsScreenState extends State<StatsScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(value, style: TextStyle(fontSize: 26, fontWeight: FontWeight.w800, color: gradient ? Colors.white : AppColors.textPrimary, height: 1.1)),
+            Text(
+              value,
+              style: TextStyle(
+                fontSize: 26,
+                fontWeight: FontWeight.w800,
+                color: gradient ? Colors.white : AppColors.textPrimary,
+                height: 1.1,
+              ),
+            ),
             const SizedBox(height: 2),
             Text(
               label,
-              style: TextStyle(fontSize: 11, fontWeight: FontWeight.w500, color: gradient ? Colors.white.withValues(alpha: 0.9) : AppColors.textMuted),
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w500,
+                color: gradient
+                    ? Colors.white.withValues(alpha: 0.9)
+                    : AppColors.textMuted,
+              ),
             ),
           ],
         ),
@@ -349,7 +448,10 @@ class _StatsScreenState extends State<StatsScreen> {
           Expanded(
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 13),
-              decoration: BoxDecoration(color: AppColors.surface, borderRadius: BorderRadius.circular(18)),
+              decoration: BoxDecoration(
+                color: AppColors.surface,
+                borderRadius: BorderRadius.circular(18),
+              ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -357,11 +459,25 @@ class _StatsScreenState extends State<StatsScreen> {
                     children: [
                       const Icon(Icons.star, size: 16, color: AppColors.star),
                       const SizedBox(width: 5),
-                      Text(rating, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: AppColors.textPrimary)),
+                      Text(
+                        rating,
+                        style: const TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.textPrimary,
+                        ),
+                      ),
                     ],
                   ),
                   const SizedBox(height: 2),
-                  const Text('Note moyenne', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: AppColors.textMuted)),
+                  const Text(
+                    'Note moyenne',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w500,
+                      color: AppColors.textMuted,
+                    ),
+                  ),
                 ],
               ),
             ),
@@ -370,13 +486,30 @@ class _StatsScreenState extends State<StatsScreen> {
           Expanded(
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 13),
-              decoration: BoxDecoration(color: AppColors.surface, borderRadius: BorderRadius.circular(18)),
+              decoration: BoxDecoration(
+                color: AppColors.surface,
+                borderRadius: BorderRadius.circular(18),
+              ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('$reviewCount', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: AppColors.textPrimary)),
+                  Text(
+                    '$reviewCount',
+                    style: const TextStyle(
+                      fontSize: 20,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.textPrimary,
+                    ),
+                  ),
                   const SizedBox(height: 2),
-                  const Text('Avis clients', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: AppColors.textMuted)),
+                  const Text(
+                    'Avis clients',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w500,
+                      color: AppColors.textMuted,
+                    ),
+                  ),
                 ],
               ),
             ),
@@ -393,8 +526,22 @@ class _StatsScreenState extends State<StatsScreen> {
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
-          Text(title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: AppColors.textPrimary)),
-          Text(action, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: AppColors.brand)),
+          Text(
+            title,
+            style: const TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.w700,
+              color: AppColors.textPrimary,
+            ),
+          ),
+          Text(
+            action,
+            style: const TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w500,
+              color: AppColors.brand,
+            ),
+          ),
         ],
       ),
     );
@@ -409,11 +556,16 @@ class _StatsScreenState extends State<StatsScreen> {
   Widget _reviewCard(Review review) {
     final sub = review.timeAgo.isEmpty
         ? review.restaurant
-        : (review.restaurant.isEmpty ? review.timeAgo : '${review.restaurant} · ${review.timeAgo}');
+        : (review.restaurant.isEmpty
+              ? review.timeAgo
+              : '${review.restaurant} · ${review.timeAgo}');
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 13),
-      decoration: BoxDecoration(color: AppColors.surface, borderRadius: BorderRadius.circular(16)),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(16),
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -425,16 +577,45 @@ class _StatsScreenState extends State<StatsScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(review.author, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.textPrimary)),
-                    Text(sub, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w500, color: AppColors.textMuted)),
+                    Text(
+                      review.author,
+                      style: const TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.textPrimary,
+                      ),
+                    ),
+                    Text(
+                      sub,
+                      style: const TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w500,
+                        color: AppColors.textMuted,
+                      ),
+                    ),
                   ],
                 ),
               ),
-              Text(_starsFor(review.rating), style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: AppColors.star)),
+              Text(
+                _starsFor(review.rating),
+                style: const TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.star,
+                ),
+              ),
             ],
           ),
           const SizedBox(height: 8),
-          Text(review.comment, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w400, color: AppColors.textSecondary, height: 1.45)),
+          Text(
+            review.comment,
+            style: const TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w400,
+              color: AppColors.textSecondary,
+              height: 1.45,
+            ),
+          ),
         ],
       ),
     );

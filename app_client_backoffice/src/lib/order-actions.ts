@@ -30,21 +30,37 @@ async function ensureClientUser(supabase: Awaited<ReturnType<typeof createClient
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  if (user) return { userId: user.id };
+  if (user) return { userId: user.id, isAnonymous: user.is_anonymous === true };
 
   const { data, error } = await supabase.auth.signInAnonymously();
   if (error || !data.user) {
     return { error: error?.message.includes("disabled") ? ANON_DISABLED_MSG : error?.message ?? "Session impossible." };
   }
-  return { userId: data.user.id };
+  return { userId: data.user.id, isAnonymous: true };
 }
 
 /**
- * Commande `selection` courante de ce client sur cette table, avec la ligne
- * de CE produit si elle existe déjà. Les deux informations sont ramenées en
- * une seule requête (jointure imbriquée) au lieu de deux allers-retours.
+ * Statuts d'une commande encore « vivante » pour le client, du plus récent au
+ * plus avancé. Une commande `paid` est close, une `cancelled` abandonnée.
  */
-async function findSelection(
+const OPEN_STATUSES = [
+  "selection",
+  "pending_confirmation",
+  "confirmed",
+  "preparing",
+  "served",
+] as const;
+
+/**
+ * Commande EN COURS de ce client sur cette table, avec la ligne de CE produit
+ * si elle existe déjà. Les deux informations sont ramenées en une seule
+ * requête (jointure imbriquée) au lieu de deux allers-retours.
+ *
+ * On ne se limite pas à `selection` : si le client a déjà été servi mais n'a
+ * pas payé et commande un café, celui-ci doit rejoindre LA MÊME addition. Une
+ * nouvelle commande créerait une seconde note sur la même table.
+ */
+async function findOpenOrder(
   supabase: Awaited<ReturnType<typeof createClient>>,
   userId: string,
   restaurantId: string,
@@ -53,11 +69,11 @@ async function findSelection(
 ) {
   const { data } = await supabase
     .from("orders")
-    .select("id, order_items(id, qty)")
+    .select("id, status, order_items(id, qty)")
     .eq("created_by", userId)
     .eq("restaurant_id", restaurantId)
     .eq("table_id", tableId)
-    .eq("status", "selection")
+    .in("status", OPEN_STATUSES)
     .eq("order_items.product_id", productId)
     .order("created_at", { ascending: false })
     .limit(1)
@@ -65,8 +81,64 @@ async function findSelection(
 
   return {
     orderId: data?.id as string | undefined,
+    status: data?.status as string | undefined,
     line: (data?.order_items as { id: string; qty: number }[] | null)?.[0],
   };
+}
+
+/**
+ * Convive (`order_participants`) de CE client sur CETTE commande, créé au
+ * besoin, et renvoie son id.
+ *
+ * Sans cette ligne, `order_items.participant_id` restait null et l'App Serveur
+ * affichait tous les articles sous un « Client » générique : impossible de
+ * savoir qui, autour de la table, a demandé quoi. `order_participants` est la
+ * seule identité du client visible par le personnel — les profils clients ne
+ * sont pas lisibles par les serveurs (RLS), et c'est voulu : on n'expose ici
+ * qu'un nom d'affichage, jamais l'e-mail ni le compte.
+ *
+ * Sans compte (session anonyme), le convive s'appelle TOUJOURS
+ * « client_anonyme ». Le prénom éventuellement saisi dans /profil n'est pas
+ * repris : il n'est vérifié par rien, et l'afficher au serveur laisserait
+ * croire à une identité établie.
+ */
+async function ensureParticipant(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  orderId: string,
+  userId: string,
+  isAnonymous: boolean,
+): Promise<string | null> {
+  const { data: existing } = await supabase
+    .from("order_participants")
+    .select("id")
+    .eq("order_id", orderId)
+    .eq("client_id", userId)
+    .maybeSingle();
+  if (existing?.id) return existing.id as string;
+
+  let displayName = "client_anonyme";
+  if (!isAnonymous) {
+    const { data: profile } = await supabase
+      .from("profiles")
+      .select("full_name")
+      .eq("id", userId)
+      .maybeSingle();
+    displayName = (profile?.full_name as string | null)?.trim() || "Client";
+  }
+
+  // Id généré ici : la policy de lecture ne voit pas la ligne insérée dans le
+  // snapshot du même statement (même contrainte que pour `orders`).
+  const participantId = crypto.randomUUID();
+  const { error } = await supabase.from("order_participants").insert({
+    id: participantId,
+    order_id: orderId,
+    client_id: userId,
+    display_name: displayName,
+    is_guest: isAnonymous,
+  });
+  // Un échec ici ne doit pas empêcher la commande : l'article partira sans
+  // convive rattaché, exactement comme avant ce correctif.
+  return error ? null : participantId;
 }
 
 /**
@@ -119,14 +191,21 @@ export async function addToCart(productId: string, qty = 1): Promise<AddResult> 
   ]);
 
   if ("error" in session && session.error) return { error: session.error };
-  const userId = (session as { userId: string }).userId;
+  const { userId, isAnonymous } = session as { userId: string; isAnonymous: boolean };
 
   if ("error" in scope && scope.error) return { error: scope.error };
   const { restaurantId, tableId } = scope as { restaurantId: string; tableId: string };
 
   if (productError || !product) return { error: "Produit introuvable." };
 
-  let { orderId, line: existing } = await findSelection(supabase, userId, restaurantId, tableId, productId);
+  let { orderId, status, line: existing } = await findOpenOrder(supabase, userId, restaurantId, tableId, productId);
+
+  // Commande déjà partie en cuisine : on N'INCRÉMENTE PAS une ligne existante
+  // (elle a déjà été préparée / servie). Le nouvel article est ajouté à part,
+  // pour que la cuisine et le serveur voient bien une NOUVELLE demande.
+  const alreadySent = status !== undefined && status !== "selection" && status !== "pending_confirmation";
+  if (alreadySent) existing = undefined;
+
   if (!orderId) {
     // Pas de RETURNING ici : la policy de lecture (is_order_member) ne voit pas
     // la ligne dans le snapshot du même statement → id généré côté serveur.
@@ -151,9 +230,13 @@ export async function addToCart(productId: string, qty = 1): Promise<AddResult> 
       .eq("id", existing.id);
     if (error) return { error: error.message };
   } else {
+    // Rattache l'article à SON convive : c'est ce qui permet à l'App Serveur
+    // d'afficher « qui a demandé quoi » autour de la table.
+    const participantId = await ensureParticipant(supabase, orderId, userId, isAnonymous);
     const { error } = await supabase.from("order_items").insert({
       order_id: orderId,
       product_id: product.id,
+      participant_id: participantId,
       product_name: product.name,
       unit_price: product.price,
       image_url: product.image_url,
@@ -164,6 +247,108 @@ export async function addToCart(productId: string, qty = 1): Promise<AddResult> 
 
   revalidatePath("/panier");
   return { qty: newQty };
+}
+
+/**
+ * « Appeler le serveur » : le client réclame sa présence à table.
+ *
+ * Utilisé après un paiement déclenché, quand le client attend la confirmation
+ * de l'encaissement. Écrit une notification pour le serveur responsable (ou
+ * tous les serveurs actifs) et pour le propriétaire — la même mécanique que
+ * les alertes de commande, donc son + push compris.
+ */
+export async function callServer(orderId: string): Promise<ActionResult> {
+  const supabase = await createClient();
+
+  const { data: order } = await supabase
+    .from("orders")
+    .select("id, restaurant_id, table_id, server_id, order_number")
+    .eq("id", orderId)
+    .maybeSingle();
+  if (!order) return { error: "Commande introuvable." };
+
+  const { data: table } = await supabase
+    .from("tables")
+    .select("label")
+    .eq("id", order.table_id)
+    .maybeSingle();
+  const label = (table?.label as string) ?? "?";
+
+  // Destinataires : le serveur de la commande, sinon tous les serveurs actifs.
+  const targets = new Set<string>();
+  if (order.server_id) targets.add(order.server_id as string);
+  else {
+    const { data: links } = await supabase
+      .from("server_restaurant_links")
+      .select("server_id")
+      .eq("restaurant_id", order.restaurant_id)
+      .eq("status", "active");
+    for (const l of links ?? []) targets.add(l.server_id as string);
+  }
+  // Et le back-office, qui suit la salle.
+  const { data: restaurant } = await supabase
+    .from("restaurants")
+    .select("owner_id")
+    .eq("id", order.restaurant_id)
+    .maybeSingle();
+  if (restaurant?.owner_id) targets.add(restaurant.owner_id as string);
+
+  if (!targets.size) return { error: "Aucun serveur disponible pour le moment." };
+
+  const { error } = await supabase.from("notifications").insert(
+    [...targets].map((profileId) => ({
+      profile_id: profileId,
+      kind: "order",
+      title: `Table ${label} vous appelle`,
+      body: `Le client de la table ${label} demande votre présence${
+        order.order_number ? ` · commande #${order.order_number}` : ""
+      }.`,
+      meta: {
+        order_id: order.id,
+        table_id: order.table_id,
+        kind: "call",
+      },
+    })),
+  );
+  if (error) return { error: error.message };
+
+  return {};
+}
+
+/**
+ * Le CLIENT annule sa commande — possible à toutes les étapes non encaissées.
+ *
+ * Une commande déjà partie en cuisine (`confirmed` / `preparing` / `served`)
+ * représente une perte pour le restaurant : le trigger `notify_order_cancelled`
+ * alerte immédiatement le serveur et le propriétaire, et `cancelled_by` garde
+ * l'annulation imputable. La RLS refuse l'annulation d'une commande `paid`.
+ */
+export async function cancelOrder(orderId: string, reason?: string): Promise<ActionResult> {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return { error: "Session expirée." };
+
+  const { error } = await supabase
+    .from("orders")
+    .update({
+      status: "cancelled",
+      cancelled_by: user.id,
+      cancel_reason: reason?.trim() || null,
+    })
+    .eq("id", orderId)
+    .in("status", OPEN_STATUSES);
+
+  if (error) {
+    // La RLS et le trigger de transition renvoient des messages techniques :
+    // le client n'a pas à les lire.
+    return { error: "Annulation impossible — appelez votre serveur." };
+  }
+
+  revalidatePath("/panier");
+  revalidatePath("/admin/tables");
+  return {};
 }
 
 /** Modifie la quantité d'une ligne (0 → suppression). */

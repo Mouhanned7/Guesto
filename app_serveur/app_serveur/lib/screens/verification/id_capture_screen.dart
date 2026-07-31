@@ -40,7 +40,9 @@ class _IdCaptureScreenState extends State<IdCaptureScreen> {
     try {
       final v = await _repo.myVerification();
       if (mounted) setState(() => _cin = v.cin);
-    } catch (_) {/* affichage seulement */}
+    } catch (_) {
+      /* affichage seulement */
+    }
   }
 
   Future<void> _capture(_Doc doc) async {
@@ -49,8 +51,9 @@ class _IdCaptureScreenState extends State<IdCaptureScreen> {
       // Selfie → caméra frontale ; CIN → caméra arrière (meilleure netteté).
       final shot = await _picker.pickImage(
         source: ImageSource.camera,
-        preferredCameraDevice:
-            doc == _Doc.selfie ? CameraDevice.front : CameraDevice.rear,
+        preferredCameraDevice: doc == _Doc.selfie
+            ? CameraDevice.front
+            : CameraDevice.rear,
         maxWidth: 1600,
         imageQuality: 82,
       );
@@ -70,18 +73,28 @@ class _IdCaptureScreenState extends State<IdCaptureScreen> {
     setState(() => _sending = true);
     try {
       final recto = await _repo.uploadIdDocument(
-          kind: 'recto', bytes: _shots[_Doc.recto]!);
+        kind: 'recto',
+        bytes: _shots[_Doc.recto]!,
+      );
       final verso = await _repo.uploadIdDocument(
-          kind: 'verso', bytes: _shots[_Doc.verso]!);
+        kind: 'verso',
+        bytes: _shots[_Doc.verso]!,
+      );
       final selfie = await _repo.uploadIdDocument(
-          kind: 'selfie', bytes: _shots[_Doc.selfie]!);
+        kind: 'selfie',
+        bytes: _shots[_Doc.selfie]!,
+      );
       await _repo.submitVerification(
         rectoPath: recto,
         versoPath: verso,
         selfiePath: selfie,
       );
       if (!mounted) return;
-      Navigator.pushNamedAndRemoveUntil(context, '/verify-pending', (r) => false);
+      Navigator.pushNamedAndRemoveUntil(
+        context,
+        '/verify-pending',
+        (r) => false,
+      );
     } catch (e) {
       if (!mounted) return;
       setState(() => _sending = false);
@@ -89,8 +102,9 @@ class _IdCaptureScreenState extends State<IdCaptureScreen> {
     }
   }
 
-  void _toast(String m) => ScaffoldMessenger.of(context)
-      .showSnackBar(SnackBar(content: Text(m), backgroundColor: AppColors.danger));
+  void _toast(String m) => ScaffoldMessenger.of(
+    context,
+  ).showSnackBar(SnackBar(content: Text(m), backgroundColor: AppColors.danger));
 
   @override
   Widget build(BuildContext context) {
@@ -108,16 +122,41 @@ class _IdCaptureScreenState extends State<IdCaptureScreen> {
                     _line(AppColors.brand),
                     _step('2', AppColors.brand),
                     _line(AppColors.surfaceHi),
-                    _step('3', AppColors.surfaceAlt, textColor: AppColors.textFaint),
+                    _step(
+                      '3',
+                      AppColors.surfaceAlt,
+                      textColor: AppColors.textFaint,
+                    ),
                   ],
                 ),
                 const SizedBox(height: 6),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: const [
-                    Text('Infos', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w500, color: AppColors.success)),
-                    Text('Identité', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w500, color: AppColors.brand)),
-                    Text('Code', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w500, color: AppColors.textFaint)),
+                    Text(
+                      'Infos',
+                      style: TextStyle(
+                        fontSize: 10,
+                        fontWeight: FontWeight.w500,
+                        color: AppColors.success,
+                      ),
+                    ),
+                    Text(
+                      'Identité',
+                      style: TextStyle(
+                        fontSize: 10,
+                        fontWeight: FontWeight.w500,
+                        color: AppColors.brand,
+                      ),
+                    ),
+                    Text(
+                      'Code',
+                      style: TextStyle(
+                        fontSize: 10,
+                        fontWeight: FontWeight.w500,
+                        color: AppColors.textFaint,
+                      ),
+                    ),
                   ],
                 ),
               ],
@@ -131,11 +170,19 @@ class _IdCaptureScreenState extends State<IdCaptureScreen> {
                   TextSpan(
                     text:
                         'Photographiez votre CIN (recto et verso) et prenez un selfie. L\'équipe Guesto vérifie que la photo correspond au numéro ',
-                    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w400, height: 1.55, color: AppColors.textMuted),
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w400,
+                      height: 1.55,
+                      color: AppColors.textMuted,
+                    ),
                     children: [
                       TextSpan(
                         text: _cin.isEmpty ? 'déclaré' : _cin,
-                        style: const TextStyle(fontWeight: FontWeight.w700, color: AppColors.textPrimary),
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.textPrimary,
+                        ),
                       ),
                       const TextSpan(text: '.'),
                     ],
@@ -146,23 +193,39 @@ class _IdCaptureScreenState extends State<IdCaptureScreen> {
                 const SizedBox(height: 11),
                 _captureCard(_Doc.verso, Icons.badge_outlined, 'CIN — Verso'),
                 const SizedBox(height: 11),
-                _captureCard(_Doc.selfie, Icons.person_outline, 'Selfie de vérification'),
+                _captureCard(
+                  _Doc.selfie,
+                  Icons.person_outline,
+                  'Selfie de vérification',
+                ),
                 const SizedBox(height: 18),
                 // ---- note sécurité -------------------------------------------
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 12,
+                  ),
                   decoration: BoxDecoration(
                     color: AppColors.info.withValues(alpha: 0.1),
                     borderRadius: BorderRadius.circular(13),
                   ),
                   child: Row(
                     children: const [
-                      Icon(Icons.shield_outlined, size: 18, color: Color(0xFF6BA0F5)),
+                      Icon(
+                        Icons.shield_outlined,
+                        size: 18,
+                        color: Color(0xFF6BA0F5),
+                      ),
                       SizedBox(width: 9),
                       Expanded(
                         child: Text(
                           'Vos documents sont stockés dans un espace privé et utilisés uniquement par l\'équipe Guesto pour la vérification d\'unicité.',
-                          style: TextStyle(fontSize: 11, fontWeight: FontWeight.w400, height: 1.45, color: AppColors.textSecondary),
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w400,
+                            height: 1.45,
+                            color: AppColors.textSecondary,
+                          ),
                         ),
                       ),
                     ],
@@ -181,9 +244,22 @@ class _IdCaptureScreenState extends State<IdCaptureScreen> {
                         height: 54,
                         child: Center(
                           child: _sending
-                              ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.4, color: Colors.white))
-                              : const Text('Envoyer pour vérification',
-                                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: Colors.white)),
+                              ? const SizedBox(
+                                  width: 22,
+                                  height: 22,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2.4,
+                                    color: Colors.white,
+                                  ),
+                                )
+                              : const Text(
+                                  'Envoyer pour vérification',
+                                  style: TextStyle(
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.w700,
+                                    color: Colors.white,
+                                  ),
+                                ),
                         ),
                       ),
                     ),
@@ -194,7 +270,11 @@ class _IdCaptureScreenState extends State<IdCaptureScreen> {
                   Text(
                     'Les 3 pièces sont nécessaires (${_shots.length}/3).',
                     textAlign: TextAlign.center,
-                    style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w500, color: AppColors.textFaint),
+                    style: const TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w500,
+                      color: AppColors.textFaint,
+                    ),
                   ),
                 ],
               ],
@@ -211,13 +291,24 @@ class _IdCaptureScreenState extends State<IdCaptureScreen> {
       height: 24,
       alignment: Alignment.center,
       decoration: BoxDecoration(shape: BoxShape.circle, color: bg),
-      child: Text(n, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: textColor)),
+      child: Text(
+        n,
+        style: TextStyle(
+          fontSize: 11,
+          fontWeight: FontWeight.w700,
+          color: textColor,
+        ),
+      ),
     );
   }
 
   Widget _line(Color color) => Expanded(
-        child: Container(height: 2, margin: const EdgeInsets.symmetric(horizontal: 6), color: color),
-      );
+    child: Container(
+      height: 2,
+      margin: const EdgeInsets.symmetric(horizontal: 6),
+      color: color,
+    ),
+  );
 
   /// Carte d'une pièce : vignette de l'aperçu si capturée, sinon invite à
   /// photographier. Un appui (re)lance l'appareil photo.
@@ -245,11 +336,19 @@ class _IdCaptureScreenState extends State<IdCaptureScreen> {
               ClipRRect(
                 borderRadius: BorderRadius.circular(10),
                 child: done
-                    ? Image.memory(shot, width: 66, height: 48, fit: BoxFit.cover)
+                    ? Image.memory(
+                        shot,
+                        width: 66,
+                        height: 48,
+                        fit: BoxFit.cover,
+                      )
                     : Container(
                         width: 66,
                         height: 48,
-                        decoration: BoxDecoration(color: AppColors.bg, borderRadius: BorderRadius.circular(10)),
+                        decoration: BoxDecoration(
+                          color: AppColors.bg,
+                          borderRadius: BorderRadius.circular(10),
+                        ),
                         child: Icon(icon, size: 22, color: AppColors.textFaint),
                       ),
               ),
@@ -258,10 +357,19 @@ class _IdCaptureScreenState extends State<IdCaptureScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(title, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.textPrimary)),
+                    Text(
+                      title,
+                      style: const TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.textPrimary,
+                      ),
+                    ),
                     const SizedBox(height: 1),
                     Text(
-                      done ? 'Photo ajoutée — appuyez pour refaire' : 'Appuyez pour photographier',
+                      done
+                          ? 'Photo ajoutée — appuyez pour refaire'
+                          : 'Appuyez pour photographier',
                       style: TextStyle(
                         fontSize: 11,
                         fontWeight: FontWeight.w500,
@@ -272,13 +380,24 @@ class _IdCaptureScreenState extends State<IdCaptureScreen> {
                 ),
               ),
               if (done)
-                const Icon(Icons.check_circle_outline, size: 20, color: AppColors.success)
+                const Icon(
+                  Icons.check_circle_outline,
+                  size: 20,
+                  color: AppColors.success,
+                )
               else
                 Container(
                   width: 34,
                   height: 34,
-                  decoration: BoxDecoration(color: AppColors.brand, borderRadius: BorderRadius.circular(11)),
-                  child: const Icon(Icons.photo_camera_outlined, size: 17, color: Colors.white),
+                  decoration: BoxDecoration(
+                    color: AppColors.brand,
+                    borderRadius: BorderRadius.circular(11),
+                  ),
+                  child: const Icon(
+                    Icons.photo_camera_outlined,
+                    size: 17,
+                    color: Colors.white,
+                  ),
                 ),
             ],
           ),

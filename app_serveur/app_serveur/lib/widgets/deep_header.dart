@@ -25,7 +25,12 @@ class DeepHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       width: double.infinity,
-      padding: EdgeInsets.fromLTRB(24, MediaQuery.of(context).padding.top + 14, 24, bottom == null ? 18 : 16),
+      padding: EdgeInsets.fromLTRB(
+        24,
+        MediaQuery.of(context).padding.top + 14,
+        24,
+        bottom == null ? 18 : 16,
+      ),
       decoration: const BoxDecoration(
         color: AppColors.bgDeep,
         borderRadius: BorderRadius.vertical(bottom: Radius.circular(28)),
@@ -35,16 +40,35 @@ class DeepHeader extends StatelessWidget {
         children: [
           Row(
             children: [
-              if (showBack) ...[const DeepBackButton(), const SizedBox(width: 12)]
-              else if (leading != null) ...[leading!, const SizedBox(width: 12)],
+              if (showBack) ...[
+                const DeepBackButton(),
+                const SizedBox(width: 12),
+              ] else if (leading != null) ...[
+                leading!,
+                const SizedBox(width: 12),
+              ],
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(title, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: Colors.white)),
+                    Text(
+                      title,
+                      style: const TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.w700,
+                        color: Colors.white,
+                      ),
+                    ),
                     ?(subtitle == null
                         ? null
-                        : Text(subtitle!, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: AppColors.textMuted))),
+                        : Text(
+                            subtitle!,
+                            style: const TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w500,
+                              color: AppColors.textMuted,
+                            ),
+                          )),
                   ],
                 ),
               ),
@@ -110,7 +134,11 @@ class SquareIconBox extends StatelessWidget {
         child: SizedBox(
           width: size,
           height: size,
-          child: Icon(icon, size: size * 0.48, color: iconColor ?? Colors.white),
+          child: Icon(
+            icon,
+            size: size * 0.48,
+            color: iconColor ?? Colors.white,
+          ),
         ),
       ),
     );

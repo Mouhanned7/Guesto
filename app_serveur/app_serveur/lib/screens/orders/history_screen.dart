@@ -20,12 +20,13 @@ class _HistoryScreenState extends State<HistoryScreen> {
   int _filter = 0; // 0=toutes, 1=servies, 2=en cours
 
   bool _matches(Order o) => switch (_filter) {
-        1 => o.status == OrderStatus.served || o.status == OrderStatus.paid,
-        2 => o.status == OrderStatus.pendingConfirmation ||
-            o.status == OrderStatus.confirmed ||
-            o.status == OrderStatus.preparing,
-        _ => true,
-      };
+    1 => o.status == OrderStatus.served || o.status == OrderStatus.paid,
+    2 =>
+      o.status == OrderStatus.pendingConfirmation ||
+          o.status == OrderStatus.confirmed ||
+          o.status == OrderStatus.preparing,
+    _ => true,
+  };
 
   @override
   Widget build(BuildContext context) {
@@ -55,36 +56,47 @@ class _HistoryScreenState extends State<HistoryScreen> {
               ),
               Expanded(
                 child: snap.connectionState == ConnectionState.waiting
-                    ? const Center(child: CircularProgressIndicator(color: AppColors.brand))
+                    ? const Center(
+                        child: CircularProgressIndicator(
+                          color: AppColors.brand,
+                        ),
+                      )
                     : all.isEmpty
-                        ? const EmptyState(
-                            icon: Icons.receipt_long_outlined,
-                            title: 'Aucune commande',
-                            subtitle: 'Les commandes de vos tables apparaîtront ici.',
-                          )
-                        : RefreshIndicator(
-                            color: AppColors.brand,
-                            onRefresh: () async {
-                              setState(() => _future = _repo.fetchOrders());
-                              await _future;
-                            },
-                            child: ListView(
-                              padding: const EdgeInsets.fromLTRB(24, 14, 24, 20),
-                              children: [
-                                if (today.isNotEmpty) ...[
-                                  _sectionLabel("AUJOURD'HUI"),
-                                  const SizedBox(height: 10),
-                                  for (final o in today) ...[_orderRow(o), const SizedBox(height: 11)],
-                                  const SizedBox(height: 7),
-                                ],
-                                if (earlier.isNotEmpty) ...[
-                                  _sectionLabel('PLUS TÔT'),
-                                  const SizedBox(height: 10),
-                                  for (final o in earlier) ...[_orderRow(o), const SizedBox(height: 11)],
-                                ],
+                    ? const EmptyState(
+                        icon: Icons.receipt_long_outlined,
+                        title: 'Aucune commande',
+                        subtitle:
+                            'Les commandes de vos tables apparaîtront ici.',
+                      )
+                    : RefreshIndicator(
+                        color: AppColors.brand,
+                        onRefresh: () async {
+                          setState(() => _future = _repo.fetchOrders());
+                          await _future;
+                        },
+                        child: ListView(
+                          padding: const EdgeInsets.fromLTRB(24, 14, 24, 20),
+                          children: [
+                            if (today.isNotEmpty) ...[
+                              _sectionLabel("AUJOURD'HUI"),
+                              const SizedBox(height: 10),
+                              for (final o in today) ...[
+                                _orderRow(o),
+                                const SizedBox(height: 11),
                               ],
-                            ),
-                          ),
+                              const SizedBox(height: 7),
+                            ],
+                            if (earlier.isNotEmpty) ...[
+                              _sectionLabel('PLUS TÔT'),
+                              const SizedBox(height: 10),
+                              for (final o in earlier) ...[
+                                _orderRow(o),
+                                const SizedBox(height: 11),
+                              ],
+                            ],
+                          ],
+                        ),
+                      ),
               ),
             ],
           );
@@ -105,19 +117,29 @@ class _HistoryScreenState extends State<HistoryScreen> {
         ),
         child: Text(
           label,
-          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: active ? Colors.white : AppColors.textSecondary),
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+            color: active ? Colors.white : AppColors.textSecondary,
+          ),
         ),
       ),
     );
   }
 
   Widget _sectionLabel(String label) => Text(
-        label,
-        style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: AppColors.textFaint, letterSpacing: 0.66),
-      );
+    label,
+    style: const TextStyle(
+      fontSize: 11,
+      fontWeight: FontWeight.w600,
+      color: AppColors.textFaint,
+      letterSpacing: 0.66,
+    ),
+  );
 
   Widget _orderRow(Order o) {
-    final live = o.status != OrderStatus.paid && o.status != OrderStatus.cancelled;
+    final live =
+        o.status != OrderStatus.paid && o.status != OrderStatus.cancelled;
     return Material(
       color: AppColors.surface,
       borderRadius: BorderRadius.circular(16),
@@ -141,7 +163,11 @@ class _HistoryScreenState extends State<HistoryScreen> {
                 ),
                 child: Text(
                   o.tableLabel,
-                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: live ? Colors.white : AppColors.textSecondary),
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: live ? Colors.white : AppColors.textSecondary,
+                  ),
                 ),
               ),
               const SizedBox(width: 12),
@@ -149,21 +175,46 @@ class _HistoryScreenState extends State<HistoryScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('Commande #${o.number}',
-                        style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.textPrimary)),
+                    Text(
+                      'Commande #${o.number}',
+                      style: const TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.textPrimary,
+                      ),
+                    ),
                     const SizedBox(height: 1),
-                    Text('${_clock(o.placedAt)} · ${o.itemCount} articles',
-                        style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w500, color: AppColors.textMuted)),
+                    Text(
+                      '${_clock(o.placedAt)} · ${o.itemCount} articles',
+                      style: const TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w500,
+                        color: AppColors.textMuted,
+                      ),
+                    ),
                   ],
                 ),
               ),
               Column(
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
-                  Text('${o.subtotal.toStringAsFixed(2)} DT',
-                      style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: AppColors.textPrimary)),
+                  Text(
+                    '${o.subtotal.toStringAsFixed(2)} DT',
+                    style: const TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.textPrimary,
+                    ),
+                  ),
                   const SizedBox(height: 1),
-                  Text(o.status.label, style: TextStyle(fontSize: 10, fontWeight: FontWeight.w600, color: o.status.color)),
+                  Text(
+                    o.status.label,
+                    style: TextStyle(
+                      fontSize: 10,
+                      fontWeight: FontWeight.w600,
+                      color: o.status.color,
+                    ),
+                  ),
                 ],
               ),
             ],

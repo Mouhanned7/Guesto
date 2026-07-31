@@ -35,7 +35,11 @@ class SurfaceCard extends StatelessWidget {
     if (onTap == null) return content;
     return Material(
       color: Colors.transparent,
-      child: InkWell(borderRadius: BorderRadius.circular(radius), onTap: onTap, child: content),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(radius),
+        onTap: onTap,
+        child: content,
+      ),
     );
   }
 }
@@ -57,7 +61,14 @@ class SectionHeader extends StatelessWidget {
           if (actionLabel != null)
             GestureDetector(
               onTap: onAction,
-              child: Text(actionLabel!, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.brand)),
+              child: Text(
+                actionLabel!,
+                style: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.brand,
+                ),
+              ),
             ),
         ],
       ),
@@ -71,7 +82,13 @@ class StatTile extends StatelessWidget {
   final String value;
   final String label;
   final Color color;
-  const StatTile({super.key, required this.icon, required this.value, required this.label, this.color = AppColors.brand});
+  const StatTile({
+    super.key,
+    required this.icon,
+    required this.value,
+    required this.label,
+    this.color = AppColors.brand,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -83,11 +100,21 @@ class StatTile extends StatelessWidget {
           Container(
             width: 38,
             height: 38,
-            decoration: BoxDecoration(color: AppColors.tint(color), borderRadius: BorderRadius.circular(AppRadii.sm)),
+            decoration: BoxDecoration(
+              color: AppColors.tint(color),
+              borderRadius: BorderRadius.circular(AppRadii.sm),
+            ),
             child: Icon(icon, size: 20, color: color),
           ),
           const SizedBox(height: 12),
-          Text(value, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: AppColors.textPrimary)),
+          Text(
+            value,
+            style: const TextStyle(
+              fontSize: 20,
+              fontWeight: FontWeight.w800,
+              color: AppColors.textPrimary,
+            ),
+          ),
           const SizedBox(height: 2),
           Text(label, style: AppText.small),
         ],
@@ -113,7 +140,9 @@ class AppChip extends StatelessWidget {
         decoration: BoxDecoration(
           color: selected ? AppColors.brand : AppColors.surface,
           borderRadius: BorderRadius.circular(AppRadii.pill),
-          border: Border.all(color: selected ? AppColors.brand : AppColors.line),
+          border: Border.all(
+            color: selected ? AppColors.brand : AppColors.line,
+          ),
         ),
         child: Text(
           label,
@@ -133,7 +162,12 @@ class EmptyState extends StatelessWidget {
   final IconData icon;
   final String title;
   final String? subtitle;
-  const EmptyState({super.key, required this.icon, required this.title, this.subtitle});
+  const EmptyState({
+    super.key,
+    required this.icon,
+    required this.title,
+    this.subtitle,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -146,14 +180,21 @@ class EmptyState extends StatelessWidget {
             Container(
               width: 68,
               height: 68,
-              decoration: BoxDecoration(color: AppColors.surface, borderRadius: BorderRadius.circular(AppRadii.lg)),
+              decoration: BoxDecoration(
+                color: AppColors.surface,
+                borderRadius: BorderRadius.circular(AppRadii.lg),
+              ),
               child: Icon(icon, size: 30, color: AppColors.textFaint),
             ),
             const SizedBox(height: 16),
             Text(title, style: AppText.title, textAlign: TextAlign.center),
             if (subtitle != null) ...[
               const SizedBox(height: 6),
-              Text(subtitle!, style: AppText.small, textAlign: TextAlign.center),
+              Text(
+                subtitle!,
+                style: AppText.small,
+                textAlign: TextAlign.center,
+              ),
             ],
           ],
         ),

@@ -2,8 +2,8 @@ import Link from "next/link";
 import { colors } from "@/lib/theme";
 import { price } from "@/lib/format";
 import { getAdminMenu, type AdminProduct } from "@/data/admin";
-import { deleteCategory, toggleProductAvailability } from "@/lib/admin-actions";
-import CategoryForm from "@/components/admin/CategoryForm";
+import { toggleProductAvailability } from "@/lib/admin-actions";
+import CategoryManager from "@/components/admin/CategoryManager";
 import ProductForm from "@/components/admin/ProductForm";
 
 const isOffer = (p: AdminProduct) => p.promoPrice !== null || !!p.badge;
@@ -62,14 +62,16 @@ export default async function MenuPage({
 
   return (
     <div>
-      <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between" }}>
+      <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 14, flexWrap: "wrap" }}>
         <div>
           <div style={{ font: "700 24px var(--font)", color: "#1A1520" }}>Menu</div>
           <div style={{ font: "500 13px var(--font)", color: "#9A9299", marginTop: 3 }}>
             {products.length} produits · {categories.length} catégories · {offers.length} en offre
           </div>
         </div>
-        <div style={{ display: "flex", gap: 11 }}>
+        {/* `flexWrap` : sur mobile les 4 actions se répartissent sur deux
+            lignes au lieu de déborder hors de l'écran. */}
+        <div style={{ display: "flex", gap: 11, flexWrap: "wrap" }}>
           {/* exports — CSV téléchargé, PDF via la vue imprimable */}
           <a href="/admin/menu/export" title="Télécharger le menu en CSV (Excel)" style={headerBtn}>
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M12 3v12M7 10l5 5 5-5" /><path d="M4 17v2a2 2 0 002 2h12a2 2 0 002-2v-2" /></svg>
@@ -79,7 +81,10 @@ export default async function MenuPage({
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M6 9V3h12v6" /><rect x="4" y="9" width="16" height="8" rx="2" /><path d="M7 17h10v4H7z" /></svg>
             PDF
           </a>
-          <CategoryForm />
+          {/* CRUD complet des catégories : créer, renommer, réordonner,
+              supprimer — regroupé dans un panneau au lieu d'icônes cachées
+              au survol du rail. */}
+          <CategoryManager categories={categories} />
           <Link href="/admin/menu?produit=nouveau" style={{ display: "flex", alignItems: "center", gap: 8, padding: "0 18px", height: 44, borderRadius: 13, background: colors.brand, color: "#fff", font: "700 13px var(--font)", boxShadow: "0 10px 22px rgba(244,104,46,.3)" }}>
             <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2.4"><path d="M12 5v14M5 12h14" /></svg>
             Ajouter un produit
@@ -87,9 +92,12 @@ export default async function MenuPage({
         </div>
       </div>
 
-      <div style={{ display: "flex", gap: 24, marginTop: 22 }}>
+      {/* Sur mobile, `menu-layout` empile les deux colonnes et `menu-rail`
+          transforme la liste des catégories en bandeau défilant : une colonne
+          fixe de 210 px mangerait plus de la moitié d'un écran de 360 px. */}
+      <div className="menu-layout" style={{ display: "flex", gap: 24, marginTop: 22 }}>
         {/* category rail */}
-        <div style={{ width: 210, flex: "none" }}>
+        <div className="menu-rail" style={{ width: 210, flex: "none" }}>
           <Link href="/admin/menu" style={railItem(!activeCategory)}>
             Tout le menu
             <span style={{ marginLeft: "auto", font: "500 12px var(--font)", color: !activeCategory ? colors.brand : "#9A9299" }}>{products.length}</span>
@@ -105,39 +113,23 @@ export default async function MenuPage({
 
           <div style={{ height: 1, background: "#ECE8E4", margin: "10px 6px" }} />
 
+          {/* Le rail ne sert plus qu'à FILTRER : créer / modifier / réordonner
+              / supprimer se fait dans « Catégories », en haut. */}
           {categories.map((c) => {
             const active = c.id === activeCategory;
             return (
-              <div key={c.id} style={{ position: "relative" }}>
-                <Link href={`/admin/menu?cat=${c.id}`} style={railItem(active)}>
-                  {c.imageUrl ? (
-                    /* eslint-disable-next-line @next/next/no-img-element */
-                    <img loading="lazy" src={c.imageUrl} alt="" style={{ width: 24, height: 24, borderRadius: 7, objectFit: "cover", flex: "none" }} />
-                  ) : c.emoji ? (
-                    <span style={{ width: 24, textAlign: "center", flex: "none" }}>{c.emoji}</span>
-                  ) : null}
-                  <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{c.name}</span>
-                  <span style={{ marginLeft: "auto", font: `${active ? 600 : 500} 12px var(--font)`, color: active ? colors.brand : "#9A9299" }}>{c.count}</span>
-                </Link>
-                {active && (
-                  <div style={{ position: "absolute", right: -6, top: -6, display: "flex", gap: 4 }}>
-                    <CategoryForm category={c} />
-                    {c.count === 0 && (
-                      <form action={deleteCategory}>
-                        <input type="hidden" name="id" value={c.id} />
-                        <button type="submit" title="Supprimer cette catégorie vide" aria-label={`Supprimer ${c.name}`} style={{ width: 22, height: 22, borderRadius: 8, border: "none", cursor: "pointer", background: "#FDECEC", color: colors.danger, font: "700 12px var(--font)", lineHeight: 1 }}>
-                          ×
-                        </button>
-                      </form>
-                    )}
-                  </div>
-                )}
-              </div>
+              <Link key={c.id} href={`/admin/menu?cat=${c.id}`} style={railItem(active)}>
+                {c.imageUrl ? (
+                  /* eslint-disable-next-line @next/next/no-img-element */
+                  <img loading="lazy" src={c.imageUrl} alt="" style={{ width: 24, height: 24, borderRadius: 7, objectFit: "cover", flex: "none" }} />
+                ) : c.emoji ? (
+                  <span style={{ width: 24, textAlign: "center", flex: "none" }}>{c.emoji}</span>
+                ) : null}
+                <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{c.name}</span>
+                <span style={{ marginLeft: "auto", font: `${active ? 600 : 500} 12px var(--font)`, color: active ? colors.brand : "#9A9299" }}>{c.count}</span>
+              </Link>
             );
           })}
-          <div style={{ font: "400 11px/1.5 var(--font)", color: "#B0A8AE", padding: "12px 14px 0" }}>
-            Sélectionnez une catégorie pour la modifier (photo, nom) — supprimable uniquement vide.
-          </div>
         </div>
 
         {/* product grid */}

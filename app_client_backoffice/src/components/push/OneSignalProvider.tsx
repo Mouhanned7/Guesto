@@ -3,7 +3,7 @@
 import Script from "next/script";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
-import { ONESIGNAL_APP_ID, pushEnabled } from "@/lib/onesignal-config";
+import { ONESIGNAL_APP_ID, ONESIGNAL_ORIGIN, pushEnabled } from "@/lib/onesignal-config";
 
 /**
  * Notifications push web (OneSignal) pour l'App Client et le back-office.
@@ -49,7 +49,11 @@ declare global {
  * le push que là où il peut réellement fonctionner.
  */
 function isPushCapable(): boolean {
-  return typeof window !== "undefined" && window.isSecureContext;
+  if (typeof window === "undefined" || !window.isSecureContext) return false;
+  // Une app OneSignal est verrouillée sur UNE origine (« Site URL » du
+  // dashboard). Chargée ailleurs, `init()` échoue avec « Can only be used
+  // on: … ». On vérifie donc avant d'appeler quoi que ce soit.
+  return window.location.origin === ONESIGNAL_ORIGIN;
 }
 
 export default function OneSignalProvider() {
@@ -62,8 +66,11 @@ export default function OneSignalProvider() {
     if (!pushEnabled || started.current) return;
     if (!isPushCapable()) {
       console.info(
-        "[Guesto] Notifications push désactivées : origine non sécurisée " +
-          `(${window.location.origin}). Le push web exige https:// — ou http://localhost en développement.`,
+        window.isSecureContext
+          ? `[Guesto] Push désactivé ici : cette application OneSignal est déclarée sur ${ONESIGNAL_ORIGIN}, ` +
+              `la page est servie depuis ${window.location.origin}. C'est normal en développement.`
+          : `[Guesto] Push désactivé : origine non sécurisée (${window.location.origin}). ` +
+              "Le push web exige https:// — ou http://localhost.",
       );
       return;
     }

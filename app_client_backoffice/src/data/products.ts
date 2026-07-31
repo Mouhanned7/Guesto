@@ -150,6 +150,8 @@ export async function getOfferProducts(): Promise<Product[]> {
 /** Produits d'une catégorie ; complète avec d'autres plats si elle est peu fournie. */
 export async function getProductsByCategory(slug: string): Promise<Product[]> {
   const products = await getProducts();
-  const list = products.filter((p) => p.categorySlug === slug);
-  return list.length ? list : products.slice(0, 6);
+  // Strictement les produits de cette catégorie : pas de repli sur le reste du
+  // menu. Un repli faisait apparaître les mêmes plats dans toutes les
+  // catégories — l'écran doit refléter le menu réel, quitte à être vide.
+  return products.filter((p) => p.categorySlug === slug);
 }

@@ -42,7 +42,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
         future: _future,
         builder: (context, snap) {
           if (!snap.hasData) {
-            return const Center(child: CircularProgressIndicator(color: AppColors.brand));
+            return const Center(
+              child: CircularProgressIndicator(color: AppColors.brand),
+            );
           }
           final s = snap.data!.$1;
           final restaurants = snap.data!.$2;
@@ -56,11 +58,30 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   padding: const EdgeInsets.fromLTRB(20, 20, 20, 8),
                   child: Row(
                     children: [
-                      Expanded(child: StatTile(icon: Icons.receipt_long, value: '${s.ordersServed}', label: 'Commandes')),
+                      Expanded(
+                        child: StatTile(
+                          icon: Icons.receipt_long,
+                          value: '${s.ordersServed}',
+                          label: 'Commandes',
+                        ),
+                      ),
                       const SizedBox(width: 12),
-                      Expanded(child: StatTile(icon: Icons.star, value: rating(s.rating), label: 'Note', color: AppColors.star)),
+                      Expanded(
+                        child: StatTile(
+                          icon: Icons.star,
+                          value: rating(s.rating),
+                          label: 'Note',
+                          color: AppColors.star,
+                        ),
+                      ),
                       const SizedBox(width: 12),
-                      Expanded(child: StatTile(icon: Icons.workspace_premium, value: '${s.yearsExperience} ans', label: 'Expérience')),
+                      Expanded(
+                        child: StatTile(
+                          icon: Icons.workspace_premium,
+                          value: '${s.yearsExperience} ans',
+                          label: 'Expérience',
+                        ),
+                      ),
                     ],
                   ),
                 ),
@@ -85,17 +106,40 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   padding: const EdgeInsets.symmetric(horizontal: 20),
                   child: Column(
                     children: [
-                      _menuRow(context, Icons.badge_outlined, 'Mon CV public', AppColors.brand,
-                          () => Navigator.push(context, MaterialPageRoute(builder: (_) => const CvScreen()))),
+                      _menuRow(
+                        context,
+                        Icons.badge_outlined,
+                        'Mon CV public',
+                        AppColors.brand,
+                        () => Navigator.push(
+                          context,
+                          MaterialPageRoute(builder: (_) => const CvScreen()),
+                        ),
+                      ),
                       const SizedBox(height: 10),
-                      _menuRow(context, Icons.stars, 'Points & pourboires', AppColors.star,
-                          () => Navigator.pushNamed(context, '/points')),
+                      _menuRow(
+                        context,
+                        Icons.stars,
+                        'Points & pourboires',
+                        AppColors.star,
+                        () => Navigator.pushNamed(context, '/points'),
+                      ),
                       const SizedBox(height: 10),
-                      _menuRow(context, Icons.mail_outline, 'Invitations d\'équipe', AppColors.info,
-                          () => Navigator.pushNamed(context, '/invitations')),
+                      _menuRow(
+                        context,
+                        Icons.mail_outline,
+                        'Invitations d\'équipe',
+                        AppColors.info,
+                        () => Navigator.pushNamed(context, '/invitations'),
+                      ),
                       const SizedBox(height: 10),
-                      _menuRow(context, Icons.chat_bubble_outline, 'Messages', AppColors.violet,
-                          () => Navigator.pushNamed(context, '/messages')),
+                      _menuRow(
+                        context,
+                        Icons.chat_bubble_outline,
+                        'Messages',
+                        AppColors.violet,
+                        () => Navigator.pushNamed(context, '/messages'),
+                      ),
                     ],
                   ),
                 ),
@@ -122,7 +166,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
     return GradientHeader(
       child: Column(
         children: [
-          Avatar(url: s.avatar, name: s.name, size: 78, ringColor: Colors.white),
+          Avatar(
+            url: s.avatar,
+            name: s.name,
+            size: 78,
+            ringColor: Colors.white,
+          ),
           const SizedBox(height: 12),
           Text(s.name, style: AppText.h2.copyWith(color: Colors.white)),
           const SizedBox(height: 10),
@@ -130,7 +179,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 11,
+                  vertical: 5,
+                ),
                 decoration: BoxDecoration(
                   color: Colors.white.withValues(alpha: .18),
                   borderRadius: BorderRadius.circular(AppRadii.pill),
@@ -140,7 +192,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   children: [
                     const Icon(Icons.badge, size: 14, color: Colors.white),
                     const SizedBox(width: 5),
-                    Text(s.srvCode, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Colors.white)),
+                    Text(
+                      s.srvCode,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: Colors.white,
+                      ),
+                    ),
                   ],
                 ),
               ),
@@ -156,9 +215,22 @@ class _ProfileScreenState extends State<ProfileScreen> {
             children: [
               const Icon(Icons.star, size: 18, color: AppColors.star),
               const SizedBox(width: 6),
-              Text(rating(s.rating), style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: Colors.white)),
+              Text(
+                rating(s.rating),
+                style: const TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w700,
+                  color: Colors.white,
+                ),
+              ),
               const SizedBox(width: 6),
-              Text('(${s.reviewCount} avis)', style: TextStyle(fontSize: 12.5, color: Colors.white.withValues(alpha: .85))),
+              Text(
+                '(${s.reviewCount} avis)',
+                style: TextStyle(
+                  fontSize: 12.5,
+                  color: Colors.white.withValues(alpha: .85),
+                ),
+              ),
             ],
           ),
         ],
@@ -181,7 +253,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 gradient: LinearGradient(
                   begin: Alignment.topCenter,
                   end: Alignment.bottomCenter,
-                  colors: [Colors.transparent, Colors.black.withValues(alpha: .72)],
+                  colors: [
+                    Colors.transparent,
+                    Colors.black.withValues(alpha: .72),
+                  ],
                 ),
               ),
             ),
@@ -191,11 +266,27 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 mainAxisAlignment: MainAxisAlignment.end,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(r.name, maxLines: 1, overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Colors.white)),
+                  Text(
+                    r.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                      color: Colors.white,
+                    ),
+                  ),
                   const SizedBox(height: 2),
-                  Text(r.city, maxLines: 1, overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w500, color: Colors.white.withValues(alpha: .85))),
+                  Text(
+                    r.city,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w500,
+                      color: Colors.white.withValues(alpha: .85),
+                    ),
+                  ),
                 ],
               ),
             ),
@@ -205,7 +296,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
-  Widget _menuRow(BuildContext context, IconData icon, String label, Color color, VoidCallback onTap) {
+  Widget _menuRow(
+    BuildContext context,
+    IconData icon,
+    String label,
+    Color color,
+    VoidCallback onTap,
+  ) {
     return SurfaceCard(
       onTap: onTap,
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
@@ -215,7 +312,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
             width: 40,
             height: 40,
             alignment: Alignment.center,
-            decoration: BoxDecoration(color: AppColors.tint(color), borderRadius: BorderRadius.circular(AppRadii.sm)),
+            decoration: BoxDecoration(
+              color: AppColors.tint(color),
+              borderRadius: BorderRadius.circular(AppRadii.sm),
+            ),
             child: Icon(icon, size: 20, color: color),
           ),
           const SizedBox(width: 14),

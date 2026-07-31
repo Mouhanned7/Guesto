@@ -1,29 +1,27 @@
 /**
  * Adresse encodée dans les QR codes des tables.
  *
- * ⚠️ C'EST ICI QU'ON CHANGE L'ADRESSE. Le QR doit pointer vers une adresse
- * joignable depuis le TÉLÉPHONE du client — donc l'IP de la machine sur le
- * réseau local (Wi-Fi du restaurant), jamais « localhost » qui, sur un
- * téléphone, désigne le téléphone lui-même.
+ * ⚠️ C'EST ICI QU'ON CHANGE L'ADRESSE.
  *
- * Pour connaître l'IP de la machine : `ipconfig` (Windows) → « Adresse IPv4 ».
- * Elle change à chaque bail DHCP : si les QR ne s'ouvrent plus, c'est la
- * première chose à vérifier ici.
+ * Le QR pointe vers le SITE PUBLIC : le téléphone du client l'ouvre depuis
+ * n'importe quel réseau (4G comprise), et le push web fonctionne (HTTPS).
+ * `NEXT_PUBLIC_SITE_URL` (variable d'environnement, ex. sur Vercel) reste
+ * prioritaire si elle est définie.
+ *
+ * Pour une démo 100 % locale sans Internet, remplacez par l'IP LAN de la
+ * machine, ex. "http://192.168.11.79:3000" (voir `ipconfig` → Adresse IPv4).
  */
-export const QR_HOST = "192.168.11.79:3000";
-
-/** Protocole utilisé avec QR_HOST (http en réseau local, https en production). */
-export const QR_PROTOCOL = "http";
+export const SITE_FALLBACK = "https://app-client-backoffice-swart.vercel.app";
 
 /**
  * Base d'URL des QR codes.
  *
  * Priorité :
- *   1. NEXT_PUBLIC_SITE_URL — le vrai domaine, en production ;
- *   2. QR_HOST ci-dessus — l'IP LAN, en développement / démo sur place.
+ *   1. NEXT_PUBLIC_SITE_URL — configurée sur l'hébergeur ;
+ *   2. SITE_FALLBACK ci-dessus — le site Vercel de production.
  */
 export function qrBaseUrl(): string {
-  return process.env.NEXT_PUBLIC_SITE_URL ?? `${QR_PROTOCOL}://${QR_HOST}`;
+  return process.env.NEXT_PUBLIC_SITE_URL ?? SITE_FALLBACK;
 }
 
 /** URL complète encodée dans le QR d'une table (jeton unique par table). */

@@ -18,6 +18,8 @@ export default async function CartPage() {
       orderId={cart?.orderId ?? null}
       status={cart?.status ?? "selection"}
       orderNumber={cart?.orderNumber ?? null}
+      paymentStatus={cart?.paymentStatus ?? "unpaid"}
+      hasPendingPayment={cart?.hasPendingPayment ?? false}
       items={cart?.lines ?? []}
       logo={restaurant.logo}
       avatar={currentUser.avatar}

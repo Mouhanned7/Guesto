@@ -3,7 +3,7 @@ import StatusBar from "@/components/device/StatusBar";
 import BottomNav from "@/components/navigation/BottomNav";
 import CategoryDishes from "@/components/menu/CategoryDishes";
 import { getCategory } from "@/data/categories";
-import { getProducts, getProductsByCategory } from "@/data/products";
+import { getProductsByCategory } from "@/data/products";
 import { getFavoriteIds } from "@/data/favorites";
 
 export default async function CategoryPage({
@@ -15,13 +15,13 @@ export default async function CategoryPage({
   const category = await getCategory(slug);
   if (!category) notFound();
 
-  let dishes = await getProductsByCategory(slug);
-  if (dishes.length < 4) {
-    const all = await getProducts();
-    const shown = new Set(dishes.map((d) => d.id));
-    const extra = all.filter((p) => !shown.has(p.id));
-    dishes = [...dishes, ...extra].slice(0, 6);
-  }
+  // UNIQUEMENT les plats de cette catégorie.
+  //
+  // Auparavant, une catégorie de moins de 4 plats était « complétée » avec des
+  // produits pris ailleurs : les mêmes plats apparaissaient alors dans TOUTES
+  // les catégories, et le client pouvait commander une boisson depuis
+  // « Desserts ». Une catégorie peu fournie doit rester peu fournie.
+  const dishes = await getProductsByCategory(slug);
   const favoriteIds = await getFavoriteIds();
 
   return (

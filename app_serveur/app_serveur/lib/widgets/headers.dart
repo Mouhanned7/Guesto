@@ -52,14 +52,21 @@ class GradientHeader extends StatelessWidget {
     return Container(
       height: height,
       width: double.infinity,
-      padding: EdgeInsets.fromLTRB(20, MediaQuery.of(context).padding.top + 18, 20, 22),
+      padding: EdgeInsets.fromLTRB(
+        20,
+        MediaQuery.of(context).padding.top + 18,
+        20,
+        22,
+      ),
       decoration: const BoxDecoration(
         gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
           colors: [AppColors.brand, AppColors.brand2],
         ),
-        borderRadius: BorderRadius.vertical(bottom: Radius.circular(AppRadii.xl)),
+        borderRadius: BorderRadius.vertical(
+          bottom: Radius.circular(AppRadii.xl),
+        ),
       ),
       child: child,
     );

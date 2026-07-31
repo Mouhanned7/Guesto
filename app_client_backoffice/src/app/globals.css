@@ -211,6 +211,104 @@ img {
   .admin-header-sub {
     display: none;
   }
+
+  /* --- Confort de lecture sur petit écran -------------------------------
+     Les pages ont été dessinées pour un large écran : sans ces ajustements,
+     les titres débordent et les tableaux forcent un défilement horizontal. */
+
+  .admin-content {
+    padding: 14px 12px;
+  }
+
+  /* Titres de page : 24px tient mal sur 360 px de large. */
+  .admin-content > div > div[style*="700 24px"],
+  .admin-content > div[style*="700 24px"] {
+    font-size: 19px !important;
+    line-height: 1.25 !important;
+  }
+
+  /* Cartes : padding réduit → plus de contenu utile à l'écran. */
+  .admin-content [style*="border-radius: 18px"],
+  .admin-content [style*="borderRadius: 18"] {
+    padding-left: 14px;
+    padding-right: 14px;
+  }
+
+  /* Aucun tableau ne doit imposer un défilement horizontal à la page. */
+  .admin-content {
+    overflow-x: hidden;
+  }
+
+  /* Les rangées de boutons/filtres deviennent défilables plutôt que tassées. */
+  .admin-scroll-x {
+    display: flex;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+  .admin-scroll-x::-webkit-scrollbar {
+    display: none;
+  }
+
+  /* --- Page Menu : la colonne des catégories devient un bandeau ---------
+     Une colonne fixe de 210 px occuperait plus de la moitié de l'écran. */
+  .menu-layout {
+    flex-direction: column;
+    gap: 14px !important;
+  }
+  .menu-rail {
+    width: 100% !important;
+    display: flex;
+    gap: 8px;
+    overflow-x: auto;
+    padding-bottom: 4px;
+    scrollbar-width: none;
+  }
+  .menu-rail::-webkit-scrollbar {
+    display: none;
+  }
+  /* Chaque entrée devient une puce compacte, alignée horizontalement. */
+  .menu-rail > a,
+  .menu-rail > div {
+    flex: none;
+    margin: 0 !important;
+    white-space: nowrap;
+  }
+  /* Le séparateur horizontal du rail n'a plus de sens à l'horizontale. */
+  .menu-rail > div[style*="height: 1px"] {
+    display: none;
+  }
+
+  /* --- Connexion : une seule colonne -----------------------------------
+     Le panneau de marque occupait 46 % de la largeur : le formulaire sortait
+     de l'écran et le titre se coupait mot par mot. On le masque et le
+     formulaire prend toute la place. */
+  .login-brand {
+    display: none !important;
+  }
+  .login-split {
+    display: block !important;
+  }
+
+  /* --- Blocs LARGES : pleine largeur -----------------------------------
+     Graphique des ventes, listes de commandes… ils ne se lisent pas sur une
+     demi-largeur de téléphone, contrairement aux petites tuiles de KPI qui
+     restent volontiers à deux par ligne. */
+  .admin-content .admin-stack-sm {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+
+  /* --- Personnalisation : l'aperçu passe SOUS les réglages --------------
+     La maquette téléphone fait 254 px de large : côte à côte avec les
+     réglages, elle débordait par-dessus. Elle prend maintenant toute la
+     largeur, sous les contrôles. */
+  .theme-grid {
+    gap: 18px !important;
+  }
+  .theme-preview {
+    padding: 16px !important;
+    overflow-x: auto;
+  }
 }
 
 /* ---- Design keyframes (from the Hambriento source) ---- */

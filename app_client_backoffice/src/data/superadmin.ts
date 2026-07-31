@@ -143,6 +143,16 @@ export interface PlatformRestaurant {
   ownerName: string;
   ownerEmail: string;
   isActive: boolean;
+  /** Personnalisation figée (nom/logo/thème) — modifiable par l'équipe Guesto. */
+  themeLocked: boolean;
+  /** Identité visuelle actuelle, éditable depuis le superadmin. */
+  primary: string;
+  secondary: string;
+  font: string;
+  logoUrl: string;
+  /** Liens publics proposés au client après paiement (notation). */
+  googleMapsUrl: string;
+  instagramUrl: string;
   plan: string | null;
   subscriptionStatus: string | null;
   tableCount: number;
@@ -155,10 +165,10 @@ export async function getAllRestaurants(): Promise<PlatformRestaurant[]> {
   const supabase = await createClient();
   const monthAgo = new Date(Date.now() - 30 * 24 * 3600 * 1000).toISOString();
 
-  const [restosRes, subsRes, tablesRes, ordersRes] = await Promise.all([
+  const [restosRes, subsRes, tablesRes, ordersRes, linksRes] = await Promise.all([
     supabase
       .from("restaurants")
-      .select("id, name, slug, city, owner_id, is_active, created_at, profiles!restaurants_owner_id_fkey ( full_name, email )")
+      .select("id, name, slug, city, owner_id, is_active, theme_locked, accent_color, logo_url, theme, created_at, profiles!restaurants_owner_id_fkey ( full_name, email )")
       .order("created_at"),
     supabase.from("subscriptions").select("restaurant_id, plan, status"),
     supabase.from("tables").select("restaurant_id"),
@@ -167,6 +177,10 @@ export async function getAllRestaurants(): Promise<PlatformRestaurant[]> {
       .select("restaurant_id, status, total_amount")
       .eq("status", "paid")
       .gte("created_at", monthAgo),
+    // Requête séparée : ces colonnes n'existent qu'une fois
+    // `supabase/restaurant-social-links.sql` exécuté. Isolée ainsi, leur
+    // absence laisse le reste de l'écran fonctionner normalement.
+    supabase.from("restaurants").select("id, google_maps_url, instagram_url"),
   ]);
 
   if (restosRes.error)
@@ -174,6 +188,11 @@ export async function getAllRestaurants(): Promise<PlatformRestaurant[]> {
 
   const subByResto = new Map(
     (subsRes.data ?? []).map((s) => [s.restaurant_id, { plan: s.plan, status: s.status }]),
+  );
+  const linksByResto = new Map(
+    ((linksRes.data ?? []) as { id: string; google_maps_url: string | null; instagram_url: string | null }[]).map(
+      (r) => [r.id, r],
+    ),
   );
   const tableCount = new Map<string, number>();
   for (const t of tablesRes.data ?? [])
@@ -193,6 +212,10 @@ export async function getAllRestaurants(): Promise<PlatformRestaurant[]> {
     city: string | null;
     owner_id: string;
     is_active: boolean | null;
+    theme_locked: boolean | null;
+    accent_color: string | null;
+    logo_url: string | null;
+    theme: { primary?: string; secondary?: string; font?: string } | null;
     created_at: string;
     profiles: { full_name: string | null; email: string | null } | null;
   };
@@ -206,6 +229,13 @@ export async function getAllRestaurants(): Promise<PlatformRestaurant[]> {
     ownerName: r.profiles?.full_name ?? "—",
     ownerEmail: r.profiles?.email ?? "—",
     isActive: r.is_active !== false,
+    themeLocked: r.theme_locked === true,
+    primary: r.theme?.primary ?? r.accent_color ?? "#F4682E",
+    secondary: r.theme?.secondary ?? "#F8964F",
+    font: r.theme?.font ?? "Poppins",
+    logoUrl: r.logo_url ?? "",
+    googleMapsUrl: linksByResto.get(r.id)?.google_maps_url ?? "",
+    instagramUrl: linksByResto.get(r.id)?.instagram_url ?? "",
     plan: subByResto.get(r.id)?.plan ?? null,
     subscriptionStatus: subByResto.get(r.id)?.status ?? null,
     tableCount: tableCount.get(r.id) ?? 0,

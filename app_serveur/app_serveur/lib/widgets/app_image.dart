@@ -39,20 +39,22 @@ class AppImage extends StatelessWidget {
             fit: fit,
             errorBuilder: (c, e, s) => _placeholder(),
           );
-    return radius > 0 ? ClipRRect(borderRadius: BorderRadius.circular(radius), child: img) : img;
+    return radius > 0
+        ? ClipRRect(borderRadius: BorderRadius.circular(radius), child: img)
+        : img;
   }
 
   Widget _placeholder({bool shimmer = false}) => Container(
-        width: width,
-        height: height,
-        color: AppColors.surfaceAlt,
-        alignment: Alignment.center,
-        child: Icon(
-          shimmer ? Icons.restaurant : Icons.image_not_supported_outlined,
-          color: AppColors.textFaint,
-          size: 22,
-        ),
-      );
+    width: width,
+    height: height,
+    color: AppColors.surfaceAlt,
+    alignment: Alignment.center,
+    child: Icon(
+      shimmer ? Icons.restaurant : Icons.image_not_supported_outlined,
+      color: AppColors.textFaint,
+      size: 22,
+    ),
+  );
 }
 
 /// Circular avatar from a URL, falling back to initials on a tinted circle.
@@ -62,13 +64,20 @@ class Avatar extends StatelessWidget {
   final double size;
   final Color? ringColor;
 
-  const Avatar({super.key, this.url, required this.name, this.size = 44, this.ringColor});
+  const Avatar({
+    super.key,
+    this.url,
+    required this.name,
+    this.size = 44,
+    this.ringColor,
+  });
 
   String get _initials {
     final parts = name.trim().split(RegExp(r'\s+'));
     if (parts.isEmpty || parts.first.isEmpty) return '?';
     if (parts.length == 1) return parts.first.characters.first.toUpperCase();
-    return (parts.first.characters.first + parts.last.characters.first).toUpperCase();
+    return (parts.first.characters.first + parts.last.characters.first)
+        .toUpperCase();
   }
 
   @override
@@ -88,7 +97,11 @@ class Avatar extends StatelessWidget {
             ),
             child: Text(
               _initials,
-              style: TextStyle(fontSize: size * 0.36, fontWeight: FontWeight.w700, color: Colors.white),
+              style: TextStyle(
+                fontSize: size * 0.36,
+                fontWeight: FontWeight.w700,
+                color: Colors.white,
+              ),
             ),
           );
     return Container(

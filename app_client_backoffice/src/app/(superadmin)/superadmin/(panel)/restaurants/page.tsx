@@ -4,6 +4,7 @@ import { price } from "@/lib/format";
 import { colors } from "@/lib/theme";
 import CreateRestaurantAccount from "@/components/superadmin/CreateRestaurantAccount";
 import AccountCredentials from "@/components/superadmin/AccountCredentials";
+import RestaurantIdentity from "@/components/superadmin/RestaurantIdentity";
 
 const ACCENT = "#8A4FBE";
 const COLS = "1.6fr 1.3fr 0.7fr 0.8fr 0.9fr 0.9fr 1fr";
@@ -61,6 +62,21 @@ export default async function SuperRestaurantsPage() {
                 </button>
               </form>
             </div>
+            {/* Identité (nom / logo / thème) : l'owner la publie UNE fois, puis
+                elle se verrouille. Les demandes de changement remontent à
+                l'équipe Guesto, qui les applique ICI — sans jamais rendre la
+                main à l'owner. */}
+            <RestaurantIdentity
+              id={r.id}
+              name={r.name}
+              primary={r.primary}
+              secondary={r.secondary}
+              font={r.font}
+              logoUrl={r.logoUrl}
+              googleMapsUrl={r.googleMapsUrl}
+              instagramUrl={r.instagramUrl}
+            />
+
             <AccountCredentials userId={r.ownerId} email={r.ownerEmail} kind="restaurant" label={r.name} />
           </div>
         ))}

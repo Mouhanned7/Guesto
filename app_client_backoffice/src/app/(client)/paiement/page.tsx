@@ -1,3 +1,4 @@
+import { redirect } from "next/navigation";
 import PaymentView from "@/components/cart/PaymentView";
 import { getCart } from "@/data/cart";
 import { getRestaurant, getCurrentUser } from "@/data/restaurant";
@@ -9,6 +10,14 @@ export default async function PaymentPage() {
     getRestaurant(),
     getCurrentUser(),
   ]);
+
+  // ORDRE DES ÉTAPES : le paiement ne s'ouvre qu'une fois la commande SERVIE
+  // — même en tapant l'URL directement. Avant : retour au panier, qui affiche
+  // l'étape en cours. Une demande d'encaissement déjà déposée renvoie aussi
+  // au panier (« le serveur arrive »).
+  if (!cart || cart.status !== "served" || cart.paymentStatus === "paid" || cart.hasPendingPayment) {
+    redirect("/panier");
+  }
   const total = (cart?.lines ?? []).reduce((s, l) => s + l.price * l.qty, 0);
   const itemCount = (cart?.lines ?? []).reduce((s, l) => s + l.qty, 0);
   // Plats notables dans le pop-up d'avis (ceux liés à un produit du menu).

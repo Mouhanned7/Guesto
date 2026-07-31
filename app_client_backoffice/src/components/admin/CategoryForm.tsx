@@ -45,9 +45,9 @@ export default function CategoryForm({ category }: { category?: AdminCategory })
       onClick={() => setOpen(true)}
       title={`Modifier « ${category.name} »`}
       aria-label={`Modifier ${category.name}`}
-      style={{ width: 22, height: 22, borderRadius: 8, border: "none", cursor: "pointer", background: "#FCEAE2", display: "flex", alignItems: "center", justifyContent: "center" }}
+      style={{ width: 26, height: 26, borderRadius: 9, border: "none", cursor: "pointer", background: "#FCEAE2", display: "flex", alignItems: "center", justifyContent: "center" }}
     >
-      <svg width="11" height="11" viewBox="0 0 24 24" fill="none" style={{ stroke: colors.brand }} strokeWidth="2.4">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" style={{ stroke: colors.brand }} strokeWidth="2.4">
         <path d="M17 3l4 4L8 20H4v-4z" />
       </svg>
     </button>

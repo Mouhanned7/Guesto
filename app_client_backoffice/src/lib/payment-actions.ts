@@ -28,6 +28,31 @@ export async function recordPayment(provider: PaymentProvider, amount: number): 
   const order = await getLatestOrder();
   if (!order) return { error: "Aucune commande à régler." };
 
+  // ORDRE DES ÉTAPES, appliqué CÔTÉ SERVEUR (l'UI seule ne suffit pas) :
+  // 1. le paiement ne se déclenche qu'une fois la commande SERVIE ;
+  // 2. c'est ensuite le serveur / back-office qui confirme l'encaissement
+  //    (served → paid) — jamais le client lui-même.
+  if (order.status !== "served") {
+    return {
+      error:
+        order.status === "paid"
+          ? "Cette commande est déjà réglée."
+          : "Le paiement s'ouvre une fois votre commande servie.",
+    };
+  }
+
+  // Une demande d'encaissement est déjà en attente → pas de doublon.
+  const { data: pendingPayment } = await supabase
+    .from("payments")
+    .select("id")
+    .eq("order_id", order.orderId)
+    .eq("state", "pending")
+    .limit(1)
+    .maybeSingle();
+  if (pendingPayment) {
+    return { error: "Un paiement est déjà en attente — le serveur arrive pour encaisser." };
+  }
+
   if (provider === "points") {
     const { data, error } = await supabase.rpc("pay_with_points", {
       p_order: order.orderId,

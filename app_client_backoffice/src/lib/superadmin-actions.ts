@@ -1,11 +1,12 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { revalidatePath, updateTag } from "next/cache";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getAdminSession } from "@/lib/session";
 import { PLAN_PRICES } from "@/data/admin";
+import { restaurantTag } from "@/data/restaurant";
 import type { LoginState } from "@/lib/auth-actions";
 
 /**
@@ -92,14 +93,76 @@ export async function toggleRestaurantActive(formData: FormData): Promise<void> 
   if (!id) return;
 
   const supabase = await requireAdmin();
-  const { error } = await supabase
+  const { data: updated, error } = await supabase
     .from("restaurants")
     .update({ is_active: active })
-    .eq("id", id);
+    .eq("id", id)
+    .select("slug")
+    .maybeSingle();
   if (error) throw new Error(`Mise à jour impossible : ${error.message}`);
 
   revalidatePath("/superadmin/restaurants");
   revalidatePath("/superadmin");
+  // Le résumé public du restaurant est en cache côté app client.
+  if (updated?.slug) updateTag(restaurantTag(updated.slug));
+}
+
+/**
+ * Modifie l'identité d'un restaurant : nom, couleurs, police, logo.
+ *
+ * L'owner la configure UNE FOIS puis l'écran se verrouille
+ * (cf. supabase/theme-lock.sql). Toute modification ultérieure passe par
+ * l'ÉQUIPE GUESTO — ici. On ne rend PAS la main à l'owner : c'est le
+ * superadmin qui applique le changement demandé, le verrou restant en place.
+ */
+export async function updateRestaurantIdentity(
+  _prev: AccountState,
+  formData: FormData,
+): Promise<AccountState> {
+  const id = String(formData.get("id") ?? "");
+  const name = String(formData.get("name") ?? "").trim();
+  const primary = String(formData.get("primary") ?? "").trim();
+  const secondary = String(formData.get("secondary") ?? "").trim();
+  const font = String(formData.get("font") ?? "Poppins").trim();
+  const logoUrl = String(formData.get("logoUrl") ?? "").trim();
+  const googleMapsUrl = String(formData.get("googleMapsUrl") ?? "").trim();
+  const instagramUrl = String(formData.get("instagramUrl") ?? "").trim();
+
+  if (!id) return { error: "Restaurant introuvable." };
+  if (!name) return { error: "Le nom du restaurant est requis." };
+  if (!/^#[0-9a-fA-F]{6}$/.test(primary) || !/^#[0-9a-fA-F]{6}$/.test(secondary))
+    return { error: "Couleur invalide (format attendu : #RRGGBB)." };
+  // Ces liens partent en clair vers le téléphone du client : on refuse tout ce
+  // qui n'est pas http(s) (un `javascript:` collé ici serait un vecteur XSS).
+  for (const link of [googleMapsUrl, instagramUrl]) {
+    if (link && !/^https?:\/\//i.test(link))
+      return { error: "Les liens doivent commencer par http:// ou https://" };
+  }
+
+  const supabase = await requireAdmin();
+  const { data: updated, error } = await supabase
+    .from("restaurants")
+    .update({
+      name,
+      accent_color: primary,
+      theme: { primary, secondary, font },
+      // Le logo n'est remplacé que si une nouvelle URL est fournie.
+      ...(logoUrl ? { logo_url: logoUrl } : {}),
+      // Liens proposés au client après le paiement. Vider le champ les retire.
+      google_maps_url: googleMapsUrl || null,
+      instagram_url: instagramUrl || null,
+    })
+    .eq("id", id)
+    .select("slug")
+    .maybeSingle();
+  if (error) return { error: `Mise à jour impossible : ${error.message}` };
+
+  revalidatePath("/superadmin/restaurants");
+  // L'App Client sert le résumé (nom, logo, thème) depuis le cache Next :
+  // sans cette révocation, le changement n'apparaîtrait qu'au bout de 5 min.
+  revalidatePath("/");
+  if (updated?.slug) updateTag(restaurantTag(updated.slug));
+  return { ok: "Identité mise à jour — l'app client l'applique immédiatement." };
 }
 
 // ---------------------------------------------------------------------------
@@ -176,9 +239,43 @@ function slugify(input: string): string {
 }
 
 /**
+ * Nom par défaut d'un restaurant créé à la volée : la partie locale de
+ * l'e-mail, remise en forme (« contact@petit-tunis.tn » → « Petit Tunis »).
+ * L'équipe Guesto ouvre souvent le compte avant de connaître l'enseigne
+ * exacte ; l'owner la corrigera à sa première connexion.
+ */
+function defaultRestaurantName(email: string): string {
+  const local = email.split("@")[0]?.replace(/[._-]+/g, " ").trim() ?? "";
+  const pretty = local
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+    .join(" ");
+  return pretty || "Nouveau restaurant";
+}
+
+/**
+ * Slug libre dérivé de `base`. Deux restaurants peuvent porter le même nom par
+ * défaut (« Contact ») : sans ce suffixe, la création du second échouerait sur
+ * la contrainte d'unicité.
+ */
+async function freeSlug(admin: ReturnType<typeof createAdminClient>, base: string): Promise<string> {
+  const root = slugify(base) || "restaurant";
+  const { data } = await admin.from("restaurants").select("slug").like("slug", `${root}%`);
+  const taken = new Set((data ?? []).map((r) => r.slug as string));
+  if (!taken.has(root)) return root;
+  for (let i = 2; i < 500; i++) if (!taken.has(`${root}-${i}`)) return `${root}-${i}`;
+  return `${root}-${Date.now()}`;
+}
+
+/**
  * Crée un compte propriétaire (accès back-office) + son restaurant.
  * L'owner se connecte ensuite sur /admin/login avec l'e-mail et le mot de passe
  * définis ici.
+ *
+ * Seuls l'e-mail et le mot de passe sont obligatoires : le nom, le slug et la
+ * ville prennent une valeur par défaut, que l'owner ajuste ensuite lui-même
+ * depuis son écran d'identité (qu'il ne peut publier qu'une fois).
  */
 export async function createRestaurantAccount(
   _prev: AccountState,
@@ -186,17 +283,15 @@ export async function createRestaurantAccount(
 ): Promise<AccountState> {
   await requireAdminSession();
 
-  const name = String(formData.get("name") ?? "").trim();
   const city = String(formData.get("city") ?? "").trim();
   const ownerName = String(formData.get("ownerName") ?? "").trim();
   const email = String(formData.get("email") ?? "").trim().toLowerCase();
   const password = String(formData.get("password") ?? "");
-  const slug = slugify(String(formData.get("slug") ?? "").trim() || name);
 
-  if (!name) return { error: "Le nom du restaurant est requis." };
-  if (!slug) return { error: "Nom de restaurant invalide (slug vide)." };
   if (!/.+@.+\..+/.test(email)) return { error: "E-mail invalide." };
   if (password.length < 6) return { error: "Mot de passe : 6 caractères minimum." };
+
+  const name = String(formData.get("name") ?? "").trim() || defaultRestaurantName(email);
 
   let admin;
   try {
@@ -204,6 +299,8 @@ export async function createRestaurantAccount(
   } catch (e) {
     return { error: (e as Error).message };
   }
+
+  const slug = await freeSlug(admin, String(formData.get("slug") ?? "").trim() || name);
 
   // 1) Compte Auth (le trigger crée le profil avec le rôle owner).
   const { data: created, error: authError } = await admin.auth.admin.createUser({
@@ -236,7 +333,7 @@ export async function createRestaurantAccount(
 
   revalidatePath("/superadmin/restaurants");
   revalidatePath("/superadmin");
-  return { ok: `Compte restaurant créé — l'owner peut se connecter avec ${email}.` };
+  return { ok: `« ${name} » créé — l'owner se connecte avec ${email}.` };
 }
 
 /** Crée un compte serveur (e-mail + mot de passe) déjà vérifié. */

@@ -34,8 +34,8 @@ class ServerRepo {
         .limit(1);
     if (rows.isEmpty) return null;
     _restaurantId = rows.first['restaurant_id'] as String;
-    _assignedTables =
-        ((rows.first['assigned_tables'] as List?) ?? const []).cast<String>();
+    _assignedTables = ((rows.first['assigned_tables'] as List?) ?? const [])
+        .cast<String>();
     return _restaurantId;
   }
 
@@ -72,37 +72,44 @@ class ServerRepo {
   Future<List<MenuCategory>> menuCategories() async {
     final rid = await restaurantId();
     if (rid == null) return [];
-    final rows = await _db
-        .from('categories')
-        .select('id, name, image_url')
-        .eq('restaurant_id', rid)
-        .eq('is_active', true)
-        .order('sort_order') as List;
+    final rows =
+        await _db
+                .from('categories')
+                .select('id, name, image_url')
+                .eq('restaurant_id', rid)
+                .eq('is_active', true)
+                .order('sort_order')
+            as List;
     return rows
-        .map((c) => MenuCategory(
-              id: c['id'] as String,
-              name: (c['name'] ?? '') as String,
-              imageUrl: c['image_url'] as String?,
-            ))
+        .map(
+          (c) => MenuCategory(
+            id: c['id'] as String,
+            name: (c['name'] ?? '') as String,
+            imageUrl: c['image_url'] as String?,
+          ),
+        )
         .toList();
   }
 
   Future<List<MenuItem>> menuProducts(String categoryId) async {
-    final rows = await _db
-        .from('products')
-        .select('id, name, description, tagline, price, image_url')
-        .eq('category_id', categoryId)
-        .eq('is_available', true)
-        .order('sort_order') as List;
+    final rows =
+        await _db
+                .from('products')
+                .select('id, name, description, tagline, price, image_url')
+                .eq('category_id', categoryId)
+                .eq('is_available', true)
+                .order('sort_order')
+            as List;
     return rows
-        .map((p) => MenuItem(
-              id: p['id'] as String,
-              name: (p['name'] ?? '') as String,
-              description:
-                  (p['description'] ?? p['tagline'] ?? '') as String,
-              price: (p['price'] as num?)?.toDouble() ?? 0,
-              imageUrl: p['image_url'] as String?,
-            ))
+        .map(
+          (p) => MenuItem(
+            id: p['id'] as String,
+            name: (p['name'] ?? '') as String,
+            description: (p['description'] ?? p['tagline'] ?? '') as String,
+            price: (p['price'] as num?)?.toDouble() ?? 0,
+            imageUrl: p['image_url'] as String?,
+          ),
+        )
         .toList();
   }
 
@@ -112,8 +119,10 @@ class ServerRepo {
   /// Retourne `null` si OK, sinon un message d'erreur.
   Future<String?> addItemsToOrder(
     String orderId,
-    List<({String productId, String name, double price, String? image, int qty})>
-        lines,
+    List<
+      ({String productId, String name, double price, String? image, int qty})
+    >
+    lines,
   ) async {
     if (lines.isEmpty) return null;
     try {
@@ -126,7 +135,7 @@ class ServerRepo {
             'unit_price': l.price,
             'image_url': l.image,
             'qty': l.qty,
-          }
+          },
       ]);
       return null;
     } on PostgrestException catch (e) {
@@ -142,11 +151,11 @@ class ServerRepo {
     if (me == null) return [];
     final rows = await _db
         .from('server_restaurant_links')
-        .select('status, restaurants(id, name, cuisine, city, cover_url, accent_color)')
+        .select(
+          'status, restaurants(id, name, cuisine, city, cover_url, accent_color)',
+        )
         .eq('server_id', me);
-    return rows
-        .where((l) => l['restaurants'] != null)
-        .map<Restaurant>((l) {
+    return rows.where((l) => l['restaurants'] != null).map<Restaurant>((l) {
       final r = l['restaurants'] as Map;
       return Restaurant(
         id: r['id'] as String,
@@ -177,31 +186,44 @@ class ServerRepo {
         .from('orders')
         .select(_orderSelect)
         .eq('restaurant_id', rid)
-        .neq('status', 'selection');
+        // `selection`  : panier encore en cours côté client, rien à servir.
+        // `cancelled`  : commande abandonnée — elle n'a aucun article, donc
+        //                s'affichait à « 0.00 DT » et polluait la salle.
+        .neq('status', 'selection')
+        .neq('status', 'cancelled');
     if (_assignedTables.isNotEmpty) {
       query = query.inFilter('table_id', _assignedTables);
     }
     final rows = await query.order('created_at', ascending: false);
-    return rows.map<Order>(_mapOrder).toList();
+    // Filet supplémentaire : une commande SANS article n'a rien à faire dans
+    // le plan de salle (création interrompue, incident réseau…).
+    return rows.map<Order>(_mapOrder).where((o) => o.itemCount > 0).toList();
   }
 
   /// Compteurs pour l'écran Stats (activité du restaurant du serveur).
   Future<({int today, int week, int total, int served, int inProgress})>
-      orderStats() async {
+  orderStats() async {
     final orders = await fetchOrders();
     final now = DateTime.now();
-    final startOfWeek = DateTime(now.year, now.month, now.day)
-        .subtract(Duration(days: now.weekday - 1));
+    final startOfWeek = DateTime(
+      now.year,
+      now.month,
+      now.day,
+    ).subtract(Duration(days: now.weekday - 1));
     bool isToday(DateTime d) =>
         d.year == now.year && d.month == now.month && d.day == now.day;
     final served = orders
-        .where((o) => o.status == OrderStatus.served || o.status == OrderStatus.paid)
+        .where(
+          (o) => o.status == OrderStatus.served || o.status == OrderStatus.paid,
+        )
         .length;
     final inProgress = orders
-        .where((o) =>
-            o.status == OrderStatus.pendingConfirmation ||
-            o.status == OrderStatus.confirmed ||
-            o.status == OrderStatus.preparing)
+        .where(
+          (o) =>
+              o.status == OrderStatus.pendingConfirmation ||
+              o.status == OrderStatus.confirmed ||
+              o.status == OrderStatus.preparing,
+        )
         .length;
     return (
       today: orders.where((o) => isToday(o.placedAt)).length,
@@ -213,8 +235,11 @@ class ServerRepo {
   }
 
   Future<Order?> orderDetail(String id) async {
-    final row =
-        await _db.from('orders').select(_orderSelect).eq('id', id).maybeSingle();
+    final row = await _db
+        .from('orders')
+        .select(_orderSelect)
+        .eq('id', id)
+        .maybeSingle();
     return row == null ? null : _mapOrder(row);
   }
 
@@ -226,14 +251,63 @@ class ServerRepo {
         .from('orders')
         .select(_orderSelect)
         .eq('table_id', tableId)
+        // Ni les paniers en cours du client, ni les commandes annulées
+        // (sans article, elles s'affichaient à « 0.00 DT »).
         .neq('status', 'selection')
+        .neq('status', 'cancelled')
         .order('created_at', ascending: false);
-    return rows.map<Order>(_mapOrder).toList();
+    return rows.map<Order>(_mapOrder).where((o) => o.itemCount > 0).toList();
   }
 
   /// Flux temps réel des commandes d'une table.
   Stream<List<Order>> tableOrdersStream(String tableId) =>
       _liveStream(() => ordersForTable(tableId));
+
+  /// Ouvre une commande POUR une table, à l'initiative du serveur.
+  ///
+  /// Cas réel : le client commande de vive voix, ou n'a pas scanné le QR. Le
+  /// serveur saisit alors la commande à sa place.
+  ///
+  /// Créée en `pending_confirmation` (jamais directement en cuisine) : le
+  /// serveur devra la confirmer explicitement, comme n'importe quelle commande
+  /// venue de l'App Client. C'est aussi le statut qui autorise l'ajout
+  /// d'articles par le serveur.
+  ///
+  /// Nécessite la policy de `supabase/server-creates-order.sql`.
+  /// Retourne l'id de la commande créée.
+  /// Commandes ouvertes par CE serveur depuis cet appareil.
+  ///
+  /// Elles passent par `pending_confirmation` le temps de la saisie : sans ce
+  /// repère, l'alerte « nouvelle commande » se déclencherait sur la commande
+  /// que le serveur est en train de saisir lui-même.
+  final Set<String> _selfCreatedOrders = {};
+
+  bool isSelfCreated(String orderId) => _selfCreatedOrders.contains(orderId);
+
+  Future<String> createOrderForTable(String tableId, {int guests = 1}) async {
+    final me = Session.serverId;
+    if (me == null) throw Exception('Session expirée — reconnectez-vous.');
+    final rid = await restaurantId();
+    if (rid == null) throw Exception('Aucun restaurant actif pour ce compte.');
+
+    final row = await _db
+        .from('orders')
+        .insert({
+          'restaurant_id': rid,
+          'table_id': tableId,
+          'server_id': me,
+          'created_by': me,
+          'status': 'pending_confirmation',
+          'guest_count': guests < 1 ? 1 : guests,
+          'submitted_at': DateTime.now().toUtc().toIso8601String(),
+        })
+        .select('id')
+        .single();
+
+    final id = row['id'] as String;
+    _selfCreatedOrders.add(id);
+    return id;
+  }
 
   // ---------------------------------------------------------------------------
   // PERFORMANCE (écran Stats) — chiffres réels du serveur connecté
@@ -250,8 +324,11 @@ class ServerRepo {
     if (me == null) return RevenueStats.empty(days);
 
     final now = DateTime.now();
-    final startCurrent = DateTime(now.year, now.month, now.day)
-        .subtract(Duration(days: days - 1));
+    final startCurrent = DateTime(
+      now.year,
+      now.month,
+      now.day,
+    ).subtract(Duration(days: days - 1));
     final startPrevious = startCurrent.subtract(Duration(days: days));
 
     // On remonte les 2 périodes en une requête, puis on ventile côté client.
@@ -268,8 +345,8 @@ class ServerRepo {
 
     for (final r in rows) {
       final paid = DateTime.tryParse(
-              (r['paid_at'] ?? r['created_at']) as String? ?? '')
-          ?.toLocal();
+        (r['paid_at'] ?? r['created_at']) as String? ?? '',
+      )?.toLocal();
       if (paid == null) continue;
       final amount = (r['total_amount'] as num?)?.toDouble() ?? 0;
       final day = DateTime(paid.year, paid.month, paid.day);
@@ -301,6 +378,24 @@ class ServerRepo {
   /// Flux temps réel du plan de salle (occupation dérivée des commandes).
   Stream<List<TableModel>> tablesStream() => _liveStream(tables);
 
+  /// Rechargements en attente de chaque flux live actuellement écouté.
+  ///
+  /// Le websocket Realtime peut tomber sans prévenir — wifi du restaurant,
+  /// téléphone en veille, tunnel. L'écran affiche alors des données figées sans
+  /// que le serveur le sache. [refreshAll] lui rend la main.
+  final Set<Future<void> Function()> _liveReloaders = {};
+
+  /// Recharge immédiatement tous les flux live (geste « tirer pour
+  /// rafraîchir »). Le cache restaurant/tables assignées est vidé au passage :
+  /// une réaffectation de salle par le back-office est ainsi prise en compte.
+  ///
+  /// Le Future ne se termine qu'une fois les flux republiés — l'indicateur de
+  /// rafraîchissement reste donc affiché pendant la durée réelle du travail.
+  Future<void> refreshAll() async {
+    clearCache();
+    await Future.wait(_liveReloaders.map((reload) => reload()));
+  }
+
   /// Rejoue [fetch] au démarrage puis à chaque changement Realtime sur les
   /// commandes du restaurant (`orders` / `order_items`).
   Stream<T> _liveStream<T>(Future<T> Function() fetch) {
@@ -310,11 +405,14 @@ class ServerRepo {
     Future<void> push() async {
       try {
         if (!ctrl.isClosed) ctrl.add(await fetch());
-      } catch (_) {/* transitoire — on garde la dernière valeur */}
+      } catch (_) {
+        /* transitoire — on garde la dernière valeur */
+      }
     }
 
     ctrl = StreamController<T>(
       onListen: () async {
+        _liveReloaders.add(push);
         await push();
         final rid = await restaurantId();
         if (rid == null) return;
@@ -339,6 +437,7 @@ class ServerRepo {
           ..subscribe();
       },
       onCancel: () async {
+        _liveReloaders.remove(push);
         if (channel != null) await _db.removeChannel(channel!);
       },
     );
@@ -356,6 +455,32 @@ class ServerRepo {
     await _db.from('orders').update(data).eq('id', id);
   }
 
+  /// Motifs d'annulation côté salle. Ils remplissent `orders.cancel_reason`,
+  /// exploité par les statistiques du back-office — d'où une liste fermée.
+  static const cancelReasons = [
+    'Erreur de saisie',
+    'Client parti',
+    'Produit indisponible',
+    'Demande du client',
+    'Autre motif',
+  ];
+
+  /// Annule une commande à n'importe quelle étape non encaissée.
+  ///
+  /// `cancelled_by` doit partir dans le MÊME update que `status` : le trigger
+  /// `notify_order_cancelled` s'en sert pour ne pas notifier l'auteur de
+  /// l'annulation, et il ne voit que la ligne telle qu'elle est écrite.
+  Future<void> cancelOrder(String id, String reason) async {
+    await _db
+        .from('orders')
+        .update({
+          'status': 'cancelled',
+          'cancelled_by': Session.serverId,
+          'cancel_reason': reason,
+        })
+        .eq('id', id);
+  }
+
   // ---------------------------------------------------------------------------
   // TABLES (plan de salle : occupation dérivée des commandes actives)
   // ---------------------------------------------------------------------------
@@ -363,7 +488,11 @@ class ServerRepo {
     final rid = await restaurantId();
     if (rid == null) return [];
     final results = await Future.wait<dynamic>([
-      _db.from('tables').select('id, label, seats').eq('restaurant_id', rid).order('label'),
+      _db
+          .from('tables')
+          .select('id, label, seats')
+          .eq('restaurant_id', rid)
+          .order('label'),
       fetchOrders(),
     ]);
     var tableRows = results[0] as List;
@@ -378,7 +507,9 @@ class ServerRepo {
     // Dernière commande active par table.
     final activeByTable = <String, Order>{};
     for (final o in orders) {
-      if (o.status == OrderStatus.paid || o.status == OrderStatus.cancelled) continue;
+      if (o.status == OrderStatus.paid || o.status == OrderStatus.cancelled) {
+        continue;
+      }
       activeByTable.putIfAbsent(o._tableId ?? '', () => o);
     }
 
@@ -390,8 +521,7 @@ class ServerRepo {
         OrderStatus.served => TableStatus.awaitingPayment,
         OrderStatus.pendingConfirmation ||
         OrderStatus.confirmed ||
-        OrderStatus.preparing =>
-          TableStatus.ordering,
+        OrderStatus.preparing => TableStatus.ordering,
         _ => TableStatus.seated,
       };
       return TableModel(
@@ -417,7 +547,8 @@ class ServerRepo {
     final row = await _db
         .from('servers')
         .select(
-            'unique_server_id, verification_status, id_number_hash, id_card_url, id_card_back_url, selfie_url')
+          'unique_server_id, verification_status, id_number_hash, id_card_url, id_card_back_url, selfie_url',
+        )
         .eq('id', me)
         .maybeSingle();
     if (row == null) return const ServerVerification.none();
@@ -482,7 +613,9 @@ class ServerRepo {
     final me = Session.serverId;
     if (me == null) throw Exception('Session expirée — reconnectez-vous.');
     final path = '$me/$kind.$extension';
-    await _db.storage.from('id-cards').uploadBinary(
+    await _db.storage
+        .from('id-cards')
+        .uploadBinary(
           path,
           bytes,
           fileOptions: const FileOptions(upsert: true),
@@ -502,12 +635,15 @@ class ServerRepo {
   }) async {
     final me = Session.serverId;
     if (me == null) throw Exception('Session expirée — reconnectez-vous.');
-    await _db.from('servers').update({
-      'id_card_url': rectoPath,
-      'id_card_back_url': versoPath,
-      'selfie_url': selfiePath,
-      'submitted_at': DateTime.now().toUtc().toIso8601String(),
-    }).eq('id', me);
+    await _db
+        .from('servers')
+        .update({
+          'id_card_url': rectoPath,
+          'id_card_back_url': versoPath,
+          'selfie_url': selfiePath,
+          'submitted_at': DateTime.now().toUtc().toIso8601String(),
+        })
+        .eq('id', me);
   }
 
   // ---------------------------------------------------------------------------
@@ -516,17 +652,40 @@ class ServerRepo {
   Future<ServerProfile> myProfile() async {
     final me = Session.serverId!;
     final results = await Future.wait<dynamic>([
-      _db.from('profiles').select('full_name, email, phone, avatar_url').eq('id', me).maybeSingle(),
-      _db.from('servers').select('unique_server_id, verification_status, bio, years_experience').eq('id', me).maybeSingle(),
-      _db.from('ratings').select('rating').eq('server_id', me).eq('target', 'server'),
-      _db.from('orders').select('id').eq('server_id', me).inFilter('status', ['served', 'paid']).count(CountOption.exact),
+      _db
+          .from('profiles')
+          .select('full_name, email, phone, avatar_url')
+          .eq('id', me)
+          .maybeSingle(),
+      _db
+          .from('servers')
+          .select(
+            'unique_server_id, verification_status, bio, years_experience',
+          )
+          .eq('id', me)
+          .maybeSingle(),
+      _db
+          .from('ratings')
+          .select('rating')
+          .eq('server_id', me)
+          .eq('target', 'server'),
+      _db
+          .from('orders')
+          .select('id')
+          .eq('server_id', me)
+          .inFilter('status', ['served', 'paid'])
+          .count(CountOption.exact),
     ]);
     final p = (results[0] as Map?) ?? const {};
     final s = (results[1] as Map?) ?? const {};
-    final ratings = (results[2] as List).map((r) => (r['rating'] as num).toDouble()).toList();
+    final ratings = (results[2] as List)
+        .map((r) => (r['rating'] as num).toDouble())
+        .toList();
     final served = (results[3] as PostgrestResponse).count;
 
-    final avg = ratings.isEmpty ? 0.0 : ratings.reduce((a, b) => a + b) / ratings.length;
+    final avg = ratings.isEmpty
+        ? 0.0
+        : ratings.reduce((a, b) => a + b) / ratings.length;
     return ServerProfile(
       name: (p['full_name'] ?? 'Serveur') as String,
       srvCode: (s['unique_server_id'] ?? '') as String,
@@ -596,7 +755,10 @@ class ServerRepo {
   // ---------------------------------------------------------------------------
   Future<int> pointsBalance() async {
     final me = Session.serverId!;
-    final rows = await _db.from('points_transactions').select('points').eq('profile_id', me);
+    final rows = await _db
+        .from('points_transactions')
+        .select('points')
+        .eq('profile_id', me);
     return rows.fold<int>(0, (s, r) => s + (r['points'] as int));
   }
 
@@ -665,7 +827,11 @@ class ServerRepo {
 
   Future<void> markAllNotificationsRead() async {
     final me = Session.serverId!;
-    await _db.from('notifications').update({'is_read': true}).eq('profile_id', me).eq('is_read', false);
+    await _db
+        .from('notifications')
+        .update({'is_read': true})
+        .eq('profile_id', me)
+        .eq('is_read', false);
   }
 
   // ---------------------------------------------------------------------------
@@ -675,7 +841,9 @@ class ServerRepo {
     final me = Session.serverId!;
     final rows = await _db
         .from('server_restaurant_links')
-        .select('id, created_at, assigned_tables, restaurants(name, city, cover_url, accent_color)')
+        .select(
+          'id, created_at, assigned_tables, restaurants(name, city, cover_url, accent_color)',
+        )
         .eq('server_id', me)
         .eq('status', 'pending')
         .order('created_at', ascending: false);
@@ -696,10 +864,13 @@ class ServerRepo {
   }
 
   Future<void> respondInvitation(String linkId, {required bool accept}) async {
-    await _db.from('server_restaurant_links').update({
-      'status': accept ? 'active' : 'declined',
-      'responded_at': DateTime.now().toUtc().toIso8601String(),
-    }).eq('id', linkId);
+    await _db
+        .from('server_restaurant_links')
+        .update({
+          'status': accept ? 'active' : 'declined',
+          'responded_at': DateTime.now().toUtc().toIso8601String(),
+        })
+        .eq('id', linkId);
     clearCache();
   }
 
@@ -710,16 +881,21 @@ class ServerRepo {
     final me = Session.serverId!;
     final rows = await _db
         .from('chat_threads')
-        .select('id, tables(label), chat_messages(body, sender_id, created_at, read_at)')
+        .select(
+          'id, tables(label), chat_messages(body, sender_id, created_at, read_at)',
+        )
         .eq('server_id', me)
         .order('created_at', ascending: false);
     return rows.map<ChatThread>((t) {
       final tbl = (t['tables'] as Map?) ?? const {};
       final label = (tbl['label'] ?? '—') as String;
-      final msgs = ((t['chat_messages'] as List?) ?? const [])
-          .cast<Map>()
-          .toList()
-        ..sort((a, b) => (a['created_at'] as String).compareTo(b['created_at'] as String));
+      final msgs =
+          ((t['chat_messages'] as List?) ?? const []).cast<Map>().toList()
+            ..sort(
+              (a, b) => (a['created_at'] as String).compareTo(
+                b['created_at'] as String,
+              ),
+            );
       final last = msgs.isEmpty ? null : msgs.last;
       final unread = msgs
           .where((m) => m['sender_id'] != me && m['read_at'] == null)
@@ -730,14 +906,20 @@ class ServerRepo {
         avatar: null,
         tableLabel: label,
         lastMessage: (last?['body'] ?? '') as String,
-        timeAgo: _clock(DateTime.tryParse(last?['created_at'] as String? ?? '')),
+        timeAgo: _clock(
+          DateTime.tryParse(last?['created_at'] as String? ?? ''),
+        ),
         unread: unread,
         messages: msgs
-            .map((m) => ChatMessage(
-                  text: (m['body'] ?? '') as String,
-                  fromMe: m['sender_id'] == me,
-                  time: _clock(DateTime.tryParse(m['created_at'] as String? ?? '')),
-                ))
+            .map(
+              (m) => ChatMessage(
+                text: (m['body'] ?? '') as String,
+                fromMe: m['sender_id'] == me,
+                time: _clock(
+                  DateTime.tryParse(m['created_at'] as String? ?? ''),
+                ),
+              ),
+            )
             .toList(),
       );
     }).toList();
@@ -753,13 +935,37 @@ class ServerRepo {
         // ⚠️ .order() sur un stream Realtime supabase_flutter trie DESCENDANT
         // par défaut — on force ascendant pour l'ordre chronologique du chat.
         .order('created_at', ascending: true)
-        .map((rows) => rows
-            .map((m) => ChatMessage(
+        .map(
+          (rows) => rows
+              .map(
+                (m) => ChatMessage(
                   text: (m['body'] ?? '') as String,
                   fromMe: m['sender_id'] == me,
-                  time: _clock(DateTime.tryParse(m['created_at'] as String? ?? '')),
-                ))
-            .toList());
+                  time: _clock(
+                    DateTime.tryParse(m['created_at'] as String? ?? ''),
+                  ),
+                ),
+              )
+              .toList(),
+        );
+  }
+
+  /// Ouvre (ou reprend) le fil de discussion avec le client d'une table, à
+  /// l'initiative du SERVEUR — prévenir d'un retard, d'une rupture, annoncer
+  /// son arrivée.
+  ///
+  /// Passe par `server_open_thread` (supabase/server-starts-chat.sql) : la RLS
+  /// n'autorise que le client à créer un fil, et le serveur n'a pas le droit de
+  /// lire `orders.created_by` pour savoir à qui s'adresser.
+  ///
+  /// Lève une exception si la table n'a aucun client identifié (personne n'a
+  /// commandé depuis son téléphone).
+  Future<String> openThreadForTable(String tableId) async {
+    final id = await _db.rpc(
+      'server_open_thread',
+      params: {'p_table': tableId},
+    );
+    return id as String;
   }
 
   Future<void> sendMessage(String threadId, String body) async {
@@ -776,26 +982,50 @@ class ServerRepo {
   // ---------------------------------------------------------------------------
   Order _mapOrder(Map<String, dynamic> row) {
     final tbl = (row['tables'] as Map?) ?? const {};
-    final parts = ((row['order_participants'] as List?) ?? const []).cast<Map>();
+    final parts = ((row['order_participants'] as List?) ?? const [])
+        .cast<Map>();
     final items = ((row['order_items'] as List?) ?? const []).cast<Map>();
 
-    // participant_id -> nom d'affichage
+    // Libellé de chaque convive (participant_id -> nom affiché).
+    //
+    // Un convive SANS COMPTE reste anonyme, quel que soit le nom qu'il a pu se
+    // donner dans son application : rien ne le vérifie, et l'afficher au
+    // serveur laisserait croire à une identité établie.
+    //
+    // À plusieurs anonymes autour de la même table, on les NUMÉROTE : les
+    // articles sont regroupés par nom d'affichage, deux « client_anonyme »
+    // identiques fusionneraient deux personnes en une seule ligne.
+    bool isGuestOf(Map p) => (p['is_guest'] ?? false) as bool;
+    final anonTotal = parts.where(isGuestOf).length;
+    var anonSeen = 0;
+
     final nameById = <String, String>{};
     for (final p in parts) {
-      nameById[p['id'] as String] = (p['display_name'] ?? 'Client') as String;
+      String label;
+      if (isGuestOf(p)) {
+        anonSeen++;
+        label = anonTotal > 1 ? 'client_anonyme $anonSeen' : 'client_anonyme';
+      } else {
+        final given = (p['display_name'] as String?)?.trim();
+        label = (given == null || given.isEmpty) ? 'Client' : given;
+      }
+      nameById[p['id'] as String] = label;
     }
 
     final participants = parts
-        .map((p) => Participant(
-              name: (p['display_name'] ?? 'Client') as String,
-              isGuest: (p['is_guest'] ?? false) as bool,
-            ))
+        .map(
+          (p) => Participant(
+            name: nameById[p['id'] as String]!,
+            isGuest: isGuestOf(p),
+          ),
+        )
         .toList();
 
-    // Nom de secours pour les articles non rattachés à un convive.
-    // L'App Client crée les commandes SANS order_participants
-    // (participant_id null) — il faut quand même afficher ces articles.
-    const orphanName = 'Client';
+    // Nom de secours pour les articles non rattachés à un convive : commande
+    // saisie par le serveur lui-même, ou passée avant que l'App Client ne crée
+    // un `order_participants`. Personne d'identifié derrière l'article, donc
+    // aucune identité affichée.
+    const orphanName = 'client_anonyme';
     final mappedItems = items.map((i) {
       final pid = i['participant_id'] as String?;
       return OrderItem(
@@ -810,70 +1040,76 @@ class ServerRepo {
 
     // Si des articles ne correspondent à aucun convive listé, on ajoute
     // un convive « Client » pour qu'ils s'affichent (sinon liste vide).
-    final hasOrphanItems =
-        mappedItems.any((it) => !participants.any((p) => p.name == it.dinerName));
+    final hasOrphanItems = mappedItems.any(
+      (it) => !participants.any((p) => p.name == it.dinerName),
+    );
     if (hasOrphanItems) {
-      participants.add(const Participant(name: orphanName, isGuest: false));
+      participants.add(const Participant(name: orphanName, isGuest: true));
     }
 
-    final placed = DateTime.tryParse(
-            (row['submitted_at'] ?? row['created_at']) as String? ?? '') ??
+    final placed =
+        DateTime.tryParse(
+          (row['submitted_at'] ?? row['created_at']) as String? ?? '',
+        ) ??
         DateTime.now();
 
     return Order(
-      id: row['id'] as String,
-      number: (row['order_number'] ?? 0) as int,
-      tableLabel: (tbl['label'] ?? '—') as String,
-      seatCount: (row['guest_count'] ?? participants.length) as int,
-      status: _statusFromDb(row['status'] as String?),
-      paymentStatus: switch (row['payment_status']) {
-        'paid' => PaymentStatus.paid,
-        'partial' => PaymentStatus.partial,
-        _ => PaymentStatus.unpaid,
-      },
-      items: mappedItems,
-      participants: participants,
-      placedAt: placed,
-      hot: row['status'] == 'pending_confirmation',
-    ).._tableId = tbl.isEmpty ? row['table_id'] as String? : row['table_id'] as String?;
+        id: row['id'] as String,
+        number: (row['order_number'] ?? 0) as int,
+        tableLabel: (tbl['label'] ?? '—') as String,
+        seatCount: (row['guest_count'] ?? participants.length) as int,
+        status: _statusFromDb(row['status'] as String?),
+        paymentStatus: switch (row['payment_status']) {
+          'paid' => PaymentStatus.paid,
+          'partial' => PaymentStatus.partial,
+          _ => PaymentStatus.unpaid,
+        },
+        items: mappedItems,
+        participants: participants,
+        placedAt: placed,
+        hot: row['status'] == 'pending_confirmation',
+      )
+      .._tableId = tbl.isEmpty
+          ? row['table_id'] as String?
+          : row['table_id'] as String?;
   }
 
   // ---- helpers --------------------------------------------------------------
   static OrderStatus _statusFromDb(String? s) => switch (s) {
-        'selection' => OrderStatus.selection,
-        'pending_confirmation' => OrderStatus.pendingConfirmation,
-        'confirmed' => OrderStatus.confirmed,
-        'preparing' => OrderStatus.preparing,
-        'served' => OrderStatus.served,
-        'paid' => OrderStatus.paid,
-        _ => OrderStatus.cancelled,
-      };
+    'selection' => OrderStatus.selection,
+    'pending_confirmation' => OrderStatus.pendingConfirmation,
+    'confirmed' => OrderStatus.confirmed,
+    'preparing' => OrderStatus.preparing,
+    'served' => OrderStatus.served,
+    'paid' => OrderStatus.paid,
+    _ => OrderStatus.cancelled,
+  };
 
   static String _statusToDb(OrderStatus s) => switch (s) {
-        OrderStatus.selection => 'selection',
-        OrderStatus.pendingConfirmation => 'pending_confirmation',
-        OrderStatus.confirmed => 'confirmed',
-        OrderStatus.preparing => 'preparing',
-        OrderStatus.served => 'served',
-        OrderStatus.paid => 'paid',
-        OrderStatus.cancelled => 'cancelled',
-      };
+    OrderStatus.selection => 'selection',
+    OrderStatus.pendingConfirmation => 'pending_confirmation',
+    OrderStatus.confirmed => 'confirmed',
+    OrderStatus.preparing => 'preparing',
+    OrderStatus.served => 'served',
+    OrderStatus.paid => 'paid',
+    OrderStatus.cancelled => 'cancelled',
+  };
 
   static PointsTxType _pointsType(String? t) => switch (t) {
-        'tip' => PointsTxType.tip,
-        'transfer' => PointsTxType.transfer,
-        'conversion' || 'redeem' => PointsTxType.conversion,
-        _ => PointsTxType.earned,
-      };
+    'tip' => PointsTxType.tip,
+    'transfer' => PointsTxType.transfer,
+    'conversion' || 'redeem' => PointsTxType.conversion,
+    _ => PointsTxType.earned,
+  };
 
   static String _pointsLabel(String? t) => switch (t) {
-        'tip' => 'Pourboire reçu',
-        'transfer' => 'Transfert de points',
-        'conversion' => 'Conversion en TND',
-        'redeem' => 'Récompense',
-        'purchase' => 'Achat de points',
-        _ => 'Commission de service',
-      };
+    'tip' => 'Pourboire reçu',
+    'transfer' => 'Transfert de points',
+    'conversion' => 'Conversion en TND',
+    'redeem' => 'Récompense',
+    'purchase' => 'Achat de points',
+    _ => 'Commission de service',
+  };
 
   static int? _hexToArgb(String? hex) {
     if (hex == null) return null;
@@ -933,10 +1169,7 @@ class RevenueStats {
     required this.days,
   });
 
-  RevenueStats.empty(this.days)
-      : total = 0,
-        changePct = 0,
-        perDay = const [];
+  RevenueStats.empty(this.days) : total = 0, changePct = 0, perDay = const [];
 
   /// Hauteurs normalisées 0→1 pour l'histogramme (0 si aucune vente).
   List<double> get bars {
@@ -950,8 +1183,11 @@ class RevenueStats {
   List<String> dayLabels() {
     const names = ['L', 'M', 'M', 'J', 'V', 'S', 'D'];
     final now = DateTime.now();
-    final start = DateTime(now.year, now.month, now.day)
-        .subtract(Duration(days: days - 1));
+    final start = DateTime(
+      now.year,
+      now.month,
+      now.day,
+    ).subtract(Duration(days: days - 1));
     return List.generate(days, (i) {
       final d = start.add(Duration(days: i));
       return names[(d.weekday - 1) % 7];
@@ -983,13 +1219,13 @@ class ServerVerification {
   });
 
   const ServerVerification.none()
-      : exists = false,
-        status = VerificationStatus.pending,
-        code = '',
-        cin = '',
-        hasRecto = false,
-        hasVerso = false,
-        hasSelfie = false;
+    : exists = false,
+      status = VerificationStatus.pending,
+      code = '',
+      cin = '',
+      hasRecto = false,
+      hasVerso = false,
+      hasSelfie = false;
 
   bool get isVerified => status == VerificationStatus.verified;
   bool get isRejected => status == VerificationStatus.rejected;

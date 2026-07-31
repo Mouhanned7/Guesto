@@ -34,19 +34,31 @@ class LimitedProfileScreen extends StatelessWidget {
                   children: [
                     // ---- bandeau d'état -------------------------------------
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 14),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 15,
+                        vertical: 14,
+                      ),
                       decoration: BoxDecoration(
                         color: AppColors.tint(AppColors.amber, 0.12),
                         borderRadius: BorderRadius.circular(16),
                       ),
                       child: Row(
                         children: const [
-                          Icon(Icons.hourglass_top, size: 20, color: AppColors.amber),
+                          Icon(
+                            Icons.hourglass_top,
+                            size: 20,
+                            color: AppColors.amber,
+                          ),
                           SizedBox(width: 12),
                           Expanded(
                             child: Text(
                               "Vérification en cours. Vous recevrez la réponse dans l'application.",
-                              style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w500, height: 1.45, color: AppColors.textSecondary),
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w500,
+                                height: 1.45,
+                                color: AppColors.textSecondary,
+                              ),
                             ),
                           ),
                         ],
@@ -55,20 +67,41 @@ class LimitedProfileScreen extends StatelessWidget {
                     const SizedBox(height: 22),
 
                     // ---- informations déclarées ------------------------------
-                    const Text('Mes informations',
-                        style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: AppColors.textPrimary)),
+                    const Text(
+                      'Mes informations',
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.textPrimary,
+                      ),
+                    ),
                     const SizedBox(height: 12),
-                    _row(Icons.person_outline, 'Nom',
-                        (user?.userMetadata?['full_name'] ?? '—').toString()),
+                    _row(
+                      Icons.person_outline,
+                      'Nom',
+                      (user?.userMetadata?['full_name'] ?? '—').toString(),
+                    ),
                     _row(Icons.mail_outline, 'Email', user?.email ?? '—'),
-                    _row(Icons.phone_outlined, 'Téléphone',
-                        (user?.userMetadata?['phone'] ?? '—').toString()),
-                    _row(Icons.badge_outlined, 'CIN déclarée',
-                        (v?.cin.isNotEmpty ?? false) ? v!.cin : '—'),
+                    _row(
+                      Icons.phone_outlined,
+                      'Téléphone',
+                      (user?.userMetadata?['phone'] ?? '—').toString(),
+                    ),
+                    _row(
+                      Icons.badge_outlined,
+                      'CIN déclarée',
+                      (v?.cin.isNotEmpty ?? false) ? v!.cin : '—',
+                    ),
 
                     const SizedBox(height: 22),
-                    const Text('Documents envoyés',
-                        style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: AppColors.textPrimary)),
+                    const Text(
+                      'Documents envoyés',
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.textPrimary,
+                      ),
+                    ),
                     const SizedBox(height: 12),
                     _doc('CIN — Recto', v?.hasRecto ?? false),
                     _doc('CIN — Verso', v?.hasVerso ?? false),
@@ -76,19 +109,31 @@ class LimitedProfileScreen extends StatelessWidget {
 
                     const SizedBox(height: 22),
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 12,
+                      ),
                       decoration: BoxDecoration(
                         color: AppColors.surface,
                         borderRadius: BorderRadius.circular(13),
                       ),
                       child: Row(
                         children: const [
-                          Icon(Icons.lock_outline, size: 18, color: AppColors.textFaint),
+                          Icon(
+                            Icons.lock_outline,
+                            size: 18,
+                            color: AppColors.textFaint,
+                          ),
                           SizedBox(width: 10),
                           Expanded(
                             child: Text(
                               'Les tables, commandes et points seront débloqués dès la validation de votre identité.',
-                              style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w400, height: 1.45, color: AppColors.textMuted),
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w400,
+                                height: 1.45,
+                                color: AppColors.textMuted,
+                              ),
                             ),
                           ),
                         ],
@@ -100,11 +145,21 @@ class LimitedProfileScreen extends StatelessWidget {
                         onPressed: () async {
                           await Session.signOut();
                           if (context.mounted) {
-                            Navigator.pushNamedAndRemoveUntil(context, '/login', (r) => false);
+                            Navigator.pushNamedAndRemoveUntil(
+                              context,
+                              '/login',
+                              (r) => false,
+                            );
                           }
                         },
-                        child: const Text('Se déconnecter',
-                            style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: AppColors.textMuted)),
+                        child: const Text(
+                          'Se déconnecter',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.textMuted,
+                          ),
+                        ),
                       ),
                     ),
                   ],
@@ -121,19 +176,33 @@ class LimitedProfileScreen extends StatelessWidget {
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
       padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 13),
-      decoration: BoxDecoration(color: AppColors.surface, borderRadius: BorderRadius.circular(14)),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(14),
+      ),
       child: Row(
         children: [
           Icon(icon, size: 18, color: AppColors.textFaint),
           const SizedBox(width: 12),
-          Text(label, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w500, color: AppColors.textMuted)),
+          Text(
+            label,
+            style: const TextStyle(
+              fontSize: 12.5,
+              fontWeight: FontWeight.w500,
+              color: AppColors.textMuted,
+            ),
+          ),
           const Spacer(),
           Flexible(
             child: Text(
               value,
               textAlign: TextAlign.right,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.textPrimary),
+              style: const TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                color: AppColors.textPrimary,
+              ),
             ),
           ),
         ],
@@ -145,7 +214,10 @@ class LimitedProfileScreen extends StatelessWidget {
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
       padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 13),
-      decoration: BoxDecoration(color: AppColors.surface, borderRadius: BorderRadius.circular(14)),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(14),
+      ),
       child: Row(
         children: [
           Icon(
@@ -155,7 +227,14 @@ class LimitedProfileScreen extends StatelessWidget {
           ),
           const SizedBox(width: 12),
           Expanded(
-            child: Text(label, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: AppColors.textPrimary)),
+            child: Text(
+              label,
+              style: const TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w500,
+                color: AppColors.textPrimary,
+              ),
+            ),
           ),
           Text(
             sent ? 'Envoyé' : 'Manquant',
