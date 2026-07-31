@@ -37,7 +37,24 @@ export async function GET(request: NextRequest) {
   // 3. Échange du code contre une session.
   const supabase = await createClient();
   const { data, error } = await supabase.auth.exchangeCodeForSession(code);
-  if (error) return fail(error.message);
+  if (error) {
+    // « PKCE code verifier not found » : le cookie verifier a été posé sur
+    // l'ADRESSE qui a lancé la connexion, mais le retour a atterri ici, sur
+    // une adresse différente (IP LAN vs localhost, http vs https, avec/sans
+    // www…) — Supabase retombe sur le Site URL quand l'adresse de départ
+    // n'est pas déclarée dans ses Redirect URLs. Le message brut en anglais
+    // n'oriente pas vers la vraie correction : on le remplace.
+    if (/code verifier/i.test(error.message)) {
+      return fail(
+        "La connexion a démarré depuis une autre adresse que celle-ci " +
+          "(IP réseau vs localhost, http vs https, avec/sans www). " +
+          "Ajoutez l'adresse affichée dans le navigateur AVANT le clic sur " +
+          "« Continuer avec Google », suivie de /**, aux Redirect URLs de " +
+          "Supabase (Authentication → URL Configuration), puis réessayez.",
+      );
+    }
+    return fail(error.message);
+  }
 
   await syncGoogleProfile(supabase, data.user);
 

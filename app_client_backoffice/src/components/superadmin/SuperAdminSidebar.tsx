@@ -74,10 +74,11 @@ export default function SuperAdminSidebar({ admin }: { admin: { name: string; av
   return (
     <div style={{ width: 248, background: "#17131C", display: "flex", flexDirection: "column", padding: "26px 16px", flex: "none" }}>
       <div style={{ display: "flex", alignItems: "center", gap: 11, padding: "0 10px 8px" }}>
-        <div style={{ width: 38, height: 38, borderRadius: 11, background: ACCENT, display: "flex", alignItems: "center", justifyContent: "center" }}>
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2">
-            <path d="M6 3v7a3 3 0 006 0V3M9 3v18M18 3c-1.5 1-2 3-2 6s.5 4 2 5v7" />
-          </svg>
+        {/* Logo Guesto officiel — cartouche blanc (le logo est noir sur blanc),
+            zoom 1.5 pour compenser les marges du fichier source. */}
+        <div style={{ width: 38, height: 38, borderRadius: 11, background: "#fff", overflow: "hidden", flex: "none" }}>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/brand/guesto-logo.png" alt="Guesto" style={{ width: "100%", height: "100%", objectFit: "cover", transform: "scale(1.5)" }} />
         </div>
         <div>
           <span style={{ font: "800 21px var(--font)", color: "#fff" }}>Guesto</span>

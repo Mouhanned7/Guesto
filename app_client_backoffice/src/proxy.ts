@@ -26,6 +26,19 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
 
   const { pathname, searchParams } = request.nextUrl;
 
+  // Domaine canonique en production : le cookie PKCE (code verifier) est posé
+  // sur l'hôte qui LANCE la connexion Google. Si le retour atterrit sur
+  // l'autre variante (guesto-service.com vs www.guesto-service.com), le
+  // cookie est invisible et l'échange échoue « PKCE code verifier not found ».
+  // On force donc www partout — les cookies (session, panier, verifier)
+  // vivent sur un seul hôte.
+  const host = request.headers.get("host") ?? "";
+  if (host === "guesto-service.com") {
+    const canonical = new URL(request.url);
+    canonical.host = "www.guesto-service.com";
+    return NextResponse.redirect(canonical, 308);
+  }
+
   // Retour OAuth atterri AILLEURS que sur /auth/callback.
   //
   // Quand l'URL demandée (`redirectTo`) n'est pas déclarée dans Supabase
@@ -51,9 +64,16 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
   // QR) : rien à rafraîchir → on évite l'aller-retour réseau vers Supabase
   // Auth à chaque navigation. La garde admin reste correcte : pas de cookie
   // = pas de session.
+  // Le cookie `sb-…-auth-token-code-verifier` (PKCE, posé le temps de
+  // l'aller-retour Google) n'est PAS une session : on l'exclut du test.
   const hasAuthCookie = request.cookies
     .getAll()
-    .some((c) => c.name.startsWith("sb-") && c.name.includes("auth-token"));
+    .some(
+      (c) =>
+        c.name.startsWith("sb-") &&
+        c.name.includes("auth-token") &&
+        !c.name.includes("code-verifier"),
+    );
   if (!hasAuthCookie) {
     if (isAdminRoute && !isLoginRoute) {
       return NextResponse.redirect(new URL("/admin/login", request.url));
@@ -93,11 +113,14 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
     const { error: refreshError } = await supabase.auth.getSession();
     if (refreshError) {
       // Refresh token mort : on purge les cookies Supabase (cf. commentaire
-      // ci-dessous) — le client redevient un simple visiteur.
+      // ci-dessous) — le client redevient un simple visiteur. SAUF le cookie
+      // PKCE `code-verifier` : s'il est là, un aller-retour Google est en
+      // cours (linkIdentity depuis une session expirée, par exemple) et le
+      // supprimer ferait échouer l'échange du code au retour.
       const cleaned = NextResponse.next({ request });
       request.cookies
         .getAll()
-        .filter((c) => c.name.startsWith("sb-"))
+        .filter((c) => c.name.startsWith("sb-") && !c.name.includes("code-verifier"))
         .forEach((c) => cleaned.cookies.delete(c.name));
       return cleaned;
     }
@@ -124,10 +147,12 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
   // premier ajout au panier) et le staff est renvoyé vers sa page de
   // connexion par les gardes ci-dessous.
   if (authError && !user) {
+    // Même exception que côté client : ne jamais purger le cookie PKCE
+    // `code-verifier`, sous peine de casser un aller-retour Google en cours.
     const cleaned = NextResponse.next({ request });
     request.cookies
       .getAll()
-      .filter((c) => c.name.startsWith("sb-"))
+      .filter((c) => c.name.startsWith("sb-") && !c.name.includes("code-verifier"))
       .forEach((c) => cleaned.cookies.delete(c.name));
 
     if (isAdminRoute && !isLoginRoute) {

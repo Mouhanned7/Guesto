@@ -217,6 +217,45 @@ async function requireAdminSession() {
   if (!session) throw new Error("Accès réservé à l'équipe Guesto.");
 }
 
+/**
+ * Erreur Auth Supabase → message français, en conservant de quoi diagnostiquer.
+ *
+ * `error.message` seul ne suffit pas : quand GoTrue répond avec un corps vide
+ * (500, 401 du gateway…), supabase-js le sérialise en `"{}"` et l'écran
+ * affichait « Opération refusée : {} », sans rien d'exploitable. On remonte
+ * donc le code HTTP et le code d'erreur, et on écrit l'objet complet dans les
+ * logs serveur — seul endroit où il est sûr de l'afficher.
+ */
+function describeAuthError(error: unknown, context: string): string {
+  const e = error as { message?: string; status?: number; code?: string; name?: string };
+  console.error(`[superadmin] ${context} :`, error);
+
+  const raw = (e?.message ?? "").trim();
+  const isEmpty = raw === "" || raw === "{}";
+
+  if (!isEmpty) return humanizeAuthError(raw);
+
+  const status = e?.status;
+  if (status === 401 || status === 403) {
+    return (
+      "Supabase a refusé la clé secrète (HTTP " + status + "). Vérifiez que " +
+      "SUPABASE_SERVICE_ROLE_KEY est bien la clé « sb_secret_… » de CE projet, " +
+      "collée sans espace ni guillemets, et que le serveur a été redémarré."
+    );
+  }
+  if (status === 404) return "Ce compte n'existe plus dans Supabase Auth.";
+  if (status === 422) return "Valeur refusée : cet e-mail est peut-être déjà utilisé par un autre compte.";
+  if (status === 500) {
+    return (
+      "Supabase a renvoyé une erreur interne (500). Cause la plus fréquente sur " +
+      "un changement d'e-mail : « Secure email change » est actif dans " +
+      "Authentication → Providers → Email, mais le SMTP du projet n'est pas " +
+      "configuré. Désactivez-le, ou configurez un SMTP."
+    );
+  }
+  return `Opération refusée par Supabase${status ? ` (HTTP ${status})` : ""} — détail dans les logs du serveur.`;
+}
+
 /** Traduit les erreurs Auth Supabase les plus courantes en français. */
 function humanizeAuthError(message: string): string {
   const m = message.toLowerCase();
@@ -224,6 +263,19 @@ function humanizeAuthError(message: string): string {
     return "Un compte existe déjà avec cet e-mail.";
   if (m.includes("password")) return "Mot de passe trop faible (6 caractères minimum).";
   if (m.includes("service_role") || m.includes("SUPABASE_SERVICE_ROLE_KEY")) return message;
+  // « Invalid API key » ne dit RIEN de la cause réelle, qui est presque
+  // toujours la même : Supabase a basculé le projet sur les nouvelles clés
+  // (`sb_publishable_` / `sb_secret_`), ce qui DÉSACTIVE les anciennes clés JWT
+  // — mais `SUPABASE_SERVICE_ROLE_KEY` contient encore l'ancienne (`eyJ…`).
+  if (m.includes("invalid api key")) {
+    return (
+      "Clé service_role refusée par Supabase. Si votre clé publique commence " +
+      "par « sb_publishable_ », les anciennes clés JWT (« eyJ… ») sont " +
+      "désactivées : remplacez SUPABASE_SERVICE_ROLE_KEY par la clé secrète " +
+      "« sb_secret_… » (Supabase → Project Settings → API Keys → Secret keys), " +
+      "puis redémarrez le serveur."
+    );
+  }
   return `Opération refusée : ${message}`;
 }
 
@@ -309,7 +361,8 @@ export async function createRestaurantAccount(
     email_confirm: true,
     user_metadata: { role: "owner", full_name: ownerName || name },
   });
-  if (authError || !created.user) return { error: humanizeAuthError(authError?.message ?? "création impossible") };
+  if (authError || !created.user)
+    return { error: describeAuthError(authError, "création du compte restaurant") };
 
   const userId = created.user.id;
 
@@ -365,7 +418,8 @@ export async function createServerAccount(
     email_confirm: true,
     user_metadata: { role: "server", full_name: fullName },
   });
-  if (authError || !created.user) return { error: humanizeAuthError(authError?.message ?? "création impossible") };
+  if (authError || !created.user)
+    return { error: describeAuthError(authError, "création du compte serveur") };
 
   const userId = created.user.id;
   await admin.from("profiles").update({ role: "server", full_name: fullName, email }).eq("id", userId);
@@ -421,11 +475,29 @@ export async function updateAccountCredentials(
     return { error: (e as Error).message };
   }
 
-  const { error } = await admin.auth.admin.updateUserById(userId, patch);
-  if (error) return { error: humanizeAuthError(error.message) };
-
-  // Garde profiles.email cohérent avec l'e-mail de connexion.
-  if (patch.email) await admin.from("profiles").update({ email: patch.email }).eq("id", userId);
+  // Les deux champs sont envoyés SÉPARÉMENT. Groupés, un refus sur l'e-mail
+  // (déjà pris, SMTP absent…) annulait aussi le changement de mot de passe, et
+  // le message ne disait pas lequel des deux avait échoué.
+  if (patch.password) {
+    const { error } = await admin.auth.admin.updateUserById(userId, { password: patch.password });
+    if (error) return { error: describeAuthError(error, "changement de mot de passe") };
+  }
+  if (patch.email) {
+    const { error } = await admin.auth.admin.updateUserById(userId, {
+      email: patch.email,
+      email_confirm: true,
+    });
+    if (error) {
+      const detail = describeAuthError(error, "changement d'e-mail");
+      return {
+        error: patch.password
+          ? `Mot de passe changé, mais e-mail refusé. ${detail}`
+          : detail,
+      };
+    }
+    // Garde profiles.email cohérent avec l'e-mail de connexion.
+    await admin.from("profiles").update({ email: patch.email }).eq("id", userId);
+  }
 
   revalidatePath("/superadmin/restaurants");
   revalidatePath("/superadmin/serveurs");
@@ -464,7 +536,7 @@ export async function deleteAccount(
   }
 
   const { error } = await admin.auth.admin.deleteUser(userId);
-  if (error) return { error: humanizeAuthError(error.message) };
+  if (error) return { error: describeAuthError(error, "suppression du compte") };
 
   revalidatePath("/superadmin/restaurants");
   revalidatePath("/superadmin/serveurs");

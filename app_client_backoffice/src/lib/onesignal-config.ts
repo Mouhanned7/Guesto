@@ -34,5 +34,5 @@ export const pushEnabled = ONESIGNAL_APP_ID.length > 0;
  */
 export const ONESIGNAL_ORIGIN = (
   process.env.NEXT_PUBLIC_ONESIGNAL_ORIGIN ??
-  "https://app-client-backoffice-swart.vercel.app"
+  "https://www.guesto-service.com"
 ).replace(/\/+$/, "");

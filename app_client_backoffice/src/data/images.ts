@@ -26,7 +26,11 @@ export const IMG = {
 } as const;
 
 export const ASSET = {
-  logo: "/assets/canary-logo.webp",
+  // Logo Guesto officiel — logo par défaut (restaurant sans logo publié) et
+  // image de repli des catégories sans photo. Sous /brand/ et non /assets/ :
+  // toWebp() réécrit les .png de /assets/ vers un jumeau .webp qui n'existe
+  // pas pour ce fichier.
+  logo: "/brand/guesto-logo.png",
   arrowBtn: "/assets/arrow-btn.webp",
   arrowCircle: "/assets/arrow-circle.webp",
   arrowOrange: "/assets/arrow-orange.webp",

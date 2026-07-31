@@ -1,4 +1,3 @@
-import { colors } from "@/lib/theme";
 import { IMG } from "@/data/images";
 import LoginForm from "@/components/admin/LoginForm";
 
@@ -13,10 +12,11 @@ export default function OwnerLoginPage() {
         <div style={{ position: "absolute", inset: 0, background: "linear-gradient(160deg, rgba(244,104,46,.55), rgba(23,19,28,.85))" }} />
         <div style={{ position: "relative", padding: 56, height: "100%", display: "flex", flexDirection: "column", justifyContent: "space-between", boxSizing: "border-box" }}>
           <div style={{ display: "flex", alignItems: "center", gap: 13 }}>
-            <div style={{ width: 46, height: 46, borderRadius: 14, background: colors.brand, display: "flex", alignItems: "center", justifyContent: "center" }}>
-              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2">
-                <path d="M6 3v7a3 3 0 006 0V3M9 3v18M18 3c-1.5 1-2 3-2 6s.5 4 2 5v7" />
-              </svg>
+            {/* Logo Guesto officiel — cartouche blanc, zoom 1.5 pour compenser
+                les marges du fichier source. */}
+            <div style={{ width: 46, height: 46, borderRadius: 14, background: "#fff", overflow: "hidden", flex: "none" }}>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src="/brand/guesto-logo.png" alt="Guesto" style={{ width: "100%", height: "100%", objectFit: "cover", transform: "scale(1.5)" }} />
             </div>
             <span style={{ font: "800 26px var(--font)", color: "#fff" }}>Guesto</span>
           </div>

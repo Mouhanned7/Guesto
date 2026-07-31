@@ -11,14 +11,17 @@
  * Pour une démo 100 % locale sans Internet, remplacez par l'IP LAN de la
  * machine, ex. "http://192.168.11.79:3000" (voir `ipconfig` → Adresse IPv4).
  */
-export const SITE_FALLBACK = "https://app-client-backoffice-swart.vercel.app";
+export const SITE_FALLBACK = "https://www.guesto-service.com";
 
 /**
  * Base d'URL des QR codes.
  *
  * Priorité :
  *   1. NEXT_PUBLIC_SITE_URL — configurée sur l'hébergeur ;
- *   2. SITE_FALLBACK ci-dessus — le site Vercel de production.
+ *   2. SITE_FALLBACK ci-dessus — le domaine de production.
+ *
+ * ⚠️ Un QR code est IMPRIMÉ et collé sur une table : l'adresse qu'il encode ne
+ * se corrige pas après coup. Vérifiez cette valeur avant toute impression.
  */
 export function qrBaseUrl(): string {
   return process.env.NEXT_PUBLIC_SITE_URL ?? SITE_FALLBACK;
