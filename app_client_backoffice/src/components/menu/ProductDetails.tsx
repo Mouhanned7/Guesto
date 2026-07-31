@@ -490,8 +490,7 @@ export default function ProductDetails({
                   style={{ flex: "none", width: "100%", height: "100%", scrollSnapAlign: "center", display: "flex", alignItems: "center", justifyContent: "center", padding: 14 }}
                 >
                   {m.type === "image" ? (
-                    /* eslint-disable-next-line @next/next/no-img-element */
-                    <img src={m.src} alt={`${product.name} ${i + 1}`} draggable={false} style={{ maxWidth: "100%", maxHeight: "100%", objectFit: "contain", borderRadius: 18, pointerEvents: "none" }} />
+                    <ZoomImage src={m.src} alt={`${product.name} ${i + 1}`} active={i === active} />
                   ) : (
                     <video
                       ref={(el) => {
@@ -547,6 +546,186 @@ export default function ProductDetails({
       )}
 
       <HomeIndicator color="#1a1a1a" />
+    </div>
+  );
+}
+
+/**
+ * Photo zoomable de la visionneuse plein écran.
+ *
+ * Gestes : pincer pour zoomer (1× → 4×), double-tap pour agrandir /
+ * réinitialiser, glisser pour se déplacer une fois zoomé, molette au bureau,
+ * et bouton loupe en bas à droite. Tant que la photo est zoomée, les gestes
+ * lui restent réservés (stopPropagation + touchAction none) : ni le swipe
+ * entre médias ni la fermeture par glissement ne se déclenchent par accident.
+ */
+function ZoomImage({ src, alt, active }: { src: string; alt: string; active: boolean }) {
+  const box = useRef<HTMLDivElement>(null);
+  const [t, setT] = useState({ s: 1, x: 0, y: 0 });
+  const [gesturing, setGesturing] = useState(false);
+  const pointers = useRef(new Map<number, { x: number; y: number }>());
+  const pinch = useRef<{ s: number; x: number; y: number; d: number; cx: number; cy: number } | null>(null);
+  const pan = useRef<{ x: number; y: number; tx: number; ty: number } | null>(null);
+  const lastTap = useRef({ t: 0, x: 0, y: 0 });
+
+  const zoomed = t.s > 1.01;
+
+  // Retour à l'échelle 1 dès que la photo n'est plus celle affichée
+  // (swipe ou miniature vers un autre média).
+  useEffect(() => {
+    if (!active) setT({ s: 1, x: 0, y: 0 });
+  }, [active]);
+
+  /** Échelle bornée 1–4, déplacement borné aux bords de l'image. */
+  const clamp = (next: { s: number; x: number; y: number }) => {
+    const el = box.current;
+    const s = Math.min(4, Math.max(1, next.s));
+    const mx = el ? ((s - 1) * el.clientWidth) / 2 : 0;
+    const my = el ? ((s - 1) * el.clientHeight) / 2 : 0;
+    return { s, x: Math.min(mx, Math.max(-mx, next.x)), y: Math.min(my, Math.max(-my, next.y)) };
+  };
+
+  /** Zoom multiplicatif ancré sur un point (coordonnées relatives au centre). */
+  const zoomBy = (cx: number, cy: number, factor: number) =>
+    setT((cur) => {
+      const ns = Math.min(4, Math.max(1, cur.s * factor));
+      return clamp({ s: ns, x: cx - ((cx - cur.x) * ns) / cur.s, y: cy - ((cy - cur.y) * ns) / cur.s });
+    });
+
+  const rel = (p: { clientX: number; clientY: number }) => {
+    const r = box.current!.getBoundingClientRect();
+    return { x: p.clientX - r.left - r.width / 2, y: p.clientY - r.top - r.height / 2 };
+  };
+
+  const onDown = (e: React.PointerEvent) => {
+    pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (zoomed || pointers.current.size === 2) {
+      e.stopPropagation();
+      // Capture : les mouvements restent adressés au cadre même si le doigt
+      // ou la souris sort de la photo en cours de geste.
+      (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
+    }
+    setGesturing(true);
+    if (pointers.current.size === 2) {
+      const [a, b] = [...pointers.current.values()];
+      const mid = rel({ clientX: (a.x + b.x) / 2, clientY: (a.y + b.y) / 2 });
+      pinch.current = { s: t.s, x: t.x, y: t.y, d: Math.hypot(a.x - b.x, a.y - b.y), cx: mid.x, cy: mid.y };
+      pan.current = null;
+    } else if (zoomed) {
+      pan.current = { x: e.clientX, y: e.clientY, tx: t.x, ty: t.y };
+    }
+  };
+
+  const onMove = (e: React.PointerEvent) => {
+    if (!pointers.current.has(e.pointerId)) return;
+    pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pinch.current && pointers.current.size >= 2) {
+      e.stopPropagation();
+      const [a, b] = [...pointers.current.values()];
+      const p = pinch.current;
+      const ns = Math.min(4, Math.max(1, (p.s * Math.hypot(a.x - b.x, a.y - b.y)) / p.d));
+      const mid = rel({ clientX: (a.x + b.x) / 2, clientY: (a.y + b.y) / 2 });
+      // Le point pincé reste sous les doigts ; le déplacement du milieu
+      // du pincement déplace l'image d'autant.
+      setT(clamp({ s: ns, x: mid.x - ((p.cx - p.x) * ns) / p.s, y: mid.y - ((p.cy - p.y) * ns) / p.s }));
+    } else if (pan.current) {
+      e.stopPropagation();
+      const pn = pan.current;
+      setT((cur) => clamp({ s: cur.s, x: pn.tx + e.clientX - pn.x, y: pn.ty + e.clientY - pn.y }));
+    }
+  };
+
+  const release = (e: React.PointerEvent) => {
+    pointers.current.delete(e.pointerId);
+    if (pointers.current.size === 0) setGesturing(false);
+    if (pinch.current) {
+      if (pointers.current.size < 2) pinch.current = null;
+      // Pincement relâché quasi à 1× → recalage net sur 1×.
+      setT((cur) => (cur.s < 1.05 ? { s: 1, x: 0, y: 0 } : cur));
+    }
+    if (pan.current) {
+      pan.current = null;
+      e.stopPropagation();
+    }
+  };
+
+  const onUp = (e: React.PointerEvent) => {
+    const wasPinch = !!pinch.current;
+    const wasPan = !!pan.current;
+    release(e);
+    if (wasPinch || wasPan) return;
+    // Double-tap (ou double-clic) : agrandir vers le point touché / réinitialiser.
+    const now = Date.now();
+    const lt = lastTap.current;
+    if (now - lt.t < 320 && Math.hypot(e.clientX - lt.x, e.clientY - lt.y) < 24) {
+      const c = rel(e);
+      if (zoomed) setT({ s: 1, x: 0, y: 0 });
+      else zoomBy(c.x, c.y, 2.4);
+      lastTap.current = { t: 0, x: 0, y: 0 };
+    } else {
+      lastTap.current = { t: now, x: e.clientX, y: e.clientY };
+    }
+  };
+
+  return (
+    <div
+      ref={box}
+      onPointerDown={onDown}
+      onPointerMove={onMove}
+      onPointerUp={onUp}
+      onPointerCancel={release}
+      onWheel={(e) => {
+        const c = rel(e);
+        zoomBy(c.x, c.y, Math.exp(-e.deltaY / 350));
+      }}
+      style={{
+        position: "relative",
+        width: "100%",
+        height: "100%",
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        overflow: "hidden",
+        // Zoomé : tous les gestes sont pour la photo. À 1× : le swipe
+        // horizontal natif entre médias reste possible.
+        touchAction: zoomed ? "none" : "pan-x",
+      }}
+    >
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src={src}
+        alt={alt}
+        draggable={false}
+        style={{
+          maxWidth: "100%",
+          maxHeight: "100%",
+          objectFit: "contain",
+          borderRadius: 18,
+          pointerEvents: "none",
+          transform: `translate(${t.x}px, ${t.y}px) scale(${t.s})`,
+          transition: gesturing ? "none" : "transform .25s ease",
+          willChange: "transform",
+        }}
+      />
+      {/* Bouton loupe : zoom ×2.4 centré / réinitialiser — pour qui ne connaît
+          pas les gestes. stopPropagation : ne pas déclencher la fermeture. */}
+      <button
+        type="button"
+        onPointerDown={(e) => e.stopPropagation()}
+        onPointerUp={(e) => e.stopPropagation()}
+        onClick={(e) => {
+          e.stopPropagation();
+          setT((cur) => (cur.s > 1.01 ? { s: 1, x: 0, y: 0 } : clamp({ s: 2.4, x: 0, y: 0 })));
+        }}
+        aria-label={zoomed ? "Réinitialiser le zoom" : "Zoomer la photo"}
+        style={{ position: "absolute", right: 12, bottom: 12, width: 40, height: 40, borderRadius: "50%", background: "rgba(255,255,255,.18)", border: "none", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", backdropFilter: "blur(4px)", WebkitBackdropFilter: "blur(4px)" }}
+      >
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2" strokeLinecap="round">
+          <circle cx="11" cy="11" r="7" />
+          <path d="M20.5 20.5l-4-4" />
+          {zoomed ? <path d="M8 11h6" /> : <path d="M11 8v6M8 11h6" />}
+        </svg>
+      </button>
     </div>
   );
 }

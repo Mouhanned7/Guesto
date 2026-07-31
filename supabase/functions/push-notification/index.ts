@@ -82,7 +82,9 @@ interface WebhookPayload {
  * ⚠️ OneSignal REFUSE les chemins relatifs : « Option Begin your notification
  * web_url with http:// or https ». Le lien doit donc être ABSOLU.
  *
- * Configurable : `supabase secrets set SITE_URL=https://votre-domaine`.
+ * Configurable : `supabase secrets set SITE_URL=https://www.guesto-service.com`.
+ * Le repli reste `localhost` : un secret oublié doit sauter aux yeux au premier
+ * test, pas envoyer silencieusement les clients vers une adresse périmée.
  */
 const SITE_URL = (Deno.env.get("SITE_URL") ?? "http://localhost:3000")
   .trim()

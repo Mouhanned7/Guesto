@@ -45,7 +45,7 @@ export default function SuperLoginForm() {
           <rect x="3" y="5" width="18" height="14" rx="2" />
           <path d="M3 7l9 6 9-6" />
         </svg>
-        <input id="email" name="email" type="email" autoComplete="email" required defaultValue="admin@guesto.tn" placeholder="admin@guesto.tn" style={input} />
+        <input id="email" name="email" type="email" autoComplete="email" required placeholder="vous@exemple.com" style={input} />
       </div>
 
       <label htmlFor="password" style={{ display: "block", font: "600 13px var(--font)", color: "#1A1520", margin: "18px 0 8px" }}>
@@ -79,10 +79,6 @@ export default function SuperLoginForm() {
       >
         {pending ? "Connexion…" : "Se connecter"}
       </button>
-
-      <div style={{ marginTop: 18, padding: "10px 14px", borderRadius: 12, background: "#F5F3F1", font: "500 12px/1.5 var(--font)", color: "#8A8288", textAlign: "center" }}>
-        Démo · <b style={{ color: "#5C5560" }}>admin@guesto.tn</b> / <b style={{ color: "#5C5560" }}>guesto123</b>
-      </div>
     </form>
   );
 }

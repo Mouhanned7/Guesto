@@ -141,10 +141,29 @@ export async function getShowcaseProducts(limit = 6): Promise<Product[]> {
  * Produits « en offre » : ceux qui portent un badge promo défini côté
  * back-office (champ `badge`). C'est la source de l'encart « À la une » et de
  * la page /offres — dynamique et sans rien coder en dur.
+ *
+ * Le produit ÉTOILÉ au back-office (colonne `featured`, patch
+ * supabase/offre-a-la-une.sql) passe en tête : c'est lui que l'encart met en
+ * avant. Lecture défensive — sans le patch, la requête échoue en silence et
+ * l'ordre du menu s'applique comme avant.
  */
 export async function getOfferProducts(): Promise<Product[]> {
   const products = await getProducts();
-  return products.filter((p) => p.badge);
+  const offers = products.filter((p) => p.badge);
+  if (offers.length < 2) return offers;
+
+  const supabase = await createClient();
+  const restaurant = await getRestaurant();
+  const { data: feat } = await supabase
+    .from("menu_products")
+    .select("id")
+    .eq("restaurant_id", restaurant.id)
+    .eq("featured", true)
+    .limit(1)
+    .maybeSingle();
+  if (feat?.id)
+    offers.sort((a, b) => Number(b.id === feat.id) - Number(a.id === feat.id));
+  return offers;
 }
 
 /** Produits d'une catégorie ; complète avec d'autres plats si elle est peu fournie. */

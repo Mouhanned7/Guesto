@@ -15,7 +15,7 @@ Durée : ~10 minutes. Gratuit, aucune carte bancaire.
 |---|---|
 | Projet Supabase | `jrbirsjowuktpvaympgr` |
 | **URL de redirection Google** | `https://jrbirsjowuktpvaympgr.supabase.co/auth/v1/callback` |
-| Site en production | `https://app-client-backoffice-swart.vercel.app` |
+| Site en production | `https://www.guesto-service.com` |
 | Site en développement | `http://localhost:3000` |
 
 > ⚠️ L'URL de redirection Google pointe vers **Supabase**, pas vers votre site.
@@ -53,7 +53,8 @@ Menu **APIs & Services → Credentials** → **Create Credentials** →
 
 **Authorized JavaScript origins** — ajoutez :
 ```
-https://app-client-backoffice-swart.vercel.app
+https://www.guesto-service.com
+https://guesto-service.com
 http://localhost:3000
 ```
 
@@ -80,15 +81,25 @@ Dashboard Supabase → **Authentication → Sign In / Providers → Google** :
 ### 2.2 URLs autorisées
 **Authentication → URL Configuration** :
 
-- **Site URL** : `https://app-client-backoffice-swart.vercel.app`
-- **Redirect URLs** — ajoutez les deux lignes :
+- **Site URL** : `https://www.guesto-service.com`
+- **Redirect URLs** — ajoutez les lignes :
 ```
-https://app-client-backoffice-swart.vercel.app/**
+https://www.guesto-service.com/**
+https://guesto-service.com/**
 http://localhost:3000/**
+https://localhost:3000/**
+http://192.168.*.*:3000/**
 ```
 
+> **Chaque adresse utilisée pour ouvrir l'app doit figurer ici** : localhost,
+> localhost en https (`npm run dev:https`), l'IP LAN pour tester sur téléphone,
+> et le domaine avec ET sans `www`. Quand l'adresse de départ n'est pas dans la
+> liste, Supabase retombe silencieusement sur le **Site URL** : le retour
+> atterrit alors sur un autre hôte que celui qui détient le cookie PKCE, et la
+> connexion échoue avec « PKCE code verifier not found in storage ».
+
 > Sans cette étape, la connexion aboutit chez Google puis échoue au retour
-> avec « redirect_to is not allowed ».
+> avec « redirect_to is not allowed » ou « PKCE code verifier not found ».
 
 ### 2.3 Sessions anonymes (recommandé)
 **Authentication → Sign In / Providers → Anonymous** : activer.
@@ -125,6 +136,7 @@ connecté**, puis connectez-vous avec Google depuis la pop-up d'avant paiement �
 | `redirect_uri_mismatch` | L'URI de redirection Google ne correspond pas | Vérifiez l'étape 1.3 : ce doit être l'URL **supabase.co**, pas celle de votre site |
 | `redirect_to is not allowed` | URL absente de Supabase | Étape 2.2 |
 | `Accès bloqué : Guesto n'a pas terminé la validation` | App en mode *Testing* | Ajoutez le compte dans *Test users*, ou **Publish app** |
+| `PKCE code verifier not found in storage` | Le retour OAuth a atterri sur une autre adresse que celle qui a lancé la connexion (repli sur le Site URL) | Ajoutez l'adresse EXACTE utilisée dans le navigateur (IP LAN, https, non-www…) aux Redirect URLs — étape 2.2 — et ouvrez toujours l'app depuis la même adresse |
 | Connexion OK mais panier perdu | Liaison manuelle désactivée | Étape 2.3 |
 
 ---

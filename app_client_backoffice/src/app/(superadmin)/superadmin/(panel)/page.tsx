@@ -55,7 +55,9 @@ export default async function SuperAdminDashboard() {
         />
       </div>
 
-      <div style={{ display: "grid", gridTemplateColumns: "1.5fr 1fr", gap: 18, marginTop: 20 }}>
+      {/* `admin-stack-sm` : sur mobile ces deux colonnes s'empilent — le top
+          restaurants ne se lit pas sur une demi-largeur de téléphone. */}
+      <div className="admin-stack-sm" style={{ display: "grid", gridTemplateColumns: "1.5fr 1fr", gap: 18, marginTop: 20 }}>
         {/* top restaurants */}
         <div style={{ ...card, padding: 22 }}>
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
@@ -67,15 +69,15 @@ export default async function SuperAdminDashboard() {
               <div style={{ font: "500 13px var(--font)", color: "#9A9299", padding: "12px 0" }}>Aucune vente sur la période.</div>
             )}
             {stats.topRestaurants.map((r) => (
-              <div key={r.name} style={{ display: "flex", alignItems: "center", gap: 12 }}>
-                <div style={{ width: 150, minWidth: 0 }}>
+              <div key={r.name} style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                <div style={{ flex: "0 1 150px", minWidth: 84 }}>
                   <div style={{ font: "600 13px var(--font)", color: "#1A1520", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{r.name}</div>
                   <div style={{ font: "500 11px var(--font)", color: "#9A9299" }}>{r.city} · {r.orders} cmd</div>
                 </div>
-                <div style={{ flex: 1, height: 9, borderRadius: 5, background: "#F0ECE8", overflow: "hidden" }}>
+                <div style={{ flex: 1, minWidth: 40, height: 9, borderRadius: 5, background: "#F0ECE8", overflow: "hidden" }}>
                   <div style={{ width: `${Math.round((r.revenue / maxRevenue) * 100)}%`, height: "100%", background: ACCENT, borderRadius: 5 }} />
                 </div>
-                <span style={{ font: "700 13px var(--font)", color: "#1A1520", width: 90, textAlign: "right" }}>{price(r.revenue)}</span>
+                <span style={{ font: "700 13px var(--font)", color: "#1A1520", minWidth: 72, textAlign: "right", whiteSpace: "nowrap" }}>{price(r.revenue)}</span>
               </div>
             ))}
           </div>

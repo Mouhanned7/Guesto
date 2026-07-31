@@ -5,7 +5,7 @@ import ContactForm from "@/components/admin/ContactForm";
 
 // Coordonnées du support Guesto — à ajuster quand les canaux officiels ouvrent.
 const SUPPORT = {
-  email: "support@guesto.tn",
+  email: "contact@guesto-service.com",
   phone: "+216 70 000 000",
   whatsapp: "21670000000",
   hours: "Lun – Sam · 9h à 19h",

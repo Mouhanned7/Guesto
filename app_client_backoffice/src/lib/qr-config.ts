@@ -31,3 +31,11 @@ export function qrBaseUrl(): string {
 export function tableQrUrl(qrToken: string): string {
   return `${qrBaseUrl()}/t/${qrToken}`;
 }
+
+/**
+ * Label de la table « distante » : table virtuelle, hors plan de salle, dont
+ * le lien est partagé (réseaux sociaux, Google Maps…) pour consulter le menu
+ * et commander SANS être attablé. Les commandes passées via ce lien arrivent
+ * sur cette table — même cycle de vie que les autres, rien de court-circuité.
+ */
+export const REMOTE_TABLE_LABEL = "Distant";

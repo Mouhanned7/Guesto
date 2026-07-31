@@ -21,9 +21,8 @@ class _LoginScreenState extends State<LoginScreen> {
   bool _loading = false;
   bool _navigated = false;
   StreamSubscription<AuthState>? _authSub;
-  // Pré-rempli avec le compte serveur de test (seed) pour faciliter l'essai.
-  final _email = TextEditingController(text: 'server2@guesto.tn');
-  final _password = TextEditingController(text: 'guesto123');
+  final _email = TextEditingController();
+  final _password = TextEditingController();
 
   @override
   void initState() {
@@ -97,18 +96,24 @@ class _LoginScreenState extends State<LoginScreen> {
                       Row(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
+                          // Logo Guesto officiel — cartouche blanc (logo noir
+                          // sur fond blanc), zoom 1.5 pour compenser les
+                          // marges du fichier source.
                           Container(
                             width: 52,
                             height: 52,
                             decoration: BoxDecoration(
-                              gradient: AppColors.brandGradient,
+                              color: Colors.white,
                               borderRadius: BorderRadius.circular(16),
                               boxShadow: AppShadows.brand,
                             ),
-                            child: const Icon(
-                              Icons.restaurant_menu,
-                              color: Colors.white,
-                              size: 28,
+                            clipBehavior: Clip.antiAlias,
+                            child: Transform.scale(
+                              scale: 1.5,
+                              child: Image.asset(
+                                'assets/design/guesto_logo.png',
+                                fit: BoxFit.cover,
+                              ),
                             ),
                           ),
                           const SizedBox(width: 12),

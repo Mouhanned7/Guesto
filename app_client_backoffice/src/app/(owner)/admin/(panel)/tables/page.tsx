@@ -11,10 +11,33 @@ import {
   type AdminOrder,
   type AdminTable,
 } from "@/data/admin";
-import { regenerateQr, removeTable, toggleTableReserved } from "@/lib/admin-actions";
-import { tableQrUrl } from "@/lib/qr-config";
+import ShareMenuModal from "@/components/admin/ShareMenuModal";
+import { createRemoteTable, regenerateQr, removeTable, toggleTableReserved } from "@/lib/admin-actions";
+import { REMOTE_TABLE_LABEL, tableQrUrl } from "@/lib/qr-config";
 import { colors } from "@/lib/theme";
 import { price } from "@/lib/format";
+
+const shareBtn: React.CSSProperties = {
+  display: "inline-flex",
+  alignItems: "center",
+  gap: 8,
+  padding: "0 18px",
+  height: 44,
+  borderRadius: 13,
+  border: "1px solid #E4DFDA",
+  background: "#fff",
+  color: "#1A1520",
+  font: "600 13px var(--font)",
+};
+
+const ShareIcon = () => (
+  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#1A1520" strokeWidth="1.9">
+    <circle cx="18" cy="5" r="3" />
+    <circle cx="6" cy="12" r="3" />
+    <circle cx="18" cy="19" r="3" />
+    <path d="M8.6 10.7l6.8-3.4M8.6 13.3l6.8 3.4" />
+  </svg>
+);
 
 const QrIcon = ({ fill = "#1A1520" }: { fill?: string }) => (
   <svg width="22" height="22" viewBox="0 0 24 24" fill={fill}>
@@ -45,7 +68,13 @@ export default async function TablesPage({
   const historyTable = tables.find((t) => t.id === historyTableId) ?? null;
   const history = historyTable ? await getLiveOrders(100, { tableId: historyTable.id }) : [];
 
-  const occupied = tables.filter((t) => t.status === "occupied" || t.status === "awaiting").length;
+  // Table virtuelle « Distant » : son lien se partage (menu sans table), elle
+  // n'apparaît pas sur le plan de salle.
+  const remoteTable = tables.find((t) => t.label === REMOTE_TABLE_LABEL) ?? null;
+  const floorTables = tables.filter((t) => t.label !== REMOTE_TABLE_LABEL);
+  const shareOpen = params.partage === "1" && !!remoteTable;
+
+  const occupied = floorTables.filter((t) => t.status === "occupied" || t.status === "awaiting").length;
   const qrTable = tables.find((t) => t.id === qrTableId) ?? null;
   const backHref = historyTable ? `/admin/tables?table=${historyTable.id}` : "/admin/tables";
 
@@ -58,10 +87,25 @@ export default async function TablesPage({
         <div>
           <div style={{ font: "700 24px var(--font)", color: "#1A1520" }}>Tables</div>
           <div style={{ font: "500 13px var(--font)", color: "#9A9299", marginTop: 3 }}>
-            {tables.length} tables · {occupied} occupée{occupied > 1 ? "s" : ""} · cliquez une table pour son historique
+            {floorTables.length} tables · {occupied} occupée{occupied > 1 ? "s" : ""} · cliquez une table pour son historique
           </div>
         </div>
-        <AddTableForm variant="button" />
+        <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+          {/* Lien du menu sans table (table virtuelle « Distant ») : créée au
+              premier clic, puis on ouvre directement la fenêtre de partage. */}
+          {remoteTable ? (
+            <Link href="/admin/tables?partage=1" style={shareBtn}>
+              <ShareIcon /> Partager le menu
+            </Link>
+          ) : (
+            <form action={createRemoteTable}>
+              <button type="submit" style={{ ...shareBtn, cursor: "pointer" }}>
+                <ShareIcon /> Partager le menu
+              </button>
+            </form>
+          )}
+          <AddTableForm variant="button" />
+        </div>
       </div>
 
       {/* legend */}
@@ -73,12 +117,19 @@ export default async function TablesPage({
       </div>
 
       <div style={{ display: "grid", gridTemplateColumns: "repeat(4,1fr)", gap: 18 }}>
-        {tables.map((t) => (
+        {floorTables.map((t) => (
           <TableCard key={t.id} table={t} />
         ))}
         <AddTableForm variant="tile" />
       </div>
 
+      {shareOpen && remoteTable && (
+        <ShareMenuModal
+          url={tableQrUrl(remoteTable.qrToken)}
+          restaurantName={owner.restaurantName}
+          restaurantLogo={owner.restaurantLogo}
+        />
+      )}
       {qrTable && <QrModal table={qrTable} restaurantName={owner.restaurantName} restaurantLogo={owner.restaurantLogo} />}
       {historyTable && !detail && (
         <HistoryPanel table={historyTable} orders={history} />
@@ -110,7 +161,7 @@ function TableCard({ table: t }: { table: AdminTable }) {
         <Link href={`/admin/tables?table=${t.id}`} title="Voir l'historique des commandes" style={{ display: "block" }}>
           <div style={{ font: "800 26px var(--font)", color: "#1A1520" }}>{t.label}</div>
           <div style={{ font: "500 12px var(--font)", color: accent, marginTop: 2 }}>
-            {isReserved ? "Réservée" : "Libre"} · {t.seats} places
+            {isReserved ? "Réservée" : "Libre"}
           </div>
         </Link>
         <Link href={`/admin/tables?qr=${t.id}`} title="Afficher le QR code" style={{ position: "absolute", top: 16, right: 16, width: 46, height: 46, borderRadius: 10, background: "#F5F3F1", display: "flex", alignItems: "center", justifyContent: "center" }}>
@@ -166,7 +217,7 @@ function HistoryPanel({ table, orders }: { table: AdminTable; orders: AdminOrder
           <div>
             <div style={{ font: "700 20px var(--font)", color: "#1A1520" }}>Table {table.label.replace(/^T/, "")}</div>
             <div style={{ font: "500 12px var(--font)", color: "#9A9299", marginTop: 2 }}>
-              {table.seats} places · {orders.length} commande{orders.length > 1 ? "s" : ""} · {active.length} en cours
+              {orders.length} commande{orders.length > 1 ? "s" : ""} · {active.length} en cours
             </div>
           </div>
           <Link href="/admin/tables" aria-label="Fermer" style={{ width: 34, height: 34, borderRadius: 10, background: "#F5F3F1", display: "flex", alignItems: "center", justifyContent: "center" }}>

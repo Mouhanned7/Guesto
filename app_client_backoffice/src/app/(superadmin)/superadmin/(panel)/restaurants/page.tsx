@@ -75,6 +75,7 @@ export default async function SuperRestaurantsPage() {
               logoUrl={r.logoUrl}
               googleMapsUrl={r.googleMapsUrl}
               instagramUrl={r.instagramUrl}
+              facebookUrl={r.facebookUrl}
             />
 
             <AccountCredentials userId={r.ownerId} email={r.ownerEmail} kind="restaurant" label={r.name} />

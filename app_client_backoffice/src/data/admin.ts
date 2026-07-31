@@ -565,6 +565,158 @@ export async function getDashboardStats(days: 7 | 30 = 7): Promise<DashboardStat
 }
 
 // ---------------------------------------------------------------------------
+// Avis clients (restaurant, service/serveur, produits)
+// ---------------------------------------------------------------------------
+
+export type ReviewKind = "restaurant" | "service" | "produit";
+
+export interface AdminReview {
+  id: string;
+  kind: ReviewKind;
+  /** Serveur ou produit noté. Vide pour un avis sur le restaurant lui-même. */
+  subject: string;
+  author: string;
+  avatar: string;
+  rating: number;
+  comment: string;
+  date: string;
+  ago: string;
+  /** ISO — sert au tri, jamais affiché. */
+  at: string;
+}
+
+export interface AdminReviews {
+  reviews: AdminReview[];
+  /** Moyenne et volume par famille, calculés sur TOUT ce qui a été chargé. */
+  stats: Record<ReviewKind | "all", { count: number; avg: number }>;
+}
+
+/** Plafond de chargement — une page ne doit pas fondre sous 10 000 avis. */
+const REVIEWS_CAP = 300;
+
+/**
+ * TOUS les avis reçus par le restaurant, toutes familles confondues.
+ *
+ * Deux tables distinctes, réunies ici :
+ *   • `ratings`         → note du RESTAURANT et note du SERVICE (le serveur) ;
+ *   • `product_reviews` → note d'un PLAT.
+ *
+ * L'auteur d'un `ratings` ne peut PAS être lu dans `profiles` : la RLS réserve
+ * les profils clients à eux-mêmes. On passe donc par le convive de la commande
+ * (`order_participants`), que le personnel a le droit de lire — c'est aussi ce
+ * qui garantit qu'un client sans compte reste « client_anonyme ».
+ */
+export async function getAdminReviews(): Promise<AdminReviews> {
+  const supabase = await createClient();
+  const owner = await getOwner();
+
+  const [ratingsRes, productRes] = await Promise.all([
+    supabase
+      .from("ratings")
+      .select(
+        `id, target, rating, comment, created_at,
+         servers ( profiles ( full_name, avatar_url ) ),
+         orders ( order_participants ( display_name, is_guest ) )`,
+      )
+      .eq("restaurant_id", owner.restaurantId)
+      .order("created_at", { ascending: false })
+      .limit(REVIEWS_CAP),
+    // `products!inner` : sans le INNER, le filtre sur le restaurant ne
+    // s'appliquerait pas et on remonterait les avis de TOUS les restaurants.
+    supabase
+      .from("product_reviews")
+      .select(
+        "id, author_name, avatar_url, rating, comment, created_at, products!inner ( name, restaurant_id )",
+      )
+      .eq("products.restaurant_id", owner.restaurantId)
+      .order("created_at", { ascending: false })
+      .limit(REVIEWS_CAP),
+  ]);
+
+  if (ratingsRes.error)
+    throw new Error(`Chargement des avis impossible : ${ratingsRes.error.message}`);
+
+  type RatingRow = {
+    id: string;
+    target: string;
+    rating: number | string;
+    comment: string | null;
+    created_at: string;
+    servers: { profiles: { full_name: string | null; avatar_url: string | null } | null } | null;
+    orders: { order_participants: { display_name: string; is_guest: boolean }[] } | null;
+  };
+  type ProductReviewRow = {
+    id: string;
+    author_name: string;
+    avatar_url: string | null;
+    rating: number | string;
+    comment: string | null;
+    created_at: string;
+    products: { name: string } | null;
+  };
+
+  const fmtDate = (iso: string) =>
+    new Date(iso).toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: "numeric" });
+
+  const fromRatings: AdminReview[] = ((ratingsRes.data ?? []) as unknown as RatingRow[]).map((r) => {
+    const participants = r.orders?.order_participants ?? [];
+    // Un convive identifié prime sur un anonyme : c'est l'info utile.
+    const diner = participants.find((p) => !p.is_guest) ?? participants[0];
+    return {
+      id: `r-${r.id}`,
+      kind: r.target === "server" ? "service" : "restaurant",
+      subject: r.target === "server" ? (r.servers?.profiles?.full_name ?? "Serveur") : "",
+      author: diner?.display_name ?? "client_anonyme",
+      avatar: toWebp(r.servers?.profiles?.avatar_url ?? IMG.avatarMan),
+      rating: Number(r.rating) || 0,
+      comment: r.comment?.trim() ?? "",
+      date: fmtDate(r.created_at),
+      ago: timeAgo(r.created_at),
+      at: r.created_at,
+    };
+  });
+
+  // Un échec ici (table absente, jointure refusée) ne doit pas priver l'owner
+  // de ses avis restaurant et service — mais il ne doit pas être SILENCIEUX
+  // non plus : sans cette trace, une section vide passerait pour « aucun avis ».
+  if (productRes.error) {
+    console.error("[admin] avis produits non chargés :", productRes.error);
+  }
+
+  const fromProducts: AdminReview[] = ((productRes.data ?? []) as unknown as ProductReviewRow[]).map(
+    (p) => ({
+      id: `p-${p.id}`,
+      kind: "produit" as const,
+      subject: p.products?.name ?? "Produit",
+      author: p.author_name?.trim() || "client_anonyme",
+      avatar: toWebp(p.avatar_url ?? IMG.avatarAlt),
+      rating: Number(p.rating) || 0,
+      comment: p.comment?.trim() ?? "",
+      date: fmtDate(p.created_at),
+      ago: timeAgo(p.created_at),
+      at: p.created_at,
+    }),
+  );
+
+  const reviews = [...fromRatings, ...fromProducts].sort((a, b) => b.at.localeCompare(a.at));
+
+  const stats = { all: { count: 0, avg: 0 } } as AdminReviews["stats"];
+  for (const kind of ["restaurant", "service", "produit"] as const) {
+    const list = reviews.filter((r) => r.kind === kind);
+    stats[kind] = {
+      count: list.length,
+      avg: list.length ? list.reduce((s, r) => s + r.rating, 0) / list.length : 0,
+    };
+  }
+  stats.all = {
+    count: reviews.length,
+    avg: reviews.length ? reviews.reduce((s, r) => s + r.rating, 0) / reviews.length : 0,
+  };
+
+  return { reviews, stats };
+}
+
+// ---------------------------------------------------------------------------
 // Menu (CRUD côté owner — inclut les produits indisponibles)
 // ---------------------------------------------------------------------------
 
@@ -600,6 +752,9 @@ export interface AdminProduct {
   ingredients: string[];
   /** Badge promo (ex. « -30% », « Nouveau ») → alimente l'offre « À la une ». */
   badge: string;
+  /** Promo « À la une » PAR DÉFAUT de l'app client (une seule par restaurant).
+   *  false partout tant que le patch supabase/offre-a-la-une.sql n'est pas appliqué. */
+  featured: boolean;
 }
 
 export async function getAdminMenu(): Promise<{
@@ -645,6 +800,21 @@ export async function getAdminMenu(): Promise<{
     /* colonne `videos` absente (patch non appliqué) → dégradation gracieuse */
   }
 
+  // Lecture DÉFENSIVE de `featured` (patch supabase/offre-a-la-une.sql) : si
+  // la colonne n'existe pas encore, aucun produit n'est étoilé — le menu se
+  // charge normalement.
+  let featuredId: string | null = null;
+  {
+    const { data: feat, error: fErr } = await supabase
+      .from("products")
+      .select("id")
+      .eq("restaurant_id", owner.restaurantId)
+      .eq("featured", true)
+      .limit(1)
+      .maybeSingle();
+    if (!fErr && feat) featuredId = feat.id;
+  }
+
   const products = (prodsRes.data ?? []).map((p) => ({
     id: p.id,
     slug: p.slug,
@@ -662,6 +832,7 @@ export async function getAdminMenu(): Promise<{
     videos: videosById.get(p.id) ?? [],
     ingredients: (p.ingredients ?? []) as string[],
     badge: p.badge ?? "",
+    featured: p.id === featuredId,
   }));
 
   const categories = (catsRes.data ?? []).map((c) => ({

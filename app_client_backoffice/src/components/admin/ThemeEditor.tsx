@@ -5,6 +5,7 @@ import { colors, FONT_CSS } from "@/lib/theme";
 import { compressFileInput } from "@/lib/image-utils";
 import { saveTheme, type ActionState } from "@/lib/admin-actions";
 import type { RestaurantTheme } from "@/data/admin";
+import ColorWheelPicker from "@/components/ui/ColorWheelPicker";
 
 const inputStyle: React.CSSProperties = {
   width: "100%",
@@ -20,8 +21,6 @@ const inputStyle: React.CSSProperties = {
 };
 
 const card: React.CSSProperties = { background: "#fff", borderRadius: 18, padding: 22, boxShadow: "0 8px 24px rgba(23,19,28,.05)" };
-const PRIMARY = ["#F4682E", "#2A6FDB", "#1F8A5B", "#8A4FBE"];
-const SECONDARY = ["#F8964F", "#15100C", "#FBC02D", "#E7DFD9"];
 const FONTS = [
   { name: "Poppins", css: FONT_CSS.Poppins, hint: "Actuelle" },
   { name: "Playfair", css: FONT_CSS.Playfair, hint: "Serif élégant" },
@@ -34,33 +33,6 @@ const lockedField: React.CSSProperties = {
   color: "#9A9299",
   cursor: "not-allowed",
 };
-
-function Swatches({
-  list,
-  value,
-  onPick,
-  disabled = false,
-}: {
-  list: string[];
-  value: string;
-  onPick: (c: string) => void;
-  disabled?: boolean;
-}) {
-  return (
-    <div style={{ display: "flex", gap: 9, opacity: disabled ? 0.45 : 1 }}>
-      {list.map((c) => (
-        <button
-          key={c}
-          type="button"
-          onClick={() => onPick(c)}
-          disabled={disabled}
-          aria-label={`Choisir ${c}`}
-          style={{ width: 30, height: 30, borderRadius: 9, border: "none", cursor: disabled ? "not-allowed" : "pointer", background: c, boxShadow: value.toUpperCase() === c.toUpperCase() ? `0 0 0 2px #fff, 0 0 0 4px ${c}` : "none" }}
-        />
-      ))}
-    </div>
-  );
-}
 
 /**
  * Personnalisation de l'app client : nom du restaurant, couleurs, police,
@@ -171,13 +143,15 @@ export default function ThemeEditor({ initial }: { initial: RestaurantTheme }) {
 
           <div style={card}>
             <div style={{ font: "700 15px var(--font)", color: "#1A1520", marginBottom: 16 }}>Couleurs</div>
-            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 14 }}>
-              <span style={{ font: "500 13px var(--font)", color: "#5C5560" }}>Couleur primaire</span>
-              <Swatches list={PRIMARY} value={primary} onPick={setPrimary} disabled={locked} />
-            </div>
-            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-              <span style={{ font: "500 13px var(--font)", color: "#5C5560" }}>Couleur secondaire</span>
-              <Swatches list={SECONDARY} value={secondary} onPick={setSecondary} disabled={locked} />
+            <div style={{ display: "flex", gap: 20, flexWrap: "wrap", justifyContent: "space-around" }}>
+              <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 10 }}>
+                <span style={{ font: "600 13px var(--font)", color: "#5C5560" }}>Couleur primaire</span>
+                <ColorWheelPicker value={primary} onPick={setPrimary} disabled={locked} size={150} />
+              </div>
+              <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 10 }}>
+                <span style={{ font: "600 13px var(--font)", color: "#5C5560" }}>Couleur secondaire</span>
+                <ColorWheelPicker value={secondary} onPick={setSecondary} disabled={locked} size={150} />
+              </div>
             </div>
           </div>
 

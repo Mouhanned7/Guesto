@@ -153,6 +153,7 @@ export interface PlatformRestaurant {
   /** Liens publics proposés au client après paiement (notation). */
   googleMapsUrl: string;
   instagramUrl: string;
+  facebookUrl: string;
   plan: string | null;
   subscriptionStatus: string | null;
   tableCount: number;
@@ -180,7 +181,7 @@ export async function getAllRestaurants(): Promise<PlatformRestaurant[]> {
     // Requête séparée : ces colonnes n'existent qu'une fois
     // `supabase/restaurant-social-links.sql` exécuté. Isolée ainsi, leur
     // absence laisse le reste de l'écran fonctionner normalement.
-    supabase.from("restaurants").select("id, google_maps_url, instagram_url"),
+    supabase.from("restaurants").select("id, google_maps_url, instagram_url, facebook_url"),
   ]);
 
   if (restosRes.error)
@@ -190,7 +191,7 @@ export async function getAllRestaurants(): Promise<PlatformRestaurant[]> {
     (subsRes.data ?? []).map((s) => [s.restaurant_id, { plan: s.plan, status: s.status }]),
   );
   const linksByResto = new Map(
-    ((linksRes.data ?? []) as { id: string; google_maps_url: string | null; instagram_url: string | null }[]).map(
+    ((linksRes.data ?? []) as { id: string; google_maps_url: string | null; instagram_url: string | null; facebook_url: string | null }[]).map(
       (r) => [r.id, r],
     ),
   );
@@ -236,6 +237,7 @@ export async function getAllRestaurants(): Promise<PlatformRestaurant[]> {
     logoUrl: r.logo_url ?? "",
     googleMapsUrl: linksByResto.get(r.id)?.google_maps_url ?? "",
     instagramUrl: linksByResto.get(r.id)?.instagram_url ?? "",
+    facebookUrl: linksByResto.get(r.id)?.facebook_url ?? "",
     plan: subByResto.get(r.id)?.plan ?? null,
     subscriptionStatus: subByResto.get(r.id)?.status ?? null,
     tableCount: tableCount.get(r.id) ?? 0,

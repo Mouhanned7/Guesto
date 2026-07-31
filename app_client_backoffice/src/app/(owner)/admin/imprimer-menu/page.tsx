@@ -103,7 +103,7 @@ export default async function PrintMenuPage() {
           ))}
 
           <div style={{ textAlign: "center", font: "500 11px var(--font)", color: "#B0A8AE", marginTop: 30 }}>
-            Menu généré avec Guesto · guesto.tn
+            Menu généré avec Guesto · www.guesto-service.com
           </div>
         </div>
       </div>

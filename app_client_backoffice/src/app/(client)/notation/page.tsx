@@ -21,6 +21,7 @@ export default async function RatingPage() {
       restaurantName={restaurant.name}
       googleMapsUrl={restaurant.googleMapsUrl}
       instagramUrl={restaurant.instagramUrl}
+      facebookUrl={restaurant.facebookUrl}
     />
   );
 }

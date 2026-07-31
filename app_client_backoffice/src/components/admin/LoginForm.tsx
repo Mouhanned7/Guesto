@@ -2,7 +2,6 @@
 
 import { useActionState } from "react";
 import { colors } from "@/lib/theme";
-import { DEMO_HINT } from "@/lib/auth";
 import { login, type LoginState } from "@/lib/auth-actions";
 
 const fieldWrap: React.CSSProperties = {
@@ -49,8 +48,7 @@ export default function LoginForm() {
           type="email"
           autoComplete="email"
           required
-          defaultValue={DEMO_HINT.email}
-          placeholder="karim@lecanari.com"
+          placeholder="vous@exemple.com"
           style={input}
         />
       </div>
@@ -124,20 +122,6 @@ export default function LoginForm() {
       >
         {pending ? "Connexion…" : "Se connecter"}
       </button>
-
-      <div
-        style={{
-          marginTop: 18,
-          padding: "10px 14px",
-          borderRadius: 12,
-          background: "#F5F3F1",
-          font: "500 12px/1.5 var(--font)",
-          color: "#8A8288",
-          textAlign: "center",
-        }}
-      >
-        Démo · <b style={{ color: "#5C5560" }}>{DEMO_HINT.email}</b> / <b style={{ color: "#5C5560" }}>{DEMO_HINT.password}</b>
-      </div>
     </form>
   );
 }

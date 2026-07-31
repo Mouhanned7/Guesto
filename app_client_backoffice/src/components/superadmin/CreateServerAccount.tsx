@@ -49,7 +49,7 @@ export default function CreateServerAccount() {
           </div>
           <div>
             <span style={label}>E-MAIL DE CONNEXION *</span>
-            <input style={input} type="email" name="email" required placeholder="serveur@guesto.tn" autoComplete="off" />
+            <input style={input} type="email" name="email" required placeholder="serveur@guesto-service.com" autoComplete="off" />
           </div>
           <div>
             <span style={label}>MOT DE PASSE * (min. 6)</span>

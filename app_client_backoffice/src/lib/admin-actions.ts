@@ -6,6 +6,7 @@ import { createClient } from "@/lib/supabase/server";
 import { getOwner } from "@/data/admin";
 import { menuTag } from "@/data/categories";
 import { restaurantTag } from "@/data/restaurant";
+import { REMOTE_TABLE_LABEL } from "@/lib/qr-config";
 
 /**
  * Actions serveur du back-office owner. Toutes les écritures passent par le
@@ -120,16 +121,13 @@ export async function settleCashOrder(formData: FormData): Promise<void> {
 
 export async function createTable(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const label = String(formData.get("label") ?? "").trim();
-  const seats = Number(formData.get("seats") ?? 2);
   if (!label) return { error: "Le nom de la table est requis (ex. T7)." };
-  if (!Number.isInteger(seats) || seats < 1 || seats > 20)
-    return { error: "Nombre de places invalide (1 à 20)." };
 
   const supabase = await createClient();
   const owner = await getOwner();
   const { error } = await supabase
     .from("tables")
-    .insert({ restaurant_id: owner.restaurantId, label, seats });
+    .insert({ restaurant_id: owner.restaurantId, label });
   if (error)
     return {
       error: error.code === "23505" ? `La table « ${label} » existe déjà.` : error.message,
@@ -148,20 +146,17 @@ export async function createTableSeries(_prev: ActionState, formData: FormData):
   const prefix = String(formData.get("prefix") ?? "T").trim() || "T";
   const from = Number(formData.get("from") ?? 1);
   const to = Number(formData.get("to") ?? 1);
-  const seats = Number(formData.get("seats") ?? 2);
 
   if (!Number.isInteger(from) || !Number.isInteger(to) || from < 1 || to < from)
     return { error: "Plage invalide — le premier numéro doit être ≤ au dernier." };
   if (to - from + 1 > 50) return { error: "Maximum 50 tables par série." };
-  if (!Number.isInteger(seats) || seats < 1 || seats > 20)
-    return { error: "Nombre de places invalide (1 à 20)." };
 
   const supabase = await createClient();
   const owner = await getOwner();
 
   const rows = [];
   for (let n = from; n <= to; n++)
-    rows.push({ restaurant_id: owner.restaurantId, label: `${prefix}${n}`, seats });
+    rows.push({ restaurant_id: owner.restaurantId, label: `${prefix}${n}` });
 
   const { error } = await supabase
     .from("tables")
@@ -170,6 +165,26 @@ export async function createTableSeries(_prev: ActionState, formData: FormData):
 
   revalidatePath("/admin/tables");
   return { success: `Tables ${prefix}${from} → ${prefix}${to} créées — QR codes prêts.` };
+}
+
+/**
+ * Crée (si besoin) la table « Distant » — table virtuelle dont le lien de menu
+ * est partagé sans QR physique — puis ouvre la fenêtre de partage. Idempotent :
+ * si la table existe déjà, l'upsert est ignoré et on ouvre directement.
+ */
+export async function createRemoteTable(): Promise<void> {
+  const supabase = await createClient();
+  const owner = await getOwner();
+  const { error } = await supabase
+    .from("tables")
+    .upsert(
+      { restaurant_id: owner.restaurantId, label: REMOTE_TABLE_LABEL },
+      { onConflict: "restaurant_id,label", ignoreDuplicates: true },
+    );
+  if (error) throw new Error(`Création de la table distante impossible : ${error.message}`);
+
+  revalidatePath("/admin/tables");
+  redirect("/admin/tables?partage=1");
 }
 
 /** Réserve / libère une table (état manuel, indépendant des commandes). */
@@ -446,8 +461,14 @@ const urlsFrom = (values: FormDataEntryValue[]): string[] =>
   values.map((v) => String(v).trim()).filter(Boolean);
 
 /** Colonne SQL absente (ex. `videos` avant application du patch product-media.sql). */
+// Colonne absente (patch SQL non appliqué) : 42703 = Postgres, PGRST204 =
+// PostgREST (colonne inconnue du cache de schéma dans un payload d'update).
 const isUndefinedColumn = (e: { code?: string; message?: string } | null): boolean =>
-  !!e && (e.code === "42703" || /column .*videos.* does not exist/i.test(e.message ?? ""));
+  !!e &&
+  (e.code === "42703" ||
+    e.code === "PGRST204" ||
+    /column .* does not exist/i.test(e.message ?? "") ||
+    /could not find the .* column/i.test(e.message ?? ""));
 
 /**
  * Création / mise à jour d'un produit. Règle métier (CLAUDE.md) : un produit ne
@@ -578,6 +599,44 @@ export async function saveProduct(_prev: ActionState, formData: FormData): Promi
       ? `${done} ⚠ Vidéos multiples non enregistrées : exécutez le patch SQL supabase/product-media.sql, puis ré-enregistrez.`
       : done,
   };
+}
+
+/**
+ * Choisit LE produit promo « À la une » PAR DÉFAUT de l'app client (étoile sur
+ * la page Menu, produits en offre uniquement). Exclusif : étoiler un produit
+ * dé-étoile automatiquement l'ancien — l'index unique du patch
+ * supabase/offre-a-la-une.sql le garantit aussi en base.
+ */
+export async function setFeaturedProduct(formData: FormData): Promise<void> {
+  const id = String(formData.get("id") ?? "");
+  const featured = String(formData.get("featured") ?? "") === "true";
+  if (!id) return;
+
+  const supabase = await createClient();
+  const owner = await getOwner();
+
+  const { error: clearError } = await supabase
+    .from("products")
+    .update({ featured: false })
+    .eq("restaurant_id", owner.restaurantId)
+    .eq("featured", true);
+  if (isUndefinedColumn(clearError))
+    throw new Error(
+      "Sélection « À la une » indisponible : exécutez le patch SQL supabase/offre-a-la-une.sql dans Supabase, puis réessayez.",
+    );
+  if (clearError) throw new Error(`Sélection impossible : ${clearError.message}`);
+
+  if (featured) {
+    const { error } = await supabase
+      .from("products")
+      .update({ featured: true })
+      .eq("id", id)
+      .eq("restaurant_id", owner.restaurantId);
+    if (error) throw new Error(`Sélection impossible : ${error.message}`);
+  }
+
+  revalidatePath("/admin/menu");
+  updateTag(menuTag(owner.restaurantId));
 }
 
 export async function toggleProductAvailability(formData: FormData): Promise<void> {

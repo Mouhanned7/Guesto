@@ -17,6 +17,7 @@ export default function RatingView({
   restaurantName = "",
   googleMapsUrl = null,
   instagramUrl = null,
+  facebookUrl = null,
 }: {
   dishes: Dish[];
   orderId?: string | null;
@@ -25,6 +26,7 @@ export default function RatingView({
   /** Renseignés par l'équipe Guesto (superadmin) — masqués si absents. */
   googleMapsUrl?: string | null;
   instagramUrl?: string | null;
+  facebookUrl?: string | null;
 }) {
   const router = useRouter();
   const [restaurant, setRestaurant] = useState(5);
@@ -129,7 +131,7 @@ export default function RatingView({
               moment où lui demander un avis Google (référencement local) ou
               un abonnement Instagram a une chance d'aboutir.
               `noopener` : ces liens sortent vers un site tiers. */}
-          {(googleMapsUrl || instagramUrl) && (
+          {(googleMapsUrl || instagramUrl || facebookUrl) && (
             <div style={{ marginTop: 22 }}>
               <div style={{ font: "700 15px var(--font)", color: colors.ink }}>
                 Un dernier geste ?
@@ -170,6 +172,21 @@ export default function RatingView({
                         <rect x="3" y="3" width="18" height="18" rx="5.5" />
                         <circle cx="12" cy="12" r="4" />
                         <circle cx="17.4" cy="6.6" r="1.1" fill="#fff" stroke="none" />
+                      </svg>
+                    }
+                  />
+                )}
+                {facebookUrl && (
+                  <SocialLink
+                    href={facebookUrl}
+                    bg="#1877F2"
+                    color="#fff"
+                    border="transparent"
+                    label="Nous suivre sur Facebook"
+                    sub="Actualités, événements et promotions"
+                    icon={
+                      <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
+                        <path fill="#fff" d="M13.4 21v-8.2h2.8l.4-3.2h-3.2V7.5c0-.9.3-1.6 1.6-1.6h1.7V3.1c-.3 0-1.3-.1-2.5-.1-2.5 0-4.1 1.5-4.1 4.2v2.4H7.3v3.2h2.8V21h3.3Z" />
                       </svg>
                     }
                   />

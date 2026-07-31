@@ -28,6 +28,7 @@ export interface RestaurantInfo {
   /** Fiche Google du restaurant — proposée au client après le paiement. */
   googleMapsUrl: string | null;
   instagramUrl: string | null;
+  facebookUrl: string | null;
   /** Thème publié depuis le back-office (restaurants.theme) — repli Canari. */
   themePrimary: string;
   themeSecondary: string;
@@ -51,7 +52,7 @@ const SUMMARY_COLS =
 // patch n'est pas passé, la colonne n'existe pas et Postgres renvoie 42703 :
 // on relit alors sans ces colonnes plutôt que de faire tomber TOUTES les pages
 // de l'App Client pour deux liens optionnels.
-const SUMMARY_LINKS = "google_maps_url, instagram_url";
+const SUMMARY_LINKS = "google_maps_url, instagram_url, facebook_url";
 
 type RestaurantSummaryRow = {
   id: string;
@@ -69,6 +70,7 @@ type RestaurantSummaryRow = {
   /** Absents tant que `restaurant-social-links.sql` n'a pas été exécuté. */
   google_maps_url?: string | null;
   instagram_url?: string | null;
+  facebook_url?: string | null;
 };
 
 const fetchRestaurantSummary = (slug: string) =>
@@ -120,6 +122,7 @@ export const getRestaurant = cache(async (): Promise<RestaurantInfo> => {
     accentColor: data.accent_color,
     googleMapsUrl: data.google_maps_url ?? null,
     instagramUrl: data.instagram_url ?? null,
+    facebookUrl: data.facebook_url ?? null,
     themePrimary: theme.primary ?? data.accent_color ?? "#F4682E",
     themeSecondary: theme.secondary ?? "#F8964F",
     themeFont: theme.font ?? "Poppins",

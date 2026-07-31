@@ -145,7 +145,7 @@ function AssignTablesModal({
                     <span style={{ font: "700 14px var(--font)", color: "#1A1520" }}>{t.label}</span>
                   </span>
                   <span style={{ font: "500 10px var(--font)", color: takenLabel ? colors.amber : "#9A9299" }}>
-                    {takenLabel ? `→ ${takenLabel}` : `${t.seats} places`}
+                    {takenLabel ? `→ ${takenLabel}` : "Non assignée"}
                   </span>
                 </label>
               );

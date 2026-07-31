@@ -223,7 +223,17 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
               ),
             )
           else ...[
-            Expanded(child: _body(o)),
+            // Tirer vers le bas pour recharger la commande (le détail est un
+            // chargement ponctuel, pas un flux temps réel : sans cela, un
+            // changement fait ailleurs — client, cuisine — resterait invisible
+            // jusqu'à la réouverture de l'écran).
+            Expanded(
+              child: RefreshIndicator(
+                onRefresh: _load,
+                color: AppColors.brand,
+                child: _body(o),
+              ),
+            ),
             _actions(o),
           ],
         ],
@@ -281,6 +291,16 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
             ),
           ),
           if (o != null) StatusBadge(o.status),
+          const SizedBox(width: 10),
+          // Actualisation manuelle, en plus du tirer-pour-rafraîchir.
+          InkWell(
+            onTap: _load,
+            borderRadius: BorderRadius.circular(10),
+            child: const Padding(
+              padding: EdgeInsets.all(4),
+              child: Icon(Icons.refresh, size: 21, color: Colors.white),
+            ),
+          ),
         ],
       ),
     );
@@ -289,6 +309,9 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
   Widget _body(Order o) {
     final diners = o.byDiner;
     return ListView(
+      // Toujours scrollable, même quand le contenu tient à l'écran : sans
+      // cela le geste tirer-pour-rafraîchir ne se déclenche pas.
+      physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.fromLTRB(24, 16, 24, 16),
       children: [
         for (final (i, p) in o.participants.indexed) ...[

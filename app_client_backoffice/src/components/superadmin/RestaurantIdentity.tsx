@@ -4,12 +4,11 @@ import { useActionState, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { compressFileInput } from "@/lib/image-utils";
 import { updateRestaurantIdentity, type AccountState } from "@/lib/superadmin-actions";
+import ColorWheelPicker from "@/components/ui/ColorWheelPicker";
 
 const ACCENT = "#8A4FBE";
 const EMPTY: AccountState = {};
 
-const PRIMARY = ["#F4682E", "#2A6FDB", "#1F8A5B", "#8A4FBE", "#C4392B", "#1F8A7E"];
-const SECONDARY = ["#F8964F", "#15100C", "#FBC02D", "#E7DFD9", "#7048E8", "#1098AD"];
 const FONTS = ["Poppins", "Playfair", "Mono"];
 
 const input: React.CSSProperties = {
@@ -43,6 +42,7 @@ export default function RestaurantIdentity({
   logoUrl,
   googleMapsUrl = "",
   instagramUrl = "",
+  facebookUrl = "",
 }: {
   id: string;
   name: string;
@@ -52,6 +52,7 @@ export default function RestaurantIdentity({
   logoUrl: string;
   googleMapsUrl?: string;
   instagramUrl?: string;
+  facebookUrl?: string;
 }) {
   const [open, setOpen] = useState(false);
   const [state, action, pending] = useActionState(updateRestaurantIdentity, EMPTY);
@@ -112,12 +113,12 @@ export default function RestaurantIdentity({
 
           <div style={{ display: "flex", gap: 18, flexWrap: "wrap" }}>
             <div>
-              <span style={{ display: "block", font: "600 11px var(--font)", color: "#9A9299", marginBottom: 6 }}>COULEUR PRIMAIRE</span>
-              <Swatches list={PRIMARY} value={p} onPick={setP} />
+              <span style={{ display: "block", font: "600 11px var(--font)", color: "#9A9299", marginBottom: 6, textAlign: "center" }}>COULEUR PRIMAIRE</span>
+              <ColorWheelPicker value={p} onPick={setP} size={132} />
             </div>
             <div>
-              <span style={{ display: "block", font: "600 11px var(--font)", color: "#9A9299", marginBottom: 6 }}>SECONDAIRE</span>
-              <Swatches list={SECONDARY} value={s} onPick={setS} />
+              <span style={{ display: "block", font: "600 11px var(--font)", color: "#9A9299", marginBottom: 6, textAlign: "center" }}>SECONDAIRE</span>
+              <ColorWheelPicker value={s} onPick={setS} size={132} />
             </div>
           </div>
 
@@ -172,11 +173,18 @@ export default function RestaurantIdentity({
               placeholder="Fiche Google Maps — https://maps.app.goo.gl/…"
             />
             <input
-              style={input}
+              style={{ ...input, marginBottom: 8 }}
               name="instagramUrl"
               type="url"
               defaultValue={instagramUrl}
               placeholder="Instagram — https://instagram.com/…"
+            />
+            <input
+              style={input}
+              name="facebookUrl"
+              type="url"
+              defaultValue={facebookUrl}
+              placeholder="Facebook — https://facebook.com/…"
             />
           </div>
 
@@ -192,22 +200,6 @@ export default function RestaurantIdentity({
           {state.ok && <div style={{ font: "600 12px var(--font)", color: "#1F9D5B" }}>{state.ok}</div>}
         </form>
       )}
-    </div>
-  );
-}
-
-function Swatches({ list, value, onPick }: { list: string[]; value: string; onPick: (c: string) => void }) {
-  return (
-    <div style={{ display: "flex", gap: 7, flexWrap: "wrap" }}>
-      {list.map((c) => (
-        <button
-          key={c}
-          type="button"
-          onClick={() => onPick(c)}
-          aria-label={`Choisir ${c}`}
-          style={{ width: 28, height: 28, borderRadius: 8, border: "none", cursor: "pointer", background: c, boxShadow: value.toUpperCase() === c.toUpperCase() ? `0 0 0 2px #fff, 0 0 0 4px ${c}` : "none" }}
-        />
-      ))}
     </div>
   );
 }

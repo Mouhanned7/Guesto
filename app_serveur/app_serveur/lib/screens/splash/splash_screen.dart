@@ -43,17 +43,22 @@ class _SplashScreenState extends State<SplashScreen> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
+              // Logo Guesto officiel — cartouche blanc (logo noir sur fond
+              // blanc), zoom 1.5 pour compenser les marges du fichier source.
               Container(
                 width: 92,
                 height: 92,
                 decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.16),
+                  color: Colors.white,
                   borderRadius: BorderRadius.circular(AppRadii.xl),
                 ),
-                child: const Icon(
-                  Icons.restaurant_menu,
-                  color: Colors.white,
-                  size: 46,
+                clipBehavior: Clip.antiAlias,
+                child: Transform.scale(
+                  scale: 1.5,
+                  child: Image.asset(
+                    'assets/design/guesto_logo.png',
+                    fit: BoxFit.cover,
+                  ),
                 ),
               ),
               const SizedBox(height: 22),

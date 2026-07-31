@@ -3,7 +3,8 @@ import Link from "next/link";
 import RealtimeRefresher from "@/components/admin/RealtimeRefresher";
 import { colors } from "@/lib/theme";
 import { price } from "@/lib/format";
-import { getOwner, getDashboardStats, type StageTiming } from "@/data/admin";
+import ReviewsPanel from "@/components/admin/ReviewsPanel";
+import { getOwner, getDashboardStats, getAdminReviews, type StageTiming } from "@/data/admin";
 
 const card: React.CSSProperties = { background: "#fff", borderRadius: 18, boxShadow: "0 8px 24px rgba(23,19,28,.05)" };
 
@@ -13,7 +14,11 @@ export default async function DashboardPage({
   searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
 }) {
   const days = (await searchParams).periode === "30" ? 30 : 7;
-  const [owner, stats] = await Promise.all([getOwner(), getDashboardStats(days as 7 | 30)]);
+  const [owner, stats, reviews] = await Promise.all([
+    getOwner(),
+    getDashboardStats(days as 7 | 30),
+    getAdminReviews(),
+  ]);
   const live = stats.liveOrders.slice(0, 3);
 
   const split = stats.paymentSplit;
@@ -148,6 +153,10 @@ export default async function DashboardPage({
           L'étape la plus longue est mise en avant — c'est celle sur laquelle
           agir. */}
       <StageTimings timings={stats.stageTimings} days={days} />
+
+      {/* Tous les avis reçus : restaurant, service et plats — trois familles
+          issues de deux tables distinctes, jusqu'ici invisibles côté owner. */}
+      <ReviewsPanel data={reviews} />
     </div>
   );
 }

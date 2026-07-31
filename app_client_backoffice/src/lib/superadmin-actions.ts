@@ -127,6 +127,7 @@ export async function updateRestaurantIdentity(
   const logoUrl = String(formData.get("logoUrl") ?? "").trim();
   const googleMapsUrl = String(formData.get("googleMapsUrl") ?? "").trim();
   const instagramUrl = String(formData.get("instagramUrl") ?? "").trim();
+  const facebookUrl = String(formData.get("facebookUrl") ?? "").trim();
 
   if (!id) return { error: "Restaurant introuvable." };
   if (!name) return { error: "Le nom du restaurant est requis." };
@@ -134,7 +135,7 @@ export async function updateRestaurantIdentity(
     return { error: "Couleur invalide (format attendu : #RRGGBB)." };
   // Ces liens partent en clair vers le téléphone du client : on refuse tout ce
   // qui n'est pas http(s) (un `javascript:` collé ici serait un vecteur XSS).
-  for (const link of [googleMapsUrl, instagramUrl]) {
+  for (const link of [googleMapsUrl, instagramUrl, facebookUrl]) {
     if (link && !/^https?:\/\//i.test(link))
       return { error: "Les liens doivent commencer par http:// ou https://" };
   }
@@ -151,6 +152,7 @@ export async function updateRestaurantIdentity(
       // Liens proposés au client après le paiement. Vider le champ les retire.
       google_maps_url: googleMapsUrl || null,
       instagram_url: instagramUrl || null,
+      facebook_url: facebookUrl || null,
     })
     .eq("id", id)
     .select("slug")

@@ -102,9 +102,6 @@ export default function AddTableForm({ variant }: { variant: "button" | "tile" }
                 <label htmlFor="table-label" style={fieldLabel}>Nom de la table</label>
                 <input id="table-label" name="label" required placeholder="T7" style={input} />
 
-                <label htmlFor="table-seats" style={fieldLabel}>Nombre de places</label>
-                <input id="table-seats" name="seats" type="number" min={1} max={20} defaultValue={2} required style={input} />
-
                 {error && (
                   <div role="alert" style={{ marginTop: 14, padding: "10px 13px", borderRadius: 11, background: "#FDECEC", font: "500 12px var(--font)", color: colors.danger }}>
                     {error}
@@ -135,9 +132,6 @@ export default function AddTableForm({ variant }: { variant: "button" | "tile" }
                     <input id="serie-to" name="to" type="number" min={1} defaultValue={6} required style={input} />
                   </div>
                 </div>
-
-                <label htmlFor="serie-seats" style={fieldLabel}>Places par table</label>
-                <input id="serie-seats" name="seats" type="number" min={1} max={20} defaultValue={2} required style={input} />
 
                 <div style={{ font: "400 12px/1.5 var(--font)", color: "#9A9299", marginTop: 10 }}>
                   Les tables déjà existantes de la plage sont conservées telles quelles.

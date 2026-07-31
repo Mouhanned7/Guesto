@@ -2,7 +2,7 @@ import Link from "next/link";
 import { colors } from "@/lib/theme";
 import { price } from "@/lib/format";
 import { getAdminMenu, type AdminProduct } from "@/data/admin";
-import { toggleProductAvailability } from "@/lib/admin-actions";
+import { setFeaturedProduct, toggleProductAvailability } from "@/lib/admin-actions";
 import CategoryManager from "@/components/admin/CategoryManager";
 import ProductForm from "@/components/admin/ProductForm";
 
@@ -162,8 +162,31 @@ export default async function MenuPage({
                   </span>
                 </Link>
                 <div style={{ padding: 14 }}>
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "start" }}>
-                    <div style={{ font: "600 14px var(--font)", color: "#1A1520" }}>{p.name}</div>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "start", gap: 8 }}>
+                    <div style={{ font: "600 14px var(--font)", color: "#1A1520", flex: 1, minWidth: 0 }}>{p.name}</div>
+                    {/* Étoile (offres uniquement) : désigne LA promo « À la
+                        une » par défaut de l'app client — exclusive, la
+                        précédente se dé-étoile automatiquement. */}
+                    {isOffer(p) && (
+                      <form action={setFeaturedProduct} style={{ flex: "none" }}>
+                        <input type="hidden" name="id" value={p.id} />
+                        <input type="hidden" name="featured" value={p.featured ? "false" : "true"} />
+                        <button
+                          type="submit"
+                          title={
+                            p.featured
+                              ? "Promo « À la une » par défaut de l'app client — cliquer pour retirer"
+                              : "Mettre cette promo « À la une » par défaut dans l'app client"
+                          }
+                          aria-label={`Promotion par défaut : ${p.name}`}
+                          style={{ width: 26, height: 26, border: "none", background: "transparent", cursor: "pointer", padding: 0, display: "flex", alignItems: "center", justifyContent: "center" }}
+                        >
+                          <svg width="19" height="19" viewBox="0 0 24 24" fill={p.featured ? colors.brand : "none"} stroke={p.featured ? colors.brand : "#B0A8AE"} strokeWidth="1.8">
+                            <path d="M12 3l2.7 5.6 6.1.8-4.5 4.3 1.1 6.1L12 16.9l-5.4 2.9 1.1-6.1L3.2 9.4l6.1-.8z" />
+                          </svg>
+                        </button>
+                      </form>
+                    )}
                     {/* interrupteur actif/inactif — le produit reste en place, jamais supprimé */}
                     <form action={toggleProductAvailability}>
                       <input type="hidden" name="id" value={p.id} />
