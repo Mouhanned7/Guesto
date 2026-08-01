@@ -15,9 +15,12 @@ import { useToast } from "@/components/ui/Toast";
 export default function AddToCartButton({
   productId,
   productName,
+  flat = false,
 }: {
   productId: string;
   productName: string;
+  /** Ombre neutre (liste des favoris) au lieu du halo couleur de marque. */
+  flat?: boolean;
 }) {
   const [pending, start] = useTransition();
   const toast = useToast();
@@ -52,7 +55,7 @@ export default function AddToCartButton({
         alignItems: "center",
         justifyContent: "center",
         flex: "none",
-        boxShadow: "0 6px 14px color-mix(in srgb, var(--brand, #F4682E) 50%, transparent)",
+        boxShadow: flat ? "0 4px 10px rgba(0,0,0,.10)" : "0 6px 14px color-mix(in srgb, var(--brand, #F4682E) 50%, transparent)",
         transform: pending ? "scale(.86)" : "scale(1)",
         transition: "transform .12s ease",
         cursor: pending ? "default" : "pointer",

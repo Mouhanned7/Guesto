@@ -499,7 +499,11 @@ export default function ProductDetails({
                       src={m.src}
                       controls
                       playsInline
-                      preload="metadata"
+                      // La diapo ACTIVE bufferise en avance (« auto ») pour un
+                      // démarrage immédiat ; les autres ne chargent que leur
+                      // première image (« metadata ») — pas de bande passante
+                      // gaspillée sur des vidéos jamais regardées.
+                      preload={i === active ? "auto" : "metadata"}
                       style={{ maxWidth: "100%", maxHeight: "100%", borderRadius: 18 }}
                     />
                   )}
@@ -532,7 +536,10 @@ export default function ProductDetails({
                     <img loading="lazy" decoding="async" src={m.src} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
                   ) : (
                     <>
-                      <video src={m.src} muted style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+                      {/* Miniature : « metadata » = première image seulement,
+                          sinon le navigateur téléchargerait TOUTES les vidéos
+                          rien que pour la bande de vignettes. */}
+                      <video src={m.src} muted playsInline preload="metadata" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
                       <span style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", background: "rgba(0,0,0,.25)" }}>
                         <Icon name="play" size={15} color="#fff" />
                       </span>

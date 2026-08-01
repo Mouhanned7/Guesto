@@ -62,23 +62,32 @@ const NAV: { href: string; label: string; icon: ReactNode }[] = [
       </svg>
     ),
   },
+  {
+    href: "/superadmin/messages",
+    label: "Messages",
+    icon: (
+      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9">
+        <path d="M21 11.5a8.5 8.5 0 01-12.4 7.5L3 21l2-5.6A8.5 8.5 0 1121 11.5z" />
+      </svg>
+    ),
+  },
 ];
 
 function isActive(path: string, href: string): boolean {
   return href === "/superadmin" ? path === "/superadmin" : path.startsWith(href);
 }
 
-export default function SuperAdminSidebar({ admin }: { admin: { name: string; avatar: string } }) {
+export default function SuperAdminSidebar({ admin }: { admin: { name: string } }) {
   const path = usePathname();
 
   return (
     <div style={{ width: 248, background: "#17131C", display: "flex", flexDirection: "column", padding: "26px 16px", flex: "none" }}>
       <div style={{ display: "flex", alignItems: "center", gap: 11, padding: "0 10px 8px" }}>
-        {/* Logo Guesto officiel — cartouche blanc (le logo est noir sur blanc),
-            zoom 1.5 pour compenser les marges du fichier source. */}
+        {/* Icône Guesto (monogramme « g ») — le nom est déjà écrit à côté :
+            le wordmark complet ferait doublon et serait illisible à 38 px. */}
         <div style={{ width: 38, height: 38, borderRadius: 11, background: "#fff", overflow: "hidden", flex: "none" }}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/brand/guesto-logo.png" alt="Guesto" style={{ width: "100%", height: "100%", objectFit: "cover", transform: "scale(1.5)" }} />
+          <img src="/brand/guesto-icon.png" alt="Guesto" style={{ width: "100%", height: "100%", objectFit: "contain" }} />
         </div>
         <div>
           <span style={{ font: "800 21px var(--font)", color: "#fff" }}>Guesto</span>
@@ -116,8 +125,11 @@ export default function SuperAdminSidebar({ admin }: { admin: { name: string; av
       <div style={{ flex: 1 }} />
 
       <div style={{ display: "flex", alignItems: "center", gap: 11, padding: 12, borderRadius: 14, background: "#211B27" }}>
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={admin.avatar} alt={admin.name} style={{ width: 38, height: 38, borderRadius: 11, objectFit: "cover" }} />
+        {/* Identité de l'équipe : le LOGO GUESTO, pas une photo de compte. */}
+        <div style={{ width: 38, height: 38, borderRadius: 11, background: "#fff", flex: "none", display: "flex", alignItems: "center", justifyContent: "center", overflow: "hidden" }}>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/brand/guesto-icon.png" alt="Guesto" style={{ width: "100%", height: "100%", objectFit: "contain" }} />
+        </div>
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{ font: "600 13px var(--font)", color: "#fff" }}>{admin.name}</div>
           <div style={{ font: "500 11px var(--font)", color: "#8b8490" }}>Équipe Guesto</div>

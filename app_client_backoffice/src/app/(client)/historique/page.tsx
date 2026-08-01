@@ -39,7 +39,7 @@ export default async function HistoryPage() {
               <div style={{ textAlign: "right" }}>
                 <div style={{ font: "700 13px var(--font)", color: colors.ink }}>{price(h.total)}</div>
                 {h.status === "paid" ? (
-                  <div style={{ font: "600 12px var(--font)", color: "#1F8A5B", marginTop: 2 }}>+{h.pts} pts</div>
+                  <div style={{ font: "600 12px var(--font)", color: "#1F8A5B", marginTop: 2 }}>Payée ✓</div>
                 ) : (
                   <div style={{ font: "600 12px var(--font)", color: colors.brand, marginTop: 2 }}>Servie · à payer</div>
                 )}
@@ -68,7 +68,7 @@ export default async function HistoryPage() {
             </div>
             <div style={{ font: "400 14px var(--font)", color: colors.inkMute, marginBottom: 24, lineHeight: 1.5 }}>
               {currentUser.isGuest
-                ? "Connectez-vous avec Google pour retrouver vos achats et vos points."
+                ? "Connectez-vous avec Google pour retrouver vos achats."
                 : "Votre première commande apparaîtra ici."}
             </div>
             <Link

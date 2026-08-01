@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:app_serveur/data/server_repository.dart';
 import 'package:app_serveur/models/models.dart';
@@ -20,6 +22,10 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
   bool _loading = true;
   bool _acting = false;
 
+  /// Statut EN DIRECT : la commande peut avancer ailleurs (back-office,
+  /// collègue, paiement du client) pendant que cet écran est ouvert.
+  StreamSubscription<Order?>? _sub;
+
   static const _avatarColors = [
     AppColors.brand,
     AppColors.info,
@@ -29,9 +35,29 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
   @override
   void initState() {
     super.initState();
-    _load();
+    _sub = _repo.orderDetailStream(widget.orderId).listen(
+      (o) {
+        if (!mounted) return;
+        setState(() {
+          _order = o;
+          _loading = false;
+        });
+      },
+      onError: (_) {
+        if (mounted) setState(() => _loading = false);
+      },
+    );
   }
 
+  @override
+  void dispose() {
+    _sub?.cancel();
+    super.dispose();
+  }
+
+  /// Rechargement MANUEL (tirer pour rafraîchir / bouton) : le flux temps réel
+  /// couvre le cas normal, ceci rend la main quand le websocket est tombé
+  /// (veille du téléphone, wifi du restaurant, tunnel).
   Future<void> _load() async {
     try {
       final o = await _repo.orderDetail(widget.orderId);
@@ -223,10 +249,9 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
               ),
             )
           else ...[
-            // Tirer vers le bas pour recharger la commande (le détail est un
-            // chargement ponctuel, pas un flux temps réel : sans cela, un
-            // changement fait ailleurs — client, cuisine — resterait invisible
-            // jusqu'à la réouverture de l'écran).
+            // Le détail suit la commande en TEMPS RÉEL ; ce tirer-pour-
+            // rafraîchir reste le filet de sécurité quand le websocket est
+            // tombé sans prévenir.
             Expanded(
               child: RefreshIndicator(
                 onRefresh: _load,

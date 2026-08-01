@@ -71,24 +71,21 @@ export default async function WelcomePage() {
           zIndex: 6,
           alignSelf: "center",
           margin: "10px 0 4px",
-          padding: 7,
-          background: "rgba(255,255,255,.96)",
-          borderRadius: 18,
-          boxShadow: "0 10px 26px rgba(0,0,0,.45)",
         }}
       >
         {restaurant.hasLogo ? (
+          /* Logo affiché SANS cartouche blanc : les PNG détourés flottent
+             directement sur la photo d'accueil. */
           /* eslint-disable-next-line @next/next/no-img-element */
           <img
             src={restaurant.logo}
             alt={restaurant.name}
             style={{
-              width: 46,
-              height: 46,
+              width: 56,
+              height: 56,
               objectFit: "contain",
-              borderRadius: 12,
-              background: "#fff",
               display: "block",
+              filter: "drop-shadow(0 6px 14px rgba(0,0,0,.45))",
             }}
           />
         ) : (

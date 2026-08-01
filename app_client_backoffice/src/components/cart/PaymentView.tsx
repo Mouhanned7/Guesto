@@ -9,7 +9,7 @@ import BackButton from "@/components/navigation/BackButton";
 import Icon from "@/components/ui/Icon";
 import { recordPayment, type PaymentProvider } from "@/lib/payment-actions";
 import AccountPromptModal from "@/components/cart/AccountPromptModal";
-import ReviewModal from "@/components/cart/ReviewModal";
+import OrderLive from "@/components/cart/OrderLive";
 
 type Method = {
   id: PaymentProvider;
@@ -20,8 +20,6 @@ type Method = {
   disabled?: boolean;
 };
 
-type ReviewLine = { slug: string; name: string; image: string };
-
 export default function PaymentView({
   total = 0,
   itemCount = 0,
@@ -29,7 +27,6 @@ export default function PaymentView({
   points = 0,
   isGuest = true,
   orderId = null,
-  lines = [],
 }: {
   total?: number;
   itemCount?: number;
@@ -37,14 +34,12 @@ export default function PaymentView({
   points?: number;
   isGuest?: boolean;
   orderId?: string | null;
-  lines?: ReviewLine[];
 }) {
   const router = useRouter();
   const [selected, setSelected] = useState<PaymentProvider>("cash");
   const [error, setError] = useState<string | null>(null);
   const [paying, startPaying] = useTransition();
   const [showLogin, setShowLogin] = useState(false);
-  const [showReview, setShowReview] = useState(false);
 
   // 1 point = 0,01 TND → points nécessaires pour couvrir le total.
   const neededPoints = Math.round(total * 100);
@@ -83,13 +78,24 @@ export default function PaymentView({
     setError(null);
     startPaying(async () => {
       const res = await recordPayment(selected, total);
-      if (res.error) setError(res.error);
-      else setShowReview(true); // avis en pop-up sur cette même page
+      if (res.error) {
+        setError(res.error);
+        return;
+      }
+      // Retour au panier, qui affiche « le serveur arrive encaisser ». L'AVIS
+      // n'est PAS demandé ici : le paiement n'est qu'une DEMANDE tant que le
+      // serveur ne l'a pas confirmée. Il est proposé au passage en « payée »
+      // (cf. CartView) — au bon moment, et sans être balayé par la garde de
+      // cette page, qui redirige dès qu'un paiement est en attente.
+      router.push("/panier");
     });
   };
 
   return (
     <div style={{ position: "absolute", inset: 0, background: "linear-gradient(180deg,color-mix(in srgb, var(--brand, #F4682E) 24%, #fff) 0%,color-mix(in srgb, var(--brand, #F4682E) 12%, #fff) 17%,#F6F5F4 30%)" }}>
+      {/* Le serveur peut encaisser au comptoir pendant que cet écran est
+          ouvert : le statut suit en direct. */}
+      <OrderLive orderId={orderId} />
       <StatusBar />
 
       {/* header */}
@@ -170,14 +176,6 @@ export default function PaymentView({
         />
       )}
 
-      {showReview && (
-        <ReviewModal
-          products={lines}
-          orderId={orderId}
-          onClose={() => router.push("/menu")}
-          onDone={(pts) => router.push(`/menu?avis=1&pts=${pts}`)}
-        />
-      )}
     </div>
   );
 }

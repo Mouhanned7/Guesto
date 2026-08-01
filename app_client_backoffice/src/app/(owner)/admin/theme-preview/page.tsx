@@ -75,10 +75,12 @@ export default async function ThemePreviewPage({
 
           {/* brand row */}
           <div style={{ display: "flex", alignItems: "center", gap: 12, padding: "10px 24px 0" }}>
-            <div style={{ width: 44, height: 44, borderRadius: 13, display: "flex", alignItems: "center", justifyContent: "center", flex: "none", background: "#fff", boxShadow: "0 4px 12px rgba(0,0,0,.08)", overflow: "hidden" }}>
+            {/* Même rendu que l'app client : logo sans cartouche blanc,
+                « contain » pour les PNG détourés. */}
+            <div style={{ width: 44, height: 44, borderRadius: 13, display: "flex", alignItems: "center", justifyContent: "center", flex: "none", overflow: "hidden" }}>
               {logo ? (
                 /* eslint-disable-next-line @next/next/no-img-element */
-                <img src={logo} alt={name} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+                <img src={logo} alt={name} style={{ width: "100%", height: "100%", objectFit: "contain" }} />
               ) : (
                 <span style={{ font: `800 20px ${fontCss}`, color: primary }}>{initialLetter}</span>
               )}

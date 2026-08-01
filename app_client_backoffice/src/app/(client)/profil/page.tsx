@@ -24,9 +24,9 @@ export default async function ProfilePage() {
       <StatusBar />
 
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "14px 24px 0" }}>
-        <Link href="/menu" aria-label="Retour au menu" style={{ width: 44, height: 44, borderRadius: 13, background: "#fff", display: "flex", alignItems: "center", justifyContent: "center", boxShadow: "0 4px 12px rgba(0,0,0,.08)", overflow: "hidden" }}>
+        <Link href="/menu" aria-label="Retour au menu" style={{ width: 44, height: 44, borderRadius: 13, display: "flex", alignItems: "center", justifyContent: "center", overflow: "hidden" }}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={restaurant.logo} alt={restaurant.name} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+          <img src={restaurant.logo} alt={restaurant.name} style={{ width: "100%", height: "100%", objectFit: "contain" }} />
         </Link>
         <span style={{ font: "700 19px var(--font)", color: colors.ink }}>Profil</span>
         {/* espace symétrique au logo pour garder le titre centré */}
@@ -68,10 +68,10 @@ export default async function ProfilePage() {
             </div>
           </Link>
 
-          {/* jeux — accès rapide */}
-          <Link
-            href="/jeux"
-            style={{ display: "flex", alignItems: "center", gap: 14, marginTop: 14, background: "#17131C", borderRadius: 20, padding: "16px 18px", color: "#fff", boxShadow: "0 12px 28px rgba(23,19,28,.25)", position: "relative", overflow: "hidden" }}
+          {/* jeux — section en préparation : carte visible mais NON cliquable
+              (la route /jeux redirige de toute façon vers le menu). */}
+          <div
+            style={{ display: "flex", alignItems: "center", gap: 14, marginTop: 14, background: "#17131C", borderRadius: 20, padding: "16px 18px", color: "#fff", boxShadow: "0 12px 28px rgba(23,19,28,.25)", position: "relative", overflow: "hidden", opacity: 0.75 }}
           >
             {/* anneau discret, un seul accent — cohérent avec l'écran des jeux */}
             <div aria-hidden style={{ position: "absolute", right: -26, top: "50%", transform: "translateY(-50%)", width: 92, height: 92, borderRadius: "50%", background: "conic-gradient(rgba(255,255,255,.14) 0 90deg, rgba(255,255,255,.05) 90deg 200deg, rgba(255,255,255,.09) 200deg 300deg, #F4682E 300deg 360deg)" }} />
@@ -86,8 +86,10 @@ export default async function ProfilePage() {
               <div style={{ font: "700 16px var(--font)" }}>Jouer &amp; Gagner</div>
               <div style={{ font: "400 12px var(--font)", opacity: 0.75, marginTop: 2 }}>Points à gagner — bientôt disponible</div>
             </div>
-            <span style={{ position: "relative", font: "700 20px var(--font)", opacity: 0.85 }}>›</span>
-          </Link>
+            <span style={{ position: "relative", padding: "5px 11px", borderRadius: 999, background: "rgba(255,255,255,.16)", font: "700 10px var(--font)", letterSpacing: ".07em" }}>
+              BIENTÔT
+            </span>
+          </div>
 
           {/* visit history */}
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", margin: "24px 0 14px" }}>

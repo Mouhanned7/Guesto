@@ -4,6 +4,7 @@ import 'package:app_serveur/data/server_repository.dart';
 import 'package:app_serveur/models/models.dart';
 import 'package:app_serveur/widgets/widgets.dart';
 import 'package:app_serveur/screens/orders/order_detail_screen.dart';
+import 'package:app_serveur/data/push_service.dart';
 
 /// Onglet "Alertes" — notifications (maquette « notifications »).
 class NotificationsScreen extends StatefulWidget {
@@ -42,13 +43,25 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     });
   }
 
-  /// Ouvre la commande visée par la notification pour la confirmer sans détour.
-  void _openOrder(AppNotification n) {
-    if (!n.hasOrder) return;
-    Navigator.push(
-      context,
-      MaterialPageRoute(builder: (_) => OrderDetailScreen(orderId: n.orderId!)),
-    );
+  /// Ouvre l'écran VISÉ par la notification, sans détour : la commande à
+  /// confirmer, la conversation du message reçu, ou les invitations d'équipe.
+  void _open(AppNotification n) {
+    if (n.hasOrder) {
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => OrderDetailScreen(orderId: n.orderId!),
+        ),
+      );
+      return;
+    }
+    if (n.hasThread) {
+      PushService.openThread(n.threadId!);
+      return;
+    }
+    if (n.kind == NotifKind.invitation) {
+      Navigator.pushNamed(context, '/invitations');
+    }
   }
 
   @override
@@ -264,8 +277,9 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
       borderRadius: BorderRadius.circular(16),
       child: InkWell(
         borderRadius: BorderRadius.circular(16),
-        // La carte entière est cliquable quand une commande est visée.
-        onTap: n.hasOrder ? () => _openOrder(n) : null,
+        // La carte entière est cliquable dès que la notification mène quelque
+        // part (commande, conversation, invitation).
+        onTap: n.isActionable ? () => _open(n) : null,
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
           child: Column(
@@ -340,7 +354,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                     borderRadius: BorderRadius.circular(11),
                     child: InkWell(
                       borderRadius: BorderRadius.circular(11),
-                      onTap: () => _openOrder(n),
+                      onTap: () => _open(n),
                       child: const Padding(
                         padding: EdgeInsets.symmetric(vertical: 9),
                         child: Row(

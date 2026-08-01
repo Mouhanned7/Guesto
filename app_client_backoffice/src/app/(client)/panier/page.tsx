@@ -23,6 +23,9 @@ export default async function CartPage() {
       items={cart?.lines ?? []}
       logo={restaurant.logo}
       avatar={currentUser.avatar}
+      googleMapsUrl={restaurant.googleMapsUrl}
+      instagramUrl={restaurant.instagramUrl}
+      facebookUrl={restaurant.facebookUrl}
     />
   );
 }

@@ -12,11 +12,10 @@ export default function OwnerLoginPage() {
         <div style={{ position: "absolute", inset: 0, background: "linear-gradient(160deg, rgba(244,104,46,.55), rgba(23,19,28,.85))" }} />
         <div style={{ position: "relative", padding: 56, height: "100%", display: "flex", flexDirection: "column", justifyContent: "space-between", boxSizing: "border-box" }}>
           <div style={{ display: "flex", alignItems: "center", gap: 13 }}>
-            {/* Logo Guesto officiel — cartouche blanc, zoom 1.5 pour compenser
-                les marges du fichier source. */}
+            {/* Icône Guesto (monogramme « g ») — le nom est écrit à côté. */}
             <div style={{ width: 46, height: 46, borderRadius: 14, background: "#fff", overflow: "hidden", flex: "none" }}>
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src="/brand/guesto-logo.png" alt="Guesto" style={{ width: "100%", height: "100%", objectFit: "cover", transform: "scale(1.5)" }} />
+              <img src="/brand/guesto-icon.png" alt="Guesto" style={{ width: "100%", height: "100%", objectFit: "contain" }} />
             </div>
             <span style={{ font: "800 26px var(--font)", color: "#fff" }}>Guesto</span>
           </div>

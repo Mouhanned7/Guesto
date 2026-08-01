@@ -31,7 +31,8 @@ const toProduct = (row: FavRow): Product | null => {
     name: p.name,
     categorySlug: p.category_slug ?? "",
     price: Number(p.price),
-    rating: Number(p.avg_rating) || 4.5,
+    // Sans avis : 0 (étoiles vides) — pas de note fictive.
+    rating: Number(p.avg_rating) || 0,
     reviewCount: Number(p.review_count) || 0,
     image: toWebp(p.image_url ?? IMG.food1),
     description: "",

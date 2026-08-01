@@ -1001,6 +1001,8 @@ export interface RestaurantTheme {
   logoUrl: string;
   /** Arrière-plan de l'écran d'accueil client (bienvenue). */
   coverUrl: string;
+  /** Photos du profil public (galerie dédiée — restaurant-gallery.sql). */
+  gallery: string[];
   restaurantName: string;
   /** Identité figée après la 1re publication — seul le superadmin peut rouvrir. */
   locked: boolean;
@@ -1010,20 +1012,39 @@ export async function getRestaurantTheme(): Promise<RestaurantTheme> {
   const supabase = await createClient();
   const owner = await getOwner();
 
-  const { data } = await supabase
+  // `gallery` n'existe qu'après le patch restaurant-gallery.sql : lecture
+  // défensive — sans lui, on relit sans la colonne plutôt que d'échouer.
+  let { data } = await supabase
     .from("restaurants")
-    .select("name, accent_color, logo_url, cover_url, theme, theme_locked")
+    .select("name, accent_color, logo_url, cover_url, gallery, theme, theme_locked")
     .eq("id", owner.restaurantId)
-    .single();
+    .maybeSingle();
+  if (!data) {
+    ({ data } = await supabase
+      .from("restaurants")
+      .select("name, accent_color, logo_url, cover_url, theme, theme_locked")
+      .eq("id", owner.restaurantId)
+      .maybeSingle());
+  }
 
-  const theme = (data?.theme ?? {}) as { primary?: string; secondary?: string; font?: string };
+  const row = (data ?? {}) as {
+    name?: string;
+    accent_color?: string | null;
+    logo_url?: string | null;
+    cover_url?: string | null;
+    gallery?: string[] | null;
+    theme?: unknown;
+    theme_locked?: boolean | null;
+  };
+  const theme = (row.theme ?? {}) as { primary?: string; secondary?: string; font?: string };
   return {
-    primary: theme.primary ?? data?.accent_color ?? "#F4682E",
+    primary: theme.primary ?? row.accent_color ?? "#F4682E",
     secondary: theme.secondary ?? "#F8964F",
     font: theme.font ?? "Poppins",
-    logoUrl: data?.logo_url ?? "",
-    coverUrl: data?.cover_url ?? "",
-    restaurantName: data?.name ?? "",
-    locked: data?.theme_locked === true,
+    logoUrl: row.logo_url ?? "",
+    coverUrl: row.cover_url ?? "",
+    gallery: row.gallery ?? [],
+    restaurantName: row.name ?? "",
+    locked: row.theme_locked === true,
   };
 }

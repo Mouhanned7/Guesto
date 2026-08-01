@@ -7,6 +7,7 @@ import {
   type AccountState,
 } from "@/lib/superadmin-actions";
 import { copyText } from "@/lib/clipboard";
+import SubmitButton from "@/components/ui/SubmitButton";
 
 const ACCENT = "#8A4FBE";
 const EMPTY: AccountState = {};
@@ -177,23 +178,24 @@ export default function AccountCredentials({
           <form action={delAction}>
             <input type="hidden" name="userId" value={userId} />
             <input type="hidden" name="kind" value={kind} />
-            <button
-              type="submit"
-              disabled={delPending}
-              onClick={(e) => {
-                if (
-                  !window.confirm(
-                    kind === "restaurant"
-                      ? `Supprimer définitivement le restaurant « ${label} », son compte et toutes ses données (tables, menu, commandes) ?`
-                      : `Supprimer définitivement le compte serveur « ${label} » ?`,
-                  )
-                )
-                  e.preventDefault();
-              }}
-              style={{ width: "100%", height: 38, borderRadius: 10, border: "1px solid #D6454544", cursor: "pointer", background: "#fff", color: "#D64545", font: "600 12px var(--font)", opacity: delPending ? 0.6 : 1 }}
+            <SubmitButton
+              danger
+              confirmLabel="Supprimer définitivement"
+              pendingLabel="Suppression…"
+              confirmTitle={
+                kind === "restaurant"
+                  ? `Supprimer le restaurant « ${label} » ?`
+                  : `Supprimer le compte serveur « ${label} » ?`
+              }
+              confirm={
+                kind === "restaurant"
+                  ? "Le compte propriétaire, les tables, le menu et les commandes de ce restaurant seront supprimés définitivement. Les revenus déjà encaissés par la plateforme sont conservés. Cette action est IRRÉVERSIBLE."
+                  : "Le compte de ce serveur, ses liens avec les restaurants et son profil seront supprimés définitivement. Cette action est IRRÉVERSIBLE."
+              }
+              style={{ width: "100%", height: 38, borderRadius: 10, border: "1px solid #D6454544", background: "#fff", color: "#D64545", font: "600 12px var(--font)" }}
             >
-              {delPending ? "Suppression…" : "Supprimer ce compte"}
-            </button>
+              Supprimer ce compte
+            </SubmitButton>
             {del.error && <div style={{ font: "500 12px var(--font)", color: "#D64545", marginTop: 6 }}>{del.error}</div>}
           </form>
         </div>

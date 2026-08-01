@@ -5,6 +5,7 @@ import { colors } from "@/lib/theme";
 import { getAdminServers, getAdminTables, type AdminServer, type AdminTable } from "@/data/admin";
 import { getServerProfile } from "@/data/server-profile";
 import { assignTables, removeServerLink } from "@/lib/admin-actions";
+import SubmitButton from "@/components/ui/SubmitButton";
 
 export default async function ServersPage({
   searchParams,
@@ -76,9 +77,19 @@ export default async function ServersPage({
               )}
               <form action={removeServerLink} style={{ flex: 1, display: "flex" }}>
                 <input type="hidden" name="linkId" value={s.linkId} />
-                <button type="submit" style={{ flex: 1, height: 40, borderRadius: 11, border: `1px solid ${colors.danger}33`, cursor: "pointer", background: "#fff", color: colors.danger, font: "600 12px var(--font)" }}>
+                <SubmitButton
+                  danger
+                  confirmLabel={s.status === "actif" ? "Retirer" : "Annuler l'invitation"}
+                  confirmTitle={s.status === "actif" ? `Retirer ${s.name} de l'équipe ?` : `Annuler l'invitation de ${s.name} ?`}
+                  confirm={
+                    s.status === "actif"
+                      ? "Ce serveur ne recevra plus les commandes de vos tables et perdra l'accès à votre restaurant. Vous pourrez le réinviter avec son identifiant."
+                      : "L'invitation sera retirée. Vous pourrez en envoyer une nouvelle à tout moment."
+                  }
+                  style={{ flex: 1, height: 40, borderRadius: 11, border: `1px solid ${colors.danger}33`, background: "#fff", color: colors.danger, font: "600 12px var(--font)" }}
+                >
                   {s.status === "actif" ? "Retirer de l'équipe" : "Annuler l'invitation"}
-                </button>
+                </SubmitButton>
               </form>
             </div>
           </div>

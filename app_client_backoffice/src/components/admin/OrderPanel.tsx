@@ -3,6 +3,7 @@ import type { AdminOrderDetail, OrderStatus, PaymentStatus } from "@/data/admin"
 import { advanceOrder, cancelOrder, settleCashOrder } from "@/lib/admin-actions";
 import { colors } from "@/lib/theme";
 import { price } from "@/lib/format";
+import SubmitButton from "@/components/ui/SubmitButton";
 
 /** Couleurs des chips de statut de commande — partagées tables/dashboard. */
 export const ORDER_STATUS_COLORS: Record<OrderStatus, { bg: string; fg: string; dot: string }> = {
@@ -124,30 +125,43 @@ export default function OrderPanel({ detail, closeHref }: { detail: AdminOrderDe
             <form action={advanceOrder}>
               <input type="hidden" name="id" value={detail.id} />
               <input type="hidden" name="next" value="preparing" />
-              <button type="submit" style={{ ...actionBtn, background: colors.info, color: "#fff" }}>Lancer en préparation</button>
+              <SubmitButton pendingLabel="…" style={{ ...actionBtn, background: colors.info, color: "#fff" }}>Lancer en préparation</SubmitButton>
             </form>
           )}
           {detail.statusRaw === "preparing" && (
             <form action={advanceOrder}>
               <input type="hidden" name="id" value={detail.id} />
               <input type="hidden" name="next" value="served" />
-              <button type="submit" style={{ ...actionBtn, background: colors.success, color: "#fff" }}>Marquer servie</button>
+              <SubmitButton pendingLabel="…" style={{ ...actionBtn, background: colors.success, color: "#fff" }}>Marquer servie</SubmitButton>
             </form>
           )}
           {detail.statusRaw === "served" && (
             <form action={settleCashOrder}>
               <input type="hidden" name="id" value={detail.id} />
-              <button type="submit" style={{ ...actionBtn, background: colors.brand, color: "#fff", boxShadow: "0 10px 22px rgba(244,104,46,.3)" }}>
+              <SubmitButton
+                pendingLabel="Encaissement…"
+                confirmTitle="Confirmer l'encaissement ?"
+                confirm="La commande sera marquée PAYÉE et la table libérée. À valider seulement une fois l'argent reçu."
+                confirmLabel="Encaisser"
+                style={{ ...actionBtn, background: colors.brand, color: "#fff", boxShadow: "0 10px 22px rgba(244,104,46,.3)" }}
+              >
                 Encaisser en espèces
-              </button>
+              </SubmitButton>
             </form>
           )}
           {["pending_confirmation", "confirmed", "preparing"].includes(detail.statusRaw) && (
             <form action={cancelOrder}>
               <input type="hidden" name="id" value={detail.id} />
-              <button type="submit" style={{ ...actionBtn, background: "#fff", color: colors.danger, border: `1px solid ${colors.danger}44` }}>
+              <SubmitButton
+                danger
+                pendingLabel="Annulation…"
+                confirmTitle="Annuler cette commande ?"
+                confirm="Le client et le serveur en sont informés. Si la cuisine a déjà commencé, prévenez-la également."
+                confirmLabel="Annuler la commande"
+                style={{ ...actionBtn, background: "#fff", color: colors.danger, border: `1px solid ${colors.danger}44` }}
+              >
                 Annuler la commande
-              </button>
+              </SubmitButton>
             </form>
           )}
         </div>

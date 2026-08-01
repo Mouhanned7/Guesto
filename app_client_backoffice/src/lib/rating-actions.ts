@@ -33,7 +33,8 @@ async function recordServerRating(
   serviceStars: number,
   comment: string,
 ): Promise<void> {
-  if (!user || !orderId) return;
+  // Étoiles non choisies (0) : ne rien enregistrer — clamp() en ferait un 1★.
+  if (serviceStars < 1 || !user || !orderId) return;
   const { data: order } = await supabase
     .from("orders")
     .select("server_id")
@@ -56,7 +57,10 @@ export async function submitRating(
   serviceStars: number,
   comment: string,
   orderId?: string | null,
+  ambianceStars = 0,
 ): Promise<RatingResult> {
+  // Étoiles vides par défaut : refuser un envoi sans note choisie.
+  if (restaurantStars < 1) return { error: "Choisissez vos étoiles avant d'envoyer." };
   const supabase = await createClient();
 
   let {
@@ -100,6 +104,18 @@ export async function submitRating(
   // 2) Note service = note du serveur de la commande.
   await recordServerRating(supabase, restaurant.id, user, orderId, serviceStars, "");
 
+  // 3) Note ambiance — best-effort : ignorée tant que le patch
+  //    supabase/ambiance-rating.sql n'a pas ajouté la cible à l'enum.
+  if (ambianceStars >= 1) {
+    await supabase.from("ratings").insert({
+      restaurant_id: restaurant.id,
+      client_id: user?.id ?? null,
+      order_id: user ? (orderId ?? null) : null,
+      target: "ambiance",
+      rating: clamp(ambianceStars),
+    });
+  }
+
   // La note moyenne/le nb d'avis du résumé restaurant sont en cache Next.
   updateTag(restaurantTag(await scannedRestaurantSlug()));
 
@@ -116,6 +132,8 @@ export type ProductRatingInput = { slug: string; name: string; stars: number; co
 export type VisitReviewInput = {
   restaurant: { stars: number; comment: string };
   service: { stars: number; comment: string };
+  /** Optionnelle — enregistrée si notée (cf. supabase/ambiance-rating.sql). */
+  ambiance?: { stars: number; comment: string };
   products: ProductRatingInput[];
   orderId?: string | null;
 };
@@ -153,27 +171,44 @@ export async function submitVisitReview(input: VisitReviewInput): Promise<VisitR
     avatarUrl = profile?.avatar_url ?? null;
   }
 
-  // 1) Note restaurant (target='restaurant') — sa propre note, plus de moyenne.
-  const { error: ratingError } = await supabase.from("ratings").insert({
-    restaurant_id: restaurant.id,
-    client_id: user?.id ?? null,
-    order_id: user ? (input.orderId ?? null) : null,
-    target: "restaurant",
-    rating: clamp(input.restaurant.stars),
-    comment: input.restaurant.comment.trim() || null,
-  });
-  if (ratingError && ratingError.code !== "23505") {
-    if (!user)
-      return {
-        error:
-          "Avis invité non activé — exécutez supabase/guest-ratings.sql dans Supabase " +
-          `(détail : ${ratingError.message}).`,
-      };
-    return { error: `Envoi impossible : ${ratingError.message}` };
+  // 1) Note restaurant (target='restaurant') — sa propre note, plus de
+  //    moyenne. Ignorée si les étoiles n'ont pas été choisies (0) : clamp()
+  //    en ferait un 1★ silencieux.
+  if (input.restaurant.stars >= 1) {
+    const { error: ratingError } = await supabase.from("ratings").insert({
+      restaurant_id: restaurant.id,
+      client_id: user?.id ?? null,
+      order_id: user ? (input.orderId ?? null) : null,
+      target: "restaurant",
+      rating: clamp(input.restaurant.stars),
+      comment: input.restaurant.comment.trim() || null,
+    });
+    if (ratingError && ratingError.code !== "23505") {
+      if (!user)
+        return {
+          error:
+            "Avis invité non activé — exécutez supabase/guest-ratings.sql dans Supabase " +
+            `(détail : ${ratingError.message}).`,
+        };
+      return { error: `Envoi impossible : ${ratingError.message}` };
+    }
   }
 
   // 1bis) Note service = note du serveur de la commande (target='server').
   await recordServerRating(supabase, restaurant.id, user, input.orderId, input.service.stars, input.service.comment);
+
+  // 1ter) Note ambiance — best-effort : ignorée tant que le patch
+  //       supabase/ambiance-rating.sql n'a pas ajouté la cible à l'enum.
+  if (input.ambiance && input.ambiance.stars >= 1) {
+    await supabase.from("ratings").insert({
+      restaurant_id: restaurant.id,
+      client_id: user?.id ?? null,
+      order_id: user ? (input.orderId ?? null) : null,
+      target: "ambiance",
+      rating: clamp(input.ambiance.stars),
+      comment: input.ambiance.comment.trim() || null,
+    });
+  }
 
   // 2) Un avis par plat noté (resolution slug → product_id).
   const rated = input.products.filter((p) => p.stars > 0);

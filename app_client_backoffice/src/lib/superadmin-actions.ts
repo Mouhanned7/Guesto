@@ -548,6 +548,110 @@ export async function deleteAccount(
   return { ok: "Compte supprimé." };
 }
 
+// ---------------------------------------------------------------------------
+// Journal d'activité d'un restaurant
+// ---------------------------------------------------------------------------
+
+export type RestaurantLogEntry = {
+  /** ISO — trié du plus récent au plus ancien. */
+  at: string;
+  type: "order" | "payment" | "rating";
+  label: string;
+};
+
+const LOG_STATUS_FR: Record<string, string> = {
+  selection: "panier en cours",
+  pending_confirmation: "envoyée",
+  confirmed: "confirmée",
+  preparing: "en préparation",
+  served: "servie",
+  paid: "payée",
+  cancelled: "annulée",
+};
+
+/**
+ * Journal d'activité d'UN restaurant, agrégé à la demande depuis les tables
+ * existantes (commandes, paiements, avis) — aucune table d'audit à maintenir.
+ * Chargé au clic sur « Journal » dans la fiche restaurant du superadmin.
+ */
+export async function getRestaurantLog(
+  restaurantId: string,
+): Promise<{ error?: string; entries?: RestaurantLogEntry[] }> {
+  if (!restaurantId) return { error: "Restaurant introuvable." };
+  const supabase = await requireAdmin();
+
+  const [ordersRes, paymentsRes, ratingsRes] = await Promise.all([
+    supabase
+      .from("orders")
+      .select("order_number, status, total_amount, created_at, tables(label)")
+      .eq("restaurant_id", restaurantId)
+      .order("created_at", { ascending: false })
+      .limit(30),
+    supabase
+      .from("payments")
+      .select("amount, provider, state, created_at, orders!inner(restaurant_id, order_number)")
+      .eq("orders.restaurant_id", restaurantId)
+      .order("created_at", { ascending: false })
+      .limit(20),
+    supabase
+      .from("ratings")
+      .select("rating, target, created_at")
+      .eq("restaurant_id", restaurantId)
+      .order("created_at", { ascending: false })
+      .limit(15),
+  ]);
+  if (ordersRes.error)
+    return { error: `Chargement du journal impossible : ${ordersRes.error.message}` };
+
+  const dt = (v: number) => `${Number(v).toLocaleString("fr-FR", { minimumFractionDigits: 3 })} DT`;
+  const entries: RestaurantLogEntry[] = [];
+
+  type OrderRow = {
+    order_number: number | null;
+    status: string;
+    total_amount: number | string;
+    created_at: string;
+    tables: { label: string } | null;
+  };
+  for (const o of (ordersRes.data ?? []) as unknown as OrderRow[]) {
+    entries.push({
+      at: o.created_at,
+      type: "order",
+      label:
+        `Commande #${o.order_number ?? "—"} · Table ${o.tables?.label ?? "?"} · ` +
+        `${dt(Number(o.total_amount))} — ${LOG_STATUS_FR[o.status] ?? o.status}`,
+    });
+  }
+
+  type PaymentRow = {
+    amount: number | string;
+    provider: string;
+    state: string;
+    created_at: string;
+    orders: { order_number: number | null } | null;
+  };
+  for (const p of (paymentsRes.data ?? []) as unknown as PaymentRow[]) {
+    const state = p.state === "succeeded" ? "réussi" : p.state === "pending" ? "en attente" : p.state;
+    entries.push({
+      at: p.created_at,
+      type: "payment",
+      label: `Paiement ${p.provider} · ${dt(Number(p.amount))} — ${state} (commande #${p.orders?.order_number ?? "—"})`,
+    });
+  }
+
+  type RatingRow = { rating: number | string; target: string; created_at: string };
+  for (const r of (ratingsRes.data ?? []) as unknown as RatingRow[]) {
+    entries.push({
+      at: r.created_at,
+      type: "rating",
+      label: `Avis client · ${Number(r.rating)}★ (${r.target === "server" ? "service" : "restaurant"})`,
+    });
+  }
+
+  entries.sort((a, b) => (a.at < b.at ? 1 : -1));
+  return { entries: entries.slice(0, 50) };
+}
+
 /** Enregistre l'encaissement du mois : revenu plateforme `subscription`. */
 export async function recordSubscriptionPayment(formData: FormData): Promise<void> {
   const restaurantId = String(formData.get("restaurantId") ?? "");

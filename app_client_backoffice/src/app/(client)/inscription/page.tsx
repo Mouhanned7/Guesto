@@ -12,9 +12,9 @@ export default async function SignUpPage() {
       <StatusBar />
 
       <div style={{ textAlign: "center", padding: "18px 24px 0" }}>
-        <div style={{ width: 64, height: 64, borderRadius: 18, background: "#1f1f1f", display: "flex", alignItems: "center", justifyContent: "center", margin: "0 auto", boxShadow: "0 10px 24px rgba(0,0,0,.18)", overflow: "hidden" }}>
+        <div style={{ width: 64, height: 64, display: "flex", alignItems: "center", justifyContent: "center", margin: "0 auto" }}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={restaurant.logo} alt={restaurant.name} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+          <img src={restaurant.logo} alt={restaurant.name} style={{ width: "100%", height: "100%", objectFit: "contain", filter: "drop-shadow(0 8px 18px rgba(0,0,0,.16))" }} />
         </div>
         <div style={{ font: "800 24px var(--font)", color: colors.ink, marginTop: 14 }}>Créer un compte</div>
         <div style={{ font: "400 13px var(--font)", color: colors.inkMute, marginTop: 4 }}>Rejoignez {restaurant.name} — points de fidélité bientôt disponibles</div>

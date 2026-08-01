@@ -1,7 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:onesignal_flutter/onesignal_flutter.dart';
 
+import 'package:app_serveur/data/server_repository.dart';
 import 'package:app_serveur/data/session.dart';
+import 'package:app_serveur/screens/messages/chat_screen.dart';
 import 'package:app_serveur/screens/orders/order_detail_screen.dart';
 
 /// Notifications push de l'App Serveur (OneSignal).
@@ -38,6 +42,8 @@ class PushService {
   /// le clic est alors traité avant que le navigateur n'existe. On mémorise la
   /// cible, et [consumePendingOrder] l'ouvre une fois l'interface montée.
   static String? _pendingOrderId;
+  static String? _pendingThreadId;
+  static String? _pendingRoute;
 
   /// À appeler une fois au démarrage (après Supabase.initialize).
   static Future<void> init() async {
@@ -48,13 +54,33 @@ class PushService {
       // La permission est demandée à la connexion (cf. [linkCurrentUser]) :
       // au tout premier lancement, l'écran de login n'a encore rien à notifier.
       OneSignal.Notifications.addClickListener((event) {
-        final data = event.notification.additionalData;
-        final orderId = data?['order_id'];
-        debugPrint('Push ouvert : $data');
-        if (orderId is String && orderId.isNotEmpty) openOrder(orderId);
+        debugPrint('Push ouvert : ${event.notification.additionalData}');
+        openFrom(event.notification.additionalData);
       });
     } catch (e) {
       debugPrint('OneSignal indisponible : $e');
+    }
+  }
+
+  /// Route le clic sur une notification vers L'ÉCRAN CONCERNÉ — ouvrir l'app
+  /// sur son écran d'accueil obligerait le serveur à retrouver lui-même la
+  /// commande, le message ou l'invitation dont on vient de le prévenir.
+  ///
+  ///   commande    → détail de la commande (confirmation sur place) ;
+  ///   message     → conversation du fil visé ;
+  ///   invitation  → écran des invitations d'équipe.
+  static void openFrom(Map<String, dynamic>? data) {
+    if (data == null) return;
+    final orderId = data['order_id'];
+    final threadId = data['thread_id'];
+    final kind = data['kind'];
+
+    if (orderId is String && orderId.isNotEmpty) {
+      openOrder(orderId);
+    } else if (threadId is String && threadId.isNotEmpty) {
+      openThread(threadId);
+    } else if (kind == 'invitation') {
+      _openRoute('/invitations');
     }
   }
 
@@ -73,13 +99,59 @@ class PushService {
     );
   }
 
-  /// À appeler quand l'espace de travail est affiché : ouvre la commande mise
-  /// en attente par un clic reçu trop tôt.
+  /// Ouvre la CONVERSATION visée. Le fil est rechargé depuis Supabase : la
+  /// notification ne transporte que son identifiant.
+  static Future<void> openThread(String threadId) async {
+    final nav = navigatorKey.currentState;
+    if (nav == null) {
+      _pendingThreadId = threadId;
+      return;
+    }
+    try {
+      final threads = await ServerRepo.instance.chatThreads();
+      final thread = threads.where((t) => t.id == threadId).firstOrNull;
+      if (thread == null) {
+        // Fil introuvable (droits, suppression) : l'onglet Messages reste utile.
+        nav.pushNamed('/messages');
+        return;
+      }
+      nav.push(MaterialPageRoute(builder: (_) => ChatScreen(thread: thread)));
+    } catch (e) {
+      debugPrint('Ouverture du fil impossible : $e');
+      nav.pushNamed('/messages');
+    }
+  }
+
+  static void _openRoute(String route) {
+    final nav = navigatorKey.currentState;
+    if (nav == null) {
+      _pendingRoute = route;
+      return;
+    }
+    nav.pushNamed(route);
+  }
+
+  /// À appeler quand l'espace de travail est affiché : ouvre la cible mise en
+  /// attente par un clic reçu avant que l'interface n'existe (app réveillée
+  /// depuis un état fermé).
   static void consumePendingOrder() {
     final id = _pendingOrderId;
-    if (id == null) return;
-    _pendingOrderId = null;
-    openOrder(id);
+    if (id != null) {
+      _pendingOrderId = null;
+      openOrder(id);
+      return;
+    }
+    final thread = _pendingThreadId;
+    if (thread != null) {
+      _pendingThreadId = null;
+      unawaited(openThread(thread));
+      return;
+    }
+    final route = _pendingRoute;
+    if (route != null) {
+      _pendingRoute = null;
+      _openRoute(route);
+    }
   }
 
   /// Rattache l'appareil au serveur connecté : l'Edge Function cible les

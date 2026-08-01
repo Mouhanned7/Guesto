@@ -7,14 +7,27 @@ import Icon from "@/components/ui/Icon";
 export default function BackButton({
   size = 44,
   radius = 13,
+  fallback = "/menu",
 }: {
   size?: number;
   radius?: number;
+  /** Destination quand il n'y a PAS d'historique à remonter (écran ouvert
+   *  directement : QR, lien partagé, rechargement) — `router.back()` ne
+   *  ferait alors rien du tout. */
+  fallback?: string;
 }) {
   const router = useRouter();
+  const goBack = () => {
+    // `history.length <= 1` : cet onglet n'a pas d'entrée précédente.
+    if (typeof window !== "undefined" && window.history.length <= 1) {
+      router.push(fallback);
+      return;
+    }
+    router.back();
+  };
   return (
     <button
-      onClick={() => router.back()}
+      onClick={goBack}
       style={{
         width: size,
         height: size,

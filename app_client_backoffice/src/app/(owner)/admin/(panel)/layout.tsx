@@ -3,6 +3,7 @@ import AdminSidebar from "@/components/admin/AdminSidebar";
 import AdminShellFrame from "@/components/admin/AdminShellFrame";
 import AdminSearch from "@/components/admin/AdminSearch";
 import AdminNotifications from "@/components/admin/AdminNotifications";
+import RestaurantMark from "@/components/admin/RestaurantMark";
 import OneSignalProvider, { PushOptIn } from "@/components/push/OneSignalProvider";
 import { getOwner } from "@/data/admin";
 import { getNotificationsInit } from "@/data/admin-notifications";
@@ -36,7 +37,7 @@ export default async function PanelLayout({ children }: { children: React.ReactN
     <AdminShellFrame
       title={owner.restaurantName}
       subtitle={today}
-      sidebar={<AdminSidebar owner={{ name: owner.name, role: owner.role, avatar: owner.avatar }} />}
+      sidebar={<AdminSidebar owner={{ name: owner.name, role: owner.role, logo: owner.restaurantLogo }} />}
       headerRight={
         <>
           {/* Push : l'owner est alerté même onglet fermé (commande confirmée…). */}
@@ -53,8 +54,8 @@ export default async function PanelLayout({ children }: { children: React.ReactN
             initial={notif.notifications}
             tables={notif.tables}
           />
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={owner.avatar} alt={owner.name} style={{ width: 42, height: 42, borderRadius: 12, objectFit: "cover", flex: "none" }} />
+          {/* Identité affichée : le LOGO DU RESTAURANT (pas une photo de compte). */}
+          <RestaurantMark logo={owner.restaurantLogo} name={owner.restaurantName} size={42} radius={12} />
         </>
       }
     >

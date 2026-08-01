@@ -4,8 +4,11 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 import { logout } from "@/lib/auth-actions";
+import RestaurantMark from "@/components/admin/RestaurantMark";
 
-export type SidebarOwner = { name: string; role: string; avatar: string };
+/** `logo` : logo du RESTAURANT — l'identité affichée au propriétaire est
+ *  celle de son établissement, pas une photo de compte. */
+export type SidebarOwner = { name: string; role: string; logo: string };
 
 const NAV: { href: string; label: string; icon: ReactNode; badge?: string }[] = [
   {
@@ -97,11 +100,11 @@ export default function AdminSidebar({ owner }: { owner: SidebarOwner }) {
   return (
     <div style={{ width: 248, background: "#17131C", display: "flex", flexDirection: "column", padding: "26px 16px", flex: "none" }}>
       <div style={{ display: "flex", alignItems: "center", gap: 11, padding: "0 10px 8px" }}>
-        {/* Logo Guesto officiel — cartouche blanc (le logo est noir sur blanc),
-            zoom 1.5 pour compenser les marges du fichier source. */}
+        {/* Icône Guesto (monogramme « g ») — le nom est déjà écrit à côté :
+            le wordmark complet ferait doublon et serait illisible à 38 px. */}
         <div style={{ width: 38, height: 38, borderRadius: 11, background: "#fff", overflow: "hidden", flex: "none" }}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/brand/guesto-logo.png" alt="Guesto" style={{ width: "100%", height: "100%", objectFit: "cover", transform: "scale(1.5)" }} />
+          <img src="/brand/guesto-icon.png" alt="Guesto" style={{ width: "100%", height: "100%", objectFit: "contain" }} />
         </div>
         <span style={{ font: "800 21px var(--font)", color: "#fff" }}>Guesto</span>
       </div>
@@ -168,8 +171,7 @@ export default function AdminSidebar({ owner }: { owner: SidebarOwner }) {
       <div style={{ flex: 1 }} />
 
       <div style={{ display: "flex", alignItems: "center", gap: 11, padding: 12, borderRadius: 14, background: "#211B27" }}>
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={owner.avatar} alt={owner.name} style={{ width: 38, height: 38, borderRadius: 11, objectFit: "cover" }} />
+        <RestaurantMark logo={owner.logo} name={owner.name} size={38} radius={11} />
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{ font: "600 13px var(--font)", color: "#fff" }}>{owner.name}</div>
           <div style={{ font: "500 11px var(--font)", color: "#8b8490" }}>{owner.role}</div>

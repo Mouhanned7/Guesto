@@ -378,6 +378,12 @@ class ServerRepo {
   /// Flux temps réel du plan de salle (occupation dérivée des commandes).
   Stream<List<TableModel>> tablesStream() => _liveStream(tables);
 
+  /// Flux temps réel d'UNE commande (écran de détail) : le statut suit les
+  /// avancements faits ailleurs — back-office, autre serveur, paiement du
+  /// client — sans que le serveur ait à quitter l'écran.
+  Stream<Order?> orderDetailStream(String orderId) =>
+      _liveStream(() => orderDetail(orderId));
+
   /// Rechargements en attente de chaque flux live actuellement écouté.
   ///
   /// Le websocket Realtime peut tomber sans prévenir — wifi du restaurant,
@@ -808,6 +814,7 @@ class ServerRepo {
         },
         unread: !((n['is_read'] ?? false) as bool),
         orderId: meta['order_id'] as String?,
+        threadId: meta['thread_id'] as String?,
       );
     }).toList();
   }

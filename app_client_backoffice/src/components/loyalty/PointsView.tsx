@@ -26,16 +26,18 @@ export default function PointsView({
   return (
     <div style={{ position: "absolute", inset: 0, background: PAGE_BG }}>
       <StatusBar />
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "14px 24px 0" }}>
-        <BackButton size={40} />
+      {/* `zIndex` : le bloc central ci-dessous est en `inset: 0` et recouvrait
+          cet en-tête — le bouton retour ne recevait plus aucun clic. */}
+      <div style={{ position: "relative", zIndex: 2, display: "flex", alignItems: "center", justifyContent: "space-between", padding: "14px 24px 0" }}>
+        <BackButton size={40} fallback="/profil" />
         <span style={{ font: "700 19px var(--font)", color: colors.ink }}>Mes points</span>
-        <Link href="/menu" aria-label="Menu" style={{ width: 40, height: 40, borderRadius: 13, background: "#fff", display: "flex", alignItems: "center", justifyContent: "center", boxShadow: "0 4px 12px rgba(0,0,0,.08)", overflow: "hidden" }}>
+        <Link href="/menu" aria-label="Menu" style={{ width: 40, height: 40, borderRadius: 13, display: "flex", alignItems: "center", justifyContent: "center", overflow: "hidden" }}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={logo} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+          <img src={logo} alt="" style={{ width: "100%", height: "100%", objectFit: "contain" }} />
         </Link>
       </div>
 
-      <div style={{ position: "absolute", inset: 0, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", padding: "0 34px", textAlign: "center" }}>
+      <div style={{ position: "absolute", inset: 0, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", padding: "0 34px", textAlign: "center", pointerEvents: "none" }}>
         <div style={{ width: 92, height: 92, borderRadius: "50%", background: gradients.brand, display: "flex", alignItems: "center", justifyContent: "center", boxShadow: `0 14px 30px ${BRAND_SHADOW(34)}` }}>
           <span style={{ fontSize: 44 }}>🎁</span>
         </div>
@@ -49,9 +51,11 @@ export default function PointsView({
           Cumulez des points à chaque commande et convertissez-les en réductions —
           le programme arrive très bientôt.
         </div>
+        {/* Le conteneur ne capte pas les clics (voir plus haut) : on les
+            réactive sur le seul élément interactif. */}
         <Link
           href="/menu"
-          style={{ marginTop: 24, height: 54, padding: "0 34px", borderRadius: 27, background: colors.brand, color: "#fff", font: "700 15px var(--font)", display: "flex", alignItems: "center", justifyContent: "center", boxShadow: `0 10px 24px ${BRAND_SHADOW(35)}` }}
+          style={{ marginTop: 24, height: 54, padding: "0 34px", borderRadius: 27, background: colors.brand, color: "#fff", font: "700 15px var(--font)", display: "flex", alignItems: "center", justifyContent: "center", boxShadow: `0 10px 24px ${BRAND_SHADOW(35)}`, pointerEvents: "auto" }}
         >
           Retour au menu
         </Link>

@@ -666,7 +666,13 @@ export async function toggleProductAvailability(formData: FormData): Promise<voi
   updateTag(menuTag(owner.restaurantId));
 }
 
-/** Supprime le produit ; s'il figure dans des commandes, on le retire du menu. */
+/**
+ * Supprime le produit. L'historique des commandes n'en dépend pas
+ * (snapshots dans order_items + FK « set null », cf.
+ * supabase/cascade-deletes.sql). Tant que ce patch n'est pas exécuté, la
+ * suppression d'un produit déjà commandé échoue en silence : repli = retrait
+ * du menu (is_available=false).
+ */
 export async function deleteProduct(formData: FormData): Promise<void> {
   const id = String(formData.get("id") ?? "");
   if (!id) return;
@@ -691,6 +697,61 @@ export async function deleteProduct(formData: FormData): Promise<void> {
   // modification du menu doit révoquer le tag pour être visible immédiatement.
   updateTag(menuTag(owner.restaurantId));
   redirect("/admin/menu");
+}
+
+// ---------------------------------------------------------------------------
+// Photos du profil restaurant (galerie dédiée, indépendante des produits)
+// ---------------------------------------------------------------------------
+
+/**
+ * Publie la galerie du PROFIL restaurant (salle, ambiance, plats signature…),
+ * affichée dans l'App Client au tap sur le logo. Indépendante du verrou
+ * d'identité : le restaurant peut rafraîchir ses photos à tout moment.
+ * `keepUrl` = photos conservées (ordre inclus) ; `photoFiles` = ajouts.
+ */
+export async function saveRestaurantGallery(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const keep = urlsFrom(formData.getAll("keepUrl"));
+  const files = filesFrom(formData.getAll("photoFiles"));
+  if (keep.length + files.length > 12) return { error: "12 photos maximum." };
+
+  const supabase = await createClient();
+  const owner = await getOwner();
+
+  const uploaded: string[] = [];
+  for (const f of files) {
+    if (f.size > 4 * 1024 * 1024) return { error: "Une photo dépasse la limite de 4 Mo." };
+    const ext = (f.name.split(".").pop() || "jpg").toLowerCase();
+    const path = `${owner.restaurantId}/galerie-${Date.now()}-${Math.random()
+      .toString(36)
+      .slice(2, 8)}.${ext}`;
+    const { error: upError } = await supabase.storage
+      .from("restaurant-media")
+      .upload(path, f, { contentType: f.type || "image/jpeg" });
+    if (upError) return { error: `Upload d'une photo impossible : ${upError.message}` };
+    uploaded.push(supabase.storage.from("restaurant-media").getPublicUrl(path).data.publicUrl);
+  }
+
+  const { data: updated, error } = await supabase
+    .from("restaurants")
+    .update({ gallery: [...keep, ...uploaded] })
+    .eq("id", owner.restaurantId)
+    .select("slug")
+    .maybeSingle();
+  if (error) {
+    return {
+      error: isUndefinedColumn(error)
+        ? "Galerie non activée en base — exécutez supabase/restaurant-gallery.sql dans Supabase, puis réessayez."
+        : `Enregistrement impossible : ${error.message}`,
+    };
+  }
+
+  revalidatePath("/admin/theme");
+  // Le profil public lit la galerie via le résumé en cache → révocation.
+  if (updated?.slug) updateTag(restaurantTag(updated.slug));
+  return { success: "Photos du restaurant publiées — visibles sur le profil client." };
 }
 
 // ---------------------------------------------------------------------------

@@ -20,11 +20,9 @@ export default async function PaymentPage() {
   }
   const total = (cart?.lines ?? []).reduce((s, l) => s + l.price * l.qty, 0);
   const itemCount = (cart?.lines ?? []).reduce((s, l) => s + l.qty, 0);
-  // Plats notables dans le pop-up d'avis (ceux liés à un produit du menu).
-  const lines = (cart?.lines ?? [])
-    .filter((l) => l.slug)
-    .map((l) => ({ slug: l.slug as string, name: l.name, image: l.image }));
 
+  // L'avis n'est plus demandé ici : il est proposé depuis le panier une fois
+  // que le SERVEUR a confirmé l'encaissement (cf. CartView).
   return (
     <PaymentView
       total={total}
@@ -33,7 +31,6 @@ export default async function PaymentPage() {
       points={currentUser.points}
       isGuest={currentUser.isGuest}
       orderId={cart?.orderId ?? null}
-      lines={lines}
     />
   );
 }

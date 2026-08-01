@@ -38,19 +38,31 @@ export async function GET(request: NextRequest) {
   const supabase = await createClient();
   const { data, error } = await supabase.auth.exchangeCodeForSession(code);
   if (error) {
-    // « PKCE code verifier not found » : le cookie verifier a été posé sur
-    // l'ADRESSE qui a lancé la connexion, mais le retour a atterri ici, sur
-    // une adresse différente (IP LAN vs localhost, http vs https, avec/sans
-    // www…) — Supabase retombe sur le Site URL quand l'adresse de départ
-    // n'est pas déclarée dans ses Redirect URLs. Le message brut en anglais
-    // n'oriente pas vers la vraie correction : on le remplace.
+    // « PKCE code verifier not found » : le cookie verifier posé au départ de
+    // la connexion est introuvable au retour. Deux cas très différents — on
+    // les distingue en inspectant les cookies reçus, et on nomme l'adresse
+    // d'atterrissage pour rendre le diagnostic vérifiable d'un coup d'œil.
     if (/code verifier/i.test(error.message)) {
+      const host = new URL(request.url).host;
+      const hasVerifier = request.cookies
+        .getAll()
+        .some((c) => c.name.startsWith("sb-") && c.name.includes("code-verifier"));
+
+      if (!hasVerifier) {
+        return fail(
+          `Le retour Google est arrivé sur « ${host} » mais le cookie de départ ` +
+            "n'y est pas. Causes possibles : la connexion a été lancée depuis une " +
+            "AUTRE adresse (localhost vs IP vs domaine — utilisez la même de bout " +
+            "en bout et vérifiez qu'elle figure dans les Redirect URLs Supabase), " +
+            "navigation privée qui a jeté le cookie, ou app installée sur iPhone " +
+            "(ouvrez plutôt le site dans Safari pour vous connecter).",
+        );
+      }
+      // Cookie présent mais échange refusé : le code a déjà été consommé
+      // (page de retour rechargée, double clic, préchargement du lien).
       return fail(
-        "La connexion a démarré depuis une autre adresse que celle-ci " +
-          "(IP réseau vs localhost, http vs https, avec/sans www). " +
-          "Ajoutez l'adresse affichée dans le navigateur AVANT le clic sur " +
-          "« Continuer avec Google », suivie de /**, aux Redirect URLs de " +
-          "Supabase (Authentication → URL Configuration), puis réessayez.",
+        "Ce lien de retour a déjà été utilisé (page rechargée ou double clic). " +
+          "Relancez une connexion complète depuis « Continuer avec Google ».",
       );
     }
     return fail(error.message);

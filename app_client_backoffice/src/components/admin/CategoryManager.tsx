@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { colors } from "@/lib/theme";
+import SubmitButton from "@/components/ui/SubmitButton";
 import { deleteCategory, moveCategory } from "@/lib/admin-actions";
 import type { AdminCategory } from "@/data/admin";
 import CategoryForm from "@/components/admin/CategoryForm";
@@ -124,12 +125,14 @@ export default function CategoryManager({ categories }: { categories: AdminCateg
                       <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
                         <form action={deleteCategory}>
                           <input type="hidden" name="id" value={c.id} />
-                          <button
-                            type="submit"
-                            style={{ height: 34, padding: "0 14px", borderRadius: 10, border: "none", cursor: "pointer", background: colors.danger, color: "#fff", font: "700 12px var(--font)" }}
+                          {/* Confirmation déjà posée par ce bandeau : le bouton
+                              n'ajoute que l'état de chargement. */}
+                          <SubmitButton
+                            pendingLabel="Suppression…"
+                            style={{ height: 34, padding: "0 14px", borderRadius: 10, border: "none", background: colors.danger, color: "#fff", font: "700 12px var(--font)" }}
                           >
                             Supprimer
-                          </button>
+                          </SubmitButton>
                         </form>
                         <button
                           type="button"

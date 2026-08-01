@@ -1,7 +1,12 @@
-import GamesBoard from "@/components/games/GamesBoard";
-import { getGamesState } from "@/data/games";
+import { redirect } from "next/navigation";
 
-export default async function GamesPage() {
-  const { balance, playedToday } = await getGamesState();
-  return <GamesBoard initialBalance={balance} initialPlayed={playedToday} />;
+/**
+ * Jeux EN PRÉPARATION : la section entière est INACCESSIBLE (redirection),
+ * pas seulement masquée par un message. Tout le code des jeux (GamesBoard,
+ * SpinWheel, quiz…) reste dans le dépôt — au lancement, il suffira de
+ * rebrancher `<GamesBoard />` ici et de réactiver GAMES_ENABLED dans
+ * lib/game-actions.ts.
+ */
+export default function GamesPage() {
+  redirect("/menu");
 }

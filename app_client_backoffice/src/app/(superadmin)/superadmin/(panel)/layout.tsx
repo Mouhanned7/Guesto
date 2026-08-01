@@ -28,14 +28,17 @@ export default async function SuperAdminLayout({ children }: { children: React.R
     <AdminShellFrame
       title="Plateforme Guesto"
       subtitle={today}
-      sidebar={<SuperAdminSidebar admin={{ name: admin.name, avatar: admin.avatar }} />}
+      sidebar={<SuperAdminSidebar admin={{ name: admin.name }} />}
       headerRight={
         <>
           <span className="admin-hide-sm" style={{ padding: "7px 14px", borderRadius: 11, background: "#F5EEF9", color: "#8A4FBE", font: "600 12px var(--font)", whiteSpace: "nowrap" }}>
             Équipe Guesto
           </span>
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={admin.avatar} alt={admin.name} style={{ width: 42, height: 42, borderRadius: 12, objectFit: "cover", flex: "none" }} />
+          {/* Logo Guesto en identité d'équipe (pas de photo de compte). */}
+          <div style={{ width: 42, height: 42, borderRadius: 12, background: "#fff", flex: "none", display: "flex", alignItems: "center", justifyContent: "center", overflow: "hidden", boxShadow: "0 3px 10px rgba(23,19,28,.08)" }}>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/brand/guesto-icon.png" alt="Guesto" style={{ width: "100%", height: "100%", objectFit: "contain" }} />
+          </div>
         </>
       }
     >

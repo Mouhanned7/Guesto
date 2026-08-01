@@ -38,7 +38,13 @@ export type ClaimResult = {
   error?: string;
 };
 
+/** Jeux en préparation : garde serveur — aucune récompense ne peut être
+ *  réclamée tant que la section n'est pas lancée, même en appelant l'action
+ *  directement. Repasser à `true` au lancement. */
+const GAMES_ENABLED = false;
+
 export async function claimGameReward(gameKey: GameKey, score?: number): Promise<ClaimResult> {
+  if (!GAMES_ENABLED) return { error: "Les jeux arrivent bientôt !" };
   const supabase = await createClient();
 
   // Session (anonyme si besoin).

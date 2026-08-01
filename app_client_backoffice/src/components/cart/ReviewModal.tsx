@@ -3,12 +3,14 @@
 import { useState, useTransition } from "react";
 import { colors } from "@/lib/theme";
 import StarRow from "@/components/ui/StarRow";
+import SocialLinks from "@/components/ui/SocialLinks";
 import { submitVisitReview } from "@/lib/rating-actions";
 
 type ProductLine = { slug: string; name: string; image: string };
 type RowState = { stars: number; comment: string; open: boolean };
 
-const initRow = (): RowState => ({ stars: 5, comment: "", open: false });
+// Étoiles VIDES par défaut : chaque note doit être un choix explicite.
+const initRow = (): RowState => ({ stars: 0, comment: "", open: false });
 
 /**
  * Avis de visite en pop-up (dans la page paiement). On note le restaurant, le
@@ -20,17 +22,24 @@ export default function ReviewModal({
   orderId,
   onClose,
   onDone,
+  googleMapsUrl = null,
+  instagramUrl = null,
+  facebookUrl = null,
 }: {
   products: ProductLine[];
   orderId: string | null;
   onClose: () => void;
   onDone: (points: number) => void;
+  /** Liens publics du restaurant — affichés AVANT la notation. */
+  googleMapsUrl?: string | null;
+  instagramUrl?: string | null;
+  facebookUrl?: string | null;
 }) {
   const [restaurant, setRestaurant] = useState<RowState>(initRow());
   const [service, setService] = useState<RowState>(initRow());
+  const [ambiance, setAmbiance] = useState<RowState>(initRow());
   const [dishes, setDishes] = useState<RowState[]>(products.map(initRow));
   const [error, setError] = useState<string | null>(null);
-  const [hint, setHint] = useState(true);
   const [saving, start] = useTransition();
 
   const setDish = (i: number, patch: Partial<RowState>) =>
@@ -38,10 +47,15 @@ export default function ReviewModal({
 
   const submit = () => {
     setError(null);
+    if (restaurant.stars < 1 || service.stars < 1) {
+      setError("Choisissez vos étoiles (restaurant et service) avant d'envoyer.");
+      return;
+    }
     start(async () => {
       const res = await submitVisitReview({
         restaurant: { stars: restaurant.stars, comment: restaurant.comment },
         service: { stars: service.stars, comment: service.comment },
+        ambiance: { stars: ambiance.stars, comment: ambiance.comment },
         products: products.map((p, i) => ({
           slug: p.slug,
           name: p.name,
@@ -84,19 +98,15 @@ export default function ReviewModal({
         </div>
 
         <div className="noscroll" style={{ flex: 1, overflowY: "auto", padding: "8px 24px 4px" }}>
-          {/* pop-up incitatif refermable */}
-          {hint && (
-            <div style={{ position: "relative", display: "flex", alignItems: "center", gap: 10, background: "#FFF6DF", borderRadius: 14, padding: "12px 42px 12px 14px", marginBottom: 14 }}>
-              <span style={{ fontSize: 20 }}>🎁</span>
-              <span style={{ font: "600 13px var(--font)", color: colors.ink }}>Notez le produit pour gagner 20 points</span>
-              <button
-                type="button"
-                onClick={() => setHint(false)}
-                aria-label="Masquer"
-                style={{ position: "absolute", right: 10, top: 10, width: 24, height: 24, borderRadius: "50%", background: "rgba(0,0,0,.06)", color: colors.inkMute, font: "600 13px var(--font)", lineHeight: 0, display: "flex", alignItems: "center", justifyContent: "center" }}
-              >
-                ✕
-              </button>
+          {/* Liens publics AVANT la notation : c'est le moment où le client
+              est le plus disposé à laisser un avis Google / suivre le resto. */}
+          {(googleMapsUrl || instagramUrl || facebookUrl) && (
+            <div style={{ marginBottom: 14 }}>
+              <SocialLinks
+                googleMapsUrl={googleMapsUrl}
+                instagramUrl={instagramUrl}
+                facebookUrl={facebookUrl}
+              />
             </div>
           )}
 
@@ -118,6 +128,15 @@ export default function ReviewModal({
             onToggle={() => setService((r) => ({ ...r, open: !r.open }))}
           >
             {service.open && commentBox(service.comment, (v) => setService((r) => ({ ...r, comment: v })), "Votre avis sur le service…")}
+          </RateBlock>
+
+          <RateBlock
+            label="Ambiance"
+            row={ambiance}
+            onStars={(v) => setAmbiance((r) => ({ ...r, stars: v }))}
+            onToggle={() => setAmbiance((r) => ({ ...r, open: !r.open }))}
+          >
+            {ambiance.open && commentBox(ambiance.comment, (v) => setAmbiance((r) => ({ ...r, comment: v })), "Votre avis sur l'ambiance…")}
           </RateBlock>
 
           {products.length > 0 && (
@@ -147,10 +166,10 @@ export default function ReviewModal({
           <button
             type="button"
             onClick={submit}
-            disabled={saving}
-            style={{ width: "100%", height: 56, borderRadius: 28, border: "none", background: colors.brand, color: "#fff", font: "700 16px var(--font)", boxShadow: "0 10px 24px color-mix(in srgb, var(--brand, #F4682E) 35%, transparent)", opacity: saving ? 0.7 : 1 }}
+            disabled={saving || restaurant.stars === 0 || service.stars === 0}
+            style={{ width: "100%", height: 56, borderRadius: 28, border: "none", background: colors.brand, color: "#fff", font: "700 16px var(--font)", boxShadow: "0 10px 24px color-mix(in srgb, var(--brand, #F4682E) 35%, transparent)", opacity: saving || restaurant.stars === 0 || service.stars === 0 ? 0.55 : 1 }}
           >
-            {saving ? "Envoi…" : "Envoyer mon avis"}
+            {saving ? "Envoi…" : restaurant.stars === 0 || service.stars === 0 ? "Choisissez vos étoiles" : "Envoyer mon avis"}
           </button>
         </div>
       </div>

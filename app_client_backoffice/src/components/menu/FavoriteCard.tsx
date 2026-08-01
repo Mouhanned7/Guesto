@@ -43,7 +43,7 @@ export default function FavoriteCard({
         {/* `initialFavorite` toujours vrai : cette liste ne contient que des
             favoris. Le retrait fait disparaître la ligne au prochain rendu. */}
         <FavoriteButton productId={product.id} initialFavorite variant="float" />
-        <AddToCartButton productId={product.id} productName={product.name} />
+        <AddToCartButton productId={product.id} productName={product.name} flat />
       </div>
     </Link>
   );

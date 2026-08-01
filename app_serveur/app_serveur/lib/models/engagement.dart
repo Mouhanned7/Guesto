@@ -62,6 +62,10 @@ class AppNotification {
   /// vise une : permet d'ouvrir directement le détail pour confirmer vite.
   final String? orderId;
 
+  /// Fil de discussion concerné (`meta->>thread_id`) : un message notifié
+  /// ouvre la conversation, pas l'écran d'accueil.
+  final String? threadId;
+
   const AppNotification({
     required this.title,
     required this.body,
@@ -69,8 +73,16 @@ class AppNotification {
     required this.kind,
     this.unread = false,
     this.orderId,
+    this.threadId,
   });
 
   /// Une action « Voir la commande » a-t-elle un sens ici ?
   bool get hasOrder => orderId != null && orderId!.isNotEmpty;
+
+  /// Le fil de discussion visé est-il connu ?
+  bool get hasThread => threadId != null && threadId!.isNotEmpty;
+
+  /// La notification mène-t-elle quelque part (carte cliquable) ?
+  bool get isActionable =>
+      hasOrder || hasThread || kind == NotifKind.invitation;
 }

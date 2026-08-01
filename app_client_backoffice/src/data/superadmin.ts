@@ -160,6 +160,11 @@ export interface PlatformRestaurant {
   subscriptionStatus: string | null;
   tableCount: number;
   orders30: number;
+  /** Commandes payées des 30 jours PRÉCÉDENTS (J-60 → J-30) — pour la tendance. */
+  ordersPrev30: number;
+  /** Clients distincts (comptes/sessions) des 30 derniers jours. */
+  clients30: number;
+  clientsPrev30: number;
   revenue30: number;
   createdAt: string;
 }
@@ -167,6 +172,9 @@ export interface PlatformRestaurant {
 export async function getAllRestaurants(): Promise<PlatformRestaurant[]> {
   const supabase = await createClient();
   const monthAgo = new Date(Date.now() - 30 * 24 * 3600 * 1000).toISOString();
+  // Fenêtre doublée : les 30 jours précédents servent de base de comparaison
+  // (tendance commandes/clients affichée dans la liste).
+  const twoMonthsAgo = new Date(Date.now() - 60 * 24 * 3600 * 1000).toISOString();
 
   const [restosRes, subsRes, tablesRes, ordersRes, linksRes] = await Promise.all([
     supabase
@@ -177,9 +185,9 @@ export async function getAllRestaurants(): Promise<PlatformRestaurant[]> {
     supabase.from("tables").select("restaurant_id"),
     supabase
       .from("orders")
-      .select("restaurant_id, status, total_amount")
-      .eq("status", "paid")
-      .gte("created_at", monthAgo),
+      .select("restaurant_id, status, total_amount, created_by, created_at")
+      .neq("status", "selection")
+      .gte("created_at", twoMonthsAgo),
     // Requête séparée : ces colonnes n'existent qu'une fois
     // `supabase/restaurant-social-links.sql` exécuté. Isolée ainsi, leur
     // absence laisse le reste de l'écran fonctionner normalement.
@@ -200,11 +208,37 @@ export async function getAllRestaurants(): Promise<PlatformRestaurant[]> {
   const tableCount = new Map<string, number>();
   for (const t of tablesRes.data ?? [])
     tableCount.set(t.restaurant_id, (tableCount.get(t.restaurant_id) ?? 0) + 1);
-  const orderAgg = new Map<string, { orders: number; revenue: number }>();
-  for (const o of ordersRes.data ?? []) {
-    const cur = orderAgg.get(o.restaurant_id) ?? { orders: 0, revenue: 0 };
-    cur.orders += 1;
-    cur.revenue += Number(o.total_amount);
+  type OrderAgg = {
+    orders: number;
+    ordersPrev: number;
+    revenue: number;
+    clients: Set<string>;
+    clientsPrev: Set<string>;
+  };
+  const orderAgg = new Map<string, OrderAgg>();
+  type OrderRow = {
+    restaurant_id: string;
+    status: string;
+    total_amount: number | string;
+    created_by: string | null;
+    created_at: string;
+  };
+  for (const o of (ordersRes.data ?? []) as unknown as OrderRow[]) {
+    const cur =
+      orderAgg.get(o.restaurant_id) ??
+      { orders: 0, ordersPrev: 0, revenue: 0, clients: new Set<string>(), clientsPrev: new Set<string>() };
+    const recent = o.created_at >= monthAgo;
+    // Commandes/CA : payées uniquement (même définition qu'avant).
+    if (o.status === "paid") {
+      if (recent) {
+        cur.orders += 1;
+        cur.revenue += Number(o.total_amount);
+      } else {
+        cur.ordersPrev += 1;
+      }
+    }
+    // Clients : toute commande réellement envoyée compte (payée ou non).
+    if (o.created_by) (recent ? cur.clients : cur.clientsPrev).add(o.created_by);
     orderAgg.set(o.restaurant_id, cur);
   }
 
@@ -246,6 +280,9 @@ export async function getAllRestaurants(): Promise<PlatformRestaurant[]> {
     subscriptionStatus: subByResto.get(r.id)?.status ?? null,
     tableCount: tableCount.get(r.id) ?? 0,
     orders30: orderAgg.get(r.id)?.orders ?? 0,
+    ordersPrev30: orderAgg.get(r.id)?.ordersPrev ?? 0,
+    clients30: orderAgg.get(r.id)?.clients.size ?? 0,
+    clientsPrev30: orderAgg.get(r.id)?.clientsPrev.size ?? 0,
     revenue30: orderAgg.get(r.id)?.revenue ?? 0,
     createdAt: new Date(r.created_at).toLocaleDateString("fr-FR", {
       day: "2-digit",

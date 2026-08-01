@@ -41,7 +41,8 @@ const toProduct = (row: MenuProductRow): Product => ({
   name: row.name,
   categorySlug: row.category_slug ?? "",
   price: Number(row.price),
-  rating: Number(row.avg_rating) || 4.5,
+  // Sans avis : 0 (étoiles vides) — pas de note fictive.
+  rating: Number(row.avg_rating) || 0,
   reviewCount: Number(row.review_count) || 0,
   image: toWebp(row.image_url ?? IMG.food1),
   gallery: row.gallery?.length ? row.gallery.map(toWebp) : undefined,

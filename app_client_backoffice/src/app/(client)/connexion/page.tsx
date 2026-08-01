@@ -19,9 +19,9 @@ export default async function LoginPage({
       <StatusBar />
 
       <div style={{ textAlign: "center", padding: "34px 24px 0" }}>
-        <div style={{ width: 74, height: 74, borderRadius: 22, background: "#1f1f1f", display: "flex", alignItems: "center", justifyContent: "center", margin: "0 auto", boxShadow: "0 12px 28px rgba(0,0,0,.2)", overflow: "hidden" }}>
+        <div style={{ width: 74, height: 74, display: "flex", alignItems: "center", justifyContent: "center", margin: "0 auto" }}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={restaurant.logo} alt={restaurant.name} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+          <img src={restaurant.logo} alt={restaurant.name} style={{ width: "100%", height: "100%", objectFit: "contain", filter: "drop-shadow(0 10px 22px rgba(0,0,0,.18))" }} />
         </div>
         <div style={{ font: "800 26px var(--font)", color: colors.ink, marginTop: 18 }}>Bon retour</div>
         <div style={{ font: "400 13px var(--font)", color: colors.inkMute, marginTop: 4 }}>Connectez-vous pour continuer sur {restaurant.name}</div>

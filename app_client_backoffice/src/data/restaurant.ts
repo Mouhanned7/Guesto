@@ -32,6 +32,8 @@ export interface RestaurantInfo {
   googleMapsUrl: string | null;
   instagramUrl: string | null;
   facebookUrl: string | null;
+  /** Galerie dédiée du profil (back-office → Personnalisation → Photos). */
+  galleryPhotos: string[];
   /** Thème publié depuis le back-office (restaurants.theme) — repli Canari. */
   themePrimary: string;
   themeSecondary: string;
@@ -56,6 +58,9 @@ const SUMMARY_COLS =
 // on relit alors sans ces colonnes plutôt que de faire tomber TOUTES les pages
 // de l'App Client pour deux liens optionnels.
 const SUMMARY_LINKS = "google_maps_url, instagram_url, facebook_url";
+// Galerie du profil (patch restaurant-gallery.sql) — repli séparé des liens :
+// chaque patch manquant ne prive que de SA colonne.
+const SUMMARY_GALLERY = "gallery";
 
 type RestaurantSummaryRow = {
   id: string;
@@ -74,6 +79,8 @@ type RestaurantSummaryRow = {
   google_maps_url?: string | null;
   instagram_url?: string | null;
   facebook_url?: string | null;
+  /** Absente tant que `restaurant-gallery.sql` n'a pas été exécuté. */
+  gallery?: string[] | null;
 };
 
 const fetchRestaurantSummary = (slug: string) =>
@@ -82,7 +89,9 @@ const fetchRestaurantSummary = (slug: string) =>
       const read = (cols: string) =>
         publicClient.from("restaurant_summary").select(cols).eq("slug", slug).maybeSingle();
 
-      let { data, error } = await read(`${SUMMARY_COLS}, ${SUMMARY_LINKS}`);
+      let { data, error } = await read(`${SUMMARY_COLS}, ${SUMMARY_LINKS}, ${SUMMARY_GALLERY}`);
+      if (error?.code === "42703")
+        ({ data, error } = await read(`${SUMMARY_COLS}, ${SUMMARY_LINKS}`));
       if (error?.code === "42703") ({ data, error } = await read(SUMMARY_COLS));
       if (error) throw new Error(`Chargement du restaurant impossible : ${error.message}`);
 
@@ -129,11 +138,50 @@ export const getRestaurant = cache(async (): Promise<RestaurantInfo> => {
     googleMapsUrl: data.google_maps_url ?? null,
     instagramUrl: data.instagram_url ?? null,
     facebookUrl: data.facebook_url ?? null,
+    galleryPhotos: (data.gallery ?? []).map(toWebp),
     themePrimary: theme.primary ?? data.accent_color ?? "#F4682E",
     themeSecondary: theme.secondary ?? "#F8964F",
     themeFont: theme.font ?? "Poppins",
   };
 });
+
+export interface RestaurantReview {
+  rating: number;
+  comment: string | null;
+  /** Date lisible (« 12 juillet 2026 ») — formatée côté serveur. */
+  date: string;
+}
+
+/**
+ * Avis publics du restaurant (écran profil) : notes « restaurant » laissées
+ * après paiement. Les noms des clients ne sont pas exposés (RLS profiles) —
+ * l'avis est affiché anonymement, comme sur les étiquettes de note du menu.
+ */
+export async function getRestaurantReviews(
+  restaurantId: string,
+  limit = 20,
+): Promise<RestaurantReview[]> {
+  const { data, error } = await publicClient
+    .from("ratings")
+    .select("rating, comment, created_at")
+    .eq("restaurant_id", restaurantId)
+    .eq("target", "restaurant")
+    .order("created_at", { ascending: false })
+    .limit(limit);
+  if (error || !data) return [];
+
+  return (data as { rating: number | string; comment: string | null; created_at: string }[]).map(
+    (r) => ({
+      rating: Number(r.rating) || 0,
+      comment: r.comment,
+      date: new Date(r.created_at).toLocaleDateString("fr-FR", {
+        day: "numeric",
+        month: "long",
+        year: "numeric",
+      }),
+    }),
+  );
+}
 
 export interface CurrentUser {
   id: string | null;

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { colors } from "@/lib/theme";
 import { getOwner } from "@/data/admin";
 import ContactForm from "@/components/admin/ContactForm";
+import SupportChat from "@/components/support/SupportChat";
 
 // Coordonnées du support Guesto — à ajuster quand les canaux officiels ouvrent.
 const SUPPORT = {
@@ -73,14 +74,33 @@ export default async function ContactPage() {
           </div>
         </div>
 
-        {/* formulaire */}
-        <div style={card}>
-          <div style={{ font: "700 15px var(--font)", color: "#1A1520", marginBottom: 16 }}>Écrivez-nous</div>
-          <ContactForm
-            supportEmail={SUPPORT.email}
-            restaurantName={owner.restaurantName}
-            ownerName={owner.name}
-          />
+        {/* Messagerie interne — réponse dans le back-office, sans e-mail.
+            Le formulaire e-mail reste dessous (pièces jointes, archivage). */}
+        <div style={{ display: "flex", flexDirection: "column", gap: 18 }}>
+          <div style={card}>
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap", marginBottom: 14 }}>
+              <div>
+                <div style={{ font: "700 15px var(--font)", color: "#1A1520" }}>Messagerie Guesto</div>
+                <div style={{ font: "400 12px var(--font)", color: "#9A9299", marginTop: 2 }}>
+                  Discussion directe avec l&apos;équipe — la réponse arrive ici même.
+                </div>
+              </div>
+              <span style={{ display: "flex", alignItems: "center", gap: 6, font: "600 11px var(--font)", color: colors.success }}>
+                <span style={{ width: 7, height: 7, borderRadius: "50%", background: colors.success }} />
+                En direct
+              </span>
+            </div>
+            <SupportChat restaurantId={owner.restaurantId} side="owner" height={360} />
+          </div>
+
+          <div style={card}>
+            <div style={{ font: "700 15px var(--font)", color: "#1A1520", marginBottom: 16 }}>Écrivez-nous par e-mail</div>
+            <ContactForm
+              supportEmail={SUPPORT.email}
+              restaurantName={owner.restaurantName}
+              ownerName={owner.name}
+            />
+          </div>
         </div>
       </div>
     </div>

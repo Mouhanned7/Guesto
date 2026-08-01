@@ -1,9 +1,8 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import Link from "next/link";
-import { createClient } from "@/lib/supabase/client";
 import { colors } from "@/lib/theme";
 import { price } from "@/lib/format";
 import { setItemQty, removeItem, submitSelection, callServer, cancelOrder } from "@/lib/order-actions";
@@ -12,6 +11,11 @@ import StatusBar from "@/components/device/StatusBar";
 import BottomNav from "@/components/navigation/BottomNav";
 import Icon from "@/components/ui/Icon";
 import { PushOptIn } from "@/components/push/OneSignalProvider";
+import OrderLive from "@/components/cart/OrderLive";
+import ReviewModal from "@/components/cart/ReviewModal";
+
+/** Plat notable dans le pop-up d'avis (rattaché à un produit du menu). */
+type ReviewLine = { slug: string; name: string; image: string };
 
 /** Habillage du bandeau d'étape, par statut de commande. */
 const STEP_STYLE: Record<
@@ -64,6 +68,9 @@ export default function CartView({
   items,
   logo,
   avatar,
+  googleMapsUrl = null,
+  instagramUrl = null,
+  facebookUrl = null,
 }: {
   orderId: string | null;
   status: CartStatus;
@@ -73,11 +80,18 @@ export default function CartView({
   items: CartLine[];
   logo: string;
   avatar: string;
+  /** Liens publics du restaurant — proposés dans le pop-up d'avis. */
+  googleMapsUrl?: string | null;
+  instagramUrl?: string | null;
+  facebookUrl?: string | null;
 }) {
   const router = useRouter();
   const [rows, setRows] = useState(items);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
+  // Avis proposé UNE fois, à l'encaissement confirmé (cf. plus bas).
+  const [showReview, setShowReview] = useState(false);
+  const [reviewDone, setReviewDone] = useState(false);
 
   const editable = status === "selection" && orderId !== null;
 
@@ -88,28 +102,41 @@ export default function CartView({
   const awaitingSettle =
     status === "served" && (paymentStatus === "paid" || hasPendingPayment);
 
-  // Le panier suit la commande EN DIRECT : dès que le serveur confirme, sert
-  // ou encaisse, l'écran bascule tout seul (statuts + bouton de paiement).
+  // Le suivi EN DIRECT de la commande est assuré par <OrderLive /> (rendu plus
+  // bas) : statuts, lignes ajoutées par le serveur et encaissements.
+
+  // ---- Avis : au bon moment, c'est-à-dire APRÈS l'encaissement ------------
+  //
+  // Le proposer dès la DEMANDE de paiement ne marchait pas : la page de
+  // paiement se referme aussitôt qu'un règlement est en attente, et le pop-up
+  // disparaissait au bout d'une seconde. On attend donc la confirmation du
+  // SERVEUR.
+  //
+  // `getCart` ne remonte que les commandes jusqu'à « servie » : une fois
+  // l'encaissement confirmé (statut `paid`), la commande QUITTE le panier. On
+  // mémorise donc celle qui est en cours de règlement — avec ses plats, car
+  // le panier sera vide ensuite — et on ouvre l'avis à sa disparition.
+  const settlingRef = useRef<{ orderId: string; lines: ReviewLine[] } | null>(null);
+
   useEffect(() => {
-    if (!orderId) return;
-    const supabase = createClient();
-    const channel = supabase
-      .channel(`cart-${orderId}`)
-      .on(
-        "postgres_changes",
-        { event: "UPDATE", schema: "public", table: "orders", filter: `id=eq.${orderId}` },
-        () => router.refresh(),
-      )
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "order_items", filter: `order_id=eq.${orderId}` },
-        () => router.refresh(),
-      )
-      .subscribe();
-    return () => {
-      supabase.removeChannel(channel);
-    };
-  }, [orderId, router]);
+    if (awaitingSettle && orderId) {
+      settlingRef.current = {
+        orderId,
+        lines: rows
+          .filter((l) => l.slug)
+          .map((l) => ({ slug: l.slug as string, name: l.name, image: l.image })),
+      };
+      return;
+    }
+    // La commande mémorisée n'est plus là : le serveur a clôturé la table.
+    const settling = settlingRef.current;
+    if (settling && orderId !== settling.orderId && !reviewDone) {
+      setShowReview(true);
+    }
+  }, [awaitingSettle, orderId, rows, reviewDone]);
+
+  const reviewLines = settlingRef.current?.lines ?? [];
+  const reviewOrderId = settlingRef.current?.orderId ?? null;
 
   // Les lignes serveur (re-fetch) font foi dès que le panier n'est plus éditable.
   useEffect(() => setRows(items), [items]);
@@ -178,13 +205,15 @@ export default function CartView({
         background: "linear-gradient(180deg,color-mix(in srgb, var(--brand, #F4682E) 24%, #fff) 0%,color-mix(in srgb, var(--brand, #F4682E) 12%, #fff) 17%,#F6F5F4 30%)",
       }}
     >
+      {/* Statut de la commande en DIRECT (confirmée, en cuisine, servie…). */}
+      <OrderLive orderId={orderId} />
       <StatusBar time="10:40" />
 
       {/* header */}
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "14px 24px 0" }}>
-        <Link href="/menu" aria-label="Menu" style={{ width: 44, height: 44, borderRadius: 13, background: "#fff", display: "flex", alignItems: "center", justifyContent: "center", boxShadow: "0 4px 12px rgba(0,0,0,.08)", overflow: "hidden" }}>
+        <Link href="/menu" aria-label="Menu" style={{ width: 44, height: 44, borderRadius: 13, display: "flex", alignItems: "center", justifyContent: "center", overflow: "hidden" }}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={logo} alt="Logo" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+          <img src={logo} alt="Logo" style={{ width: "100%", height: "100%", objectFit: "contain" }} />
         </Link>
         <span style={{ font: "700 19px var(--font)", color: colors.ink }}>Mon panier</span>
         <div style={{ width: 44, height: 44, borderRadius: "50%", overflow: "hidden", boxShadow: "0 0 0 2px #fff, 0 4px 12px rgba(0,0,0,.12)" }}>
@@ -420,6 +449,27 @@ export default function CartView({
           pending={pending}
           onClose={() => setCancelOpen(false)}
           onConfirm={confirmCancel}
+        />
+      )}
+
+      {/* Avis de visite — ouvert une fois l'encaissement CONFIRMÉ par le
+          serveur. Refusé ou envoyé, on ne le repropose pas. */}
+      {showReview && (
+        <ReviewModal
+          products={reviewLines}
+          orderId={reviewOrderId}
+          googleMapsUrl={googleMapsUrl}
+          instagramUrl={instagramUrl}
+          facebookUrl={facebookUrl}
+          onClose={() => {
+            setReviewDone(true);
+            setShowReview(false);
+          }}
+          onDone={() => {
+            setReviewDone(true);
+            setShowReview(false);
+            router.push("/menu?avis=1");
+          }}
         />
       )}
 

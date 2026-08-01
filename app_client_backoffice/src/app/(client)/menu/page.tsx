@@ -49,9 +49,11 @@ export default async function MenuHomePage() {
 
           {/* brand row */}
           <div style={{ display: "flex", alignItems: "center", gap: 12, padding: "10px 24px 0" }}>
+            {/* Logo → profil public du restaurant (photos + avis). */}
             <Link
-              href="/menu"
-              aria-label="Menu"
+              href="/restaurant"
+              aria-label={`Profil de ${restaurant.name}`}
+              className="tap"
               style={{
                 width: 44,
                 height: 44,
@@ -60,14 +62,14 @@ export default async function MenuHomePage() {
                 alignItems: "center",
                 justifyContent: "center",
                 flex: "none",
-                background: "#fff",
-                boxShadow: "0 4px 12px rgba(0,0,0,.08)",
                 overflow: "hidden",
               }}
             >
               {restaurant.hasLogo ? (
+                /* Fond transparent + « contain » : les logos PNG détourés
+                   s'affichent sans cartouche blanc ni recadrage. */
                 /* eslint-disable-next-line @next/next/no-img-element */
-                <img src={restaurant.logo} alt={restaurant.name} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+                <img src={restaurant.logo} alt={restaurant.name} style={{ width: "100%", height: "100%", objectFit: "contain" }} />
               ) : (
                 /* Pas encore de logo : l'initiale du restaurant, jamais le logo Guesto. */
                 <span style={{ font: "800 20px var(--font)", color: "var(--brand, #F4682E)" }}>

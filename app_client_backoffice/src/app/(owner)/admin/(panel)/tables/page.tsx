@@ -12,6 +12,7 @@ import {
   type AdminTable,
 } from "@/data/admin";
 import ShareMenuModal from "@/components/admin/ShareMenuModal";
+import SubmitButton from "@/components/ui/SubmitButton";
 import { createRemoteTable, regenerateQr, removeTable, toggleTableReserved } from "@/lib/admin-actions";
 import { REMOTE_TABLE_LABEL, tableQrUrl } from "@/lib/qr-config";
 import { colors } from "@/lib/theme";
@@ -172,18 +173,24 @@ function TableCard({ table: t }: { table: AdminTable }) {
           <form action={toggleTableReserved}>
             <input type="hidden" name="id" value={t.id} />
             <input type="hidden" name="reserved" value={isReserved ? "false" : "true"} />
-            <button
-              type="submit"
-              style={{ padding: "0 12px", height: 30, borderRadius: 9, border: "none", cursor: "pointer", background: isReserved ? "#F5EEF9" : "#F5F3F1", color: isReserved ? colors.violet : "#5C5560", font: "600 12px var(--font)" }}
+            <SubmitButton
+              style={{ padding: "0 12px", height: 30, borderRadius: 9, border: "none", background: isReserved ? "#F5EEF9" : "#F5F3F1", color: isReserved ? colors.violet : "#5C5560", font: "600 12px var(--font)" }}
             >
               {isReserved ? "Libérer" : "Réserver"}
-            </button>
+            </SubmitButton>
           </form>
           <form action={removeTable}>
             <input type="hidden" name="id" value={t.id} />
-            <button type="submit" title="Supprimer la table" aria-label={`Supprimer ${t.label}`} style={{ ...smallBtn, background: "#FDECEC" }}>
+            <SubmitButton
+              title="Supprimer la table"
+              aria-label={`Supprimer ${t.label}`}
+              style={{ ...smallBtn, background: "#FDECEC", color: colors.danger }}
+              danger
+              confirmTitle={`Supprimer la table ${t.label} ?`}
+              confirm={`Son QR code imprimé cessera de fonctionner. Si des commandes y sont rattachées, la table est désactivée plutôt que supprimée — son historique reste consultable.`}
+            >
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke={colors.danger} strokeWidth="2"><path d="M3 6h18M8 6V4a1 1 0 011-1h6a1 1 0 011 1v2M6 6l1 15a1 1 0 001 1h8a1 1 0 001-1l1-15" /></svg>
-            </button>
+            </SubmitButton>
           </form>
         </div>
       </div>
@@ -294,9 +301,16 @@ function QrModal({ table, restaurantName, restaurantLogo }: { table: AdminTable;
 
         <form action={regenerateQr} style={{ marginTop: 16 }}>
           <input type="hidden" name="id" value={table.id} />
-          <button type="submit" title="L'ancien QR imprimé sera invalidé" style={{ width: "100%", height: 46, borderRadius: 13, border: "1px solid #E4DFDA", cursor: "pointer", background: "#fff", color: "#5C5560", font: "600 13px var(--font)" }}>
+          <SubmitButton
+            title="L'ancien QR imprimé sera invalidé"
+            pendingLabel="Régénération…"
+            confirmTitle={`Régénérer le QR de la table ${table.label} ?`}
+            confirm="L'autocollant déjà imprimé cessera IMMÉDIATEMENT de fonctionner : il faudra le remplacer par le nouveau. À ne faire que si l'ancien a été copié ou détourné."
+            confirmLabel="Régénérer"
+            style={{ width: "100%", height: 46, borderRadius: 13, border: "1px solid #E4DFDA", background: "#fff", color: "#5C5560", font: "600 13px var(--font)" }}
+          >
             Régénérer le QR (invalide l&apos;ancien)
-          </button>
+          </SubmitButton>
         </form>
       </div>
     </div>

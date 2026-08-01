@@ -8,6 +8,7 @@ import { createClient } from "@/lib/supabase/client";
 import { compressFileInput } from "@/lib/image-utils";
 import { saveProduct, deleteProduct, type ActionState } from "@/lib/admin-actions";
 import type { AdminCategory, AdminProduct } from "@/data/admin";
+import SubmitButton from "@/components/ui/SubmitButton";
 
 const input: React.CSSProperties = {
   width: "100%",
@@ -83,7 +84,7 @@ function MediaThumb({ kind, src, size = 44 }: { kind: "image" | "video"; src: st
     <img src={src} alt="" style={{ ...box, objectFit: "cover" }} />
   ) : (
     <div style={{ ...box, position: "relative" }}>
-      <video src={src} muted playsInline style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+      <video src={src} muted playsInline preload="metadata" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
       <span style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", background: "rgba(0,0,0,.25)" }}>
         <svg width="14" height="14" viewBox="0 0 24 24" fill="#fff"><path d="M8 5v14l11-7z" /></svg>
       </span>
@@ -495,9 +496,15 @@ export default function ProductForm({
         {product && (
           <form action={deleteProduct} style={{ marginTop: 10 }}>
             <input type="hidden" name="id" value={product.id} />
-            <button type="submit" style={{ width: "100%", height: 44, borderRadius: 13, border: `1px solid ${colors.danger}44`, cursor: "pointer", background: "#fff", color: colors.danger, font: "600 13px var(--font)" }}>
+            <SubmitButton
+              danger
+              pendingLabel="Suppression…"
+              confirmTitle={`Supprimer « ${product.name} » ?`}
+              confirm="Le produit disparaît du menu. Les commandes passées le conservent (nom, prix et photo y sont figés) — leur historique n'est pas modifié."
+              style={{ width: "100%", height: 44, borderRadius: 13, border: `1px solid ${colors.danger}44`, background: "#fff", color: colors.danger, font: "600 13px var(--font)" }}
+            >
               Supprimer définitivement
-            </button>
+            </SubmitButton>
             <div style={{ font: "400 11px/1.5 var(--font)", color: "#B0A8AE", textAlign: "center", marginTop: 8 }}>
               Pour retirer le plat du menu sans le perdre, utilisez plutôt l&apos;interrupteur « Actif » — il rejoindra la section Inactifs.
             </div>
