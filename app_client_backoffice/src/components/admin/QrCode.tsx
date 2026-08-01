@@ -109,9 +109,13 @@ export default function QrCode({
 
     try {
       // ---- Géométrie de l'étiquette (unités logiques, avant mise à l'échelle)
+      // L'en-tête est sur DEUX rangées : logos (Guesto / restaurant), puis la
+      // bulle « SCAN ME » centrée en dessous — sur une seule rangée, la bulle
+      // chevauchait les logos (l'étiquette ne fait que ~284 px de large).
       const PAD = 34;
       const LOGO = 62;
-      const HEADER = 78; // logos + bulle « SCAN ME »
+      const BUBBLE_H = 44;
+      const HEADER = LOGO + 12 + BUBBLE_H + 18; // logos + bulle + pointe
       const FOOTER = tableTag ? 84 : 0; // libellé de table
       const W = size + PAD * 2;
       const H = PAD + HEADER + size + FOOTER + PAD;
@@ -151,18 +155,17 @@ export default function QrCode({
       if (guesto) drawContain(ctx, guesto, PAD, logoY, LOGO);
       if (resto) drawContain(ctx, resto, W - PAD - LOGO, logoY, LOGO);
 
-      // ---- Bulle « SCAN ME » --------------------------------------------
+      // ---- Bulle « SCAN ME » — rangée dédiée, sous les logos -------------
       const bubbleW = 138;
-      const bubbleH = 44;
       const bubbleX = (W - bubbleW) / 2;
-      const bubbleY = logoY + 2;
+      const bubbleY = logoY + LOGO + 12;
       ctx.fillStyle = "#111111";
-      roundedRect(ctx, bubbleX, bubbleY, bubbleW, bubbleH, 14);
+      roundedRect(ctx, bubbleX, bubbleY, bubbleW, BUBBLE_H, 14);
       // Pointe de la bulle, vers le QR.
       ctx.beginPath();
-      ctx.moveTo(W / 2 - 11, bubbleY + bubbleH - 1);
-      ctx.lineTo(W / 2 + 11, bubbleY + bubbleH - 1);
-      ctx.lineTo(W / 2, bubbleY + bubbleH + 15);
+      ctx.moveTo(W / 2 - 11, bubbleY + BUBBLE_H - 1);
+      ctx.lineTo(W / 2 + 11, bubbleY + BUBBLE_H - 1);
+      ctx.lineTo(W / 2, bubbleY + BUBBLE_H + 15);
       ctx.closePath();
       ctx.fill();
 
@@ -170,15 +173,17 @@ export default function QrCode({
       ctx.font = "700 25px Arial, sans-serif";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.fillText("SCAN ME", W / 2, bubbleY + bubbleH / 2 + 1);
+      ctx.fillText("SCAN ME", W / 2, bubbleY + BUBBLE_H / 2 + 1);
 
       // Sans logo de restaurant, on retombe sur son NOM (l'étiquette doit
-      // rester identifiable).
+      // rester identifiable). Largeur bornée : un nom long ne doit pas
+      // recouvrir le logo Guesto à gauche.
       if (!resto && title) {
         ctx.fillStyle = "#1A1520";
         ctx.font = "700 15px Arial, sans-serif";
         ctx.textAlign = "right";
-        ctx.fillText(title, W - PAD, logoY + LOGO / 2);
+        ctx.textBaseline = "middle";
+        ctx.fillText(title, W - PAD, logoY + LOGO / 2, W - PAD * 2 - LOGO - 14);
       }
 
       // ---- Libellé de table ---------------------------------------------
@@ -207,19 +212,22 @@ export default function QrCode({
 
   return (
     <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 14 }}>
-      {/* Aperçu à l'écran — même composition que le fichier imprimé. */}
-      <div style={{ width: "100%", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={GUESTO_LOGO} alt="Guesto" style={{ width: 46, height: 40, objectFit: "contain" }} />
+      {/* Aperçu à l'écran — même composition que le fichier imprimé :
+          logos sur une rangée, bulle « SCAN ME » en dessous. */}
+      <div style={{ width: "100%", display: "flex", flexDirection: "column", alignItems: "center", gap: 10 }}>
+        <div style={{ width: "100%", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={GUESTO_LOGO} alt="Guesto" style={{ width: 46, height: 40, objectFit: "contain" }} />
+          {restaurantLogo ? (
+            /* eslint-disable-next-line @next/next/no-img-element */
+            <img src={restaurantLogo} alt={title ?? "Restaurant"} style={{ width: 46, height: 40, objectFit: "contain" }} />
+          ) : (
+            <span style={{ font: "700 12px var(--font)", color: colors.ink, maxWidth: 120, textAlign: "right" }}>{title}</span>
+          )}
+        </div>
         <span style={{ position: "relative", background: "#111", color: "#fff", font: "700 12px var(--font)", padding: "8px 16px", borderRadius: 11, letterSpacing: ".04em" }}>
           SCAN ME
         </span>
-        {restaurantLogo ? (
-          /* eslint-disable-next-line @next/next/no-img-element */
-          <img src={restaurantLogo} alt={title ?? "Restaurant"} style={{ width: 46, height: 40, objectFit: "contain" }} />
-        ) : (
-          <span style={{ font: "700 12px var(--font)", color: colors.ink, maxWidth: 90, textAlign: "right" }}>{title}</span>
-        )}
       </div>
 
       <div ref={wrapRef} style={{ lineHeight: 0 }}>

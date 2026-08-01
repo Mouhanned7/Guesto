@@ -426,3 +426,13 @@ img {
 @media (prefers-reduced-motion: reduce) {
   .pageEnter { animation: none; }
 }
+
+/* Retour visuel au tap (pastilles, liens discrets) : léger enfoncement. */
+.tap {
+  transition: transform 0.12s ease, opacity 0.12s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+.tap:active {
+  transform: scale(0.94);
+  opacity: 0.85;
+}

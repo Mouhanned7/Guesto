@@ -72,20 +72,31 @@ export default async function MenuHomePage() {
               <div style={{ font: "700 19px var(--font)", color: colors.ink, letterSpacing: "-.01em", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
                 {restaurant.name}
               </div>
-              {/* méta : table + note, sur une seule ligne épurée */}
-              <div style={{ display: "inline-flex", alignItems: "center", gap: 9, marginTop: 7 }}>
-                <span style={{ display: "inline-flex", alignItems: "center", gap: 5, padding: "4px 11px", borderRadius: 999, background: "color-mix(in srgb, var(--brand, #F4682E) 12%, #fff)" }}>
+              {/* méta : table + note — cliquables (panier / notation), avec
+                  retour visuel au tap et passage à la ligne sur petit écran. */}
+              <div style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 9, marginTop: 7, flexWrap: "wrap" }}>
+                <Link
+                  href="/panier"
+                  className="tap"
+                  aria-label={`Table ${restaurant.table} — voir ma commande`}
+                  style={{ display: "inline-flex", alignItems: "center", gap: 5, padding: "4px 11px", borderRadius: 999, background: "color-mix(in srgb, var(--brand, #F4682E) 12%, #fff)" }}
+                >
                   <Icon name="utensils" size={12} color={colors.brand} strokeWidth={2} />
                   <span style={{ font: "600 12px var(--font)", color: colors.brand }}>Table {restaurant.table}</span>
-                </span>
+                </Link>
                 {restaurant.reviewCount > 0 && (
                   <>
                     <span style={{ width: 3, height: 3, borderRadius: "50%", background: "#D8D2CC", flex: "none" }} />
-                    <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
+                    <Link
+                      href="/notation"
+                      className="tap"
+                      aria-label={`Note ${restaurant.rating.toFixed(1)} sur 5 (${restaurant.reviewCount} avis) — noter ma visite`}
+                      style={{ display: "inline-flex", alignItems: "center", gap: 4, padding: "4px 6px", borderRadius: 999 }}
+                    >
                       <Icon name="star" size={13} color={colors.star} />
                       <span style={{ font: "700 12px var(--font)", color: colors.ink }}>{restaurant.rating.toFixed(1)}</span>
                       <span style={{ font: "500 11px var(--font)", color: colors.inkMute }}>({restaurant.reviewCount} avis)</span>
-                    </span>
+                    </Link>
                   </>
                 )}
               </div>

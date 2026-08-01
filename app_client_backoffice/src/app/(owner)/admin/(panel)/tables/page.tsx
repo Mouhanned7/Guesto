@@ -68,7 +68,7 @@ export default async function TablesPage({
   const historyTable = tables.find((t) => t.id === historyTableId) ?? null;
   const history = historyTable ? await getLiveOrders(100, { tableId: historyTable.id }) : [];
 
-  // Table virtuelle « Distant » : son lien se partage (menu sans table), elle
+  // Table virtuelle « En ligne » : son lien se partage (menu sans table), elle
   // n'apparaît pas sur le plan de salle.
   const remoteTable = tables.find((t) => t.label === REMOTE_TABLE_LABEL) ?? null;
   const floorTables = tables.filter((t) => t.label !== REMOTE_TABLE_LABEL);
@@ -91,7 +91,7 @@ export default async function TablesPage({
           </div>
         </div>
         <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-          {/* Lien du menu sans table (table virtuelle « Distant ») : créée au
+          {/* Lien du menu sans table (table virtuelle « En ligne ») : créée au
               premier clic, puis on ouvre directement la fenêtre de partage. */}
           {remoteTable ? (
             <Link href="/admin/tables?partage=1" style={shareBtn}>

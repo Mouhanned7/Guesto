@@ -168,20 +168,28 @@ export async function createTableSeries(_prev: ActionState, formData: FormData):
 }
 
 /**
- * Crée (si besoin) la table « Distant » — table virtuelle dont le lien de menu
- * est partagé sans QR physique — puis ouvre la fenêtre de partage. Idempotent :
- * si la table existe déjà, l'upsert est ignoré et on ouvre directement.
+ * Crée (si besoin) la table « En ligne » — table virtuelle dont le lien de
+ * menu est partagé sans QR physique — puis ouvre la fenêtre de partage.
+ * Idempotent : si la table existe déjà, l'upsert est ignoré et on ouvre
+ * directement.
  */
 export async function createRemoteTable(): Promise<void> {
   const supabase = await createClient();
   const owner = await getOwner();
+  // Migration douce : une table créée sous l'ancien nom « Distant » est
+  // renommée plutôt que doublée.
+  await supabase
+    .from("tables")
+    .update({ label: REMOTE_TABLE_LABEL })
+    .eq("restaurant_id", owner.restaurantId)
+    .eq("label", "Distant");
   const { error } = await supabase
     .from("tables")
     .upsert(
       { restaurant_id: owner.restaurantId, label: REMOTE_TABLE_LABEL },
       { onConflict: "restaurant_id,label", ignoreDuplicates: true },
     );
-  if (error) throw new Error(`Création de la table distante impossible : ${error.message}`);
+  if (error) throw new Error(`Création de la table en ligne impossible : ${error.message}`);
 
   revalidatePath("/admin/tables");
   redirect("/admin/tables?partage=1");

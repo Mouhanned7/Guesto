@@ -6,6 +6,7 @@ import {
   deleteAccount,
   type AccountState,
 } from "@/lib/superadmin-actions";
+import { copyText } from "@/lib/clipboard";
 
 const ACCENT = "#8A4FBE";
 const EMPTY: AccountState = {};
@@ -31,13 +32,9 @@ function CopyButton({ value, label }: { value: string; label: string }) {
     <button
       type="button"
       onClick={async () => {
-        try {
-          await navigator.clipboard.writeText(value);
+        if (await copyText(value)) {
           setDone(true);
           setTimeout(() => setDone(false), 1600);
-        } catch {
-          /* presse-papiers refusé (page non sécurisée) : la valeur reste
-             sélectionnable à la main, on n'affiche pas d'erreur. */
         }
       }}
       title={`Copier ${label}`}
@@ -163,13 +160,6 @@ export default function AccountCredentials({
                   Générer
                 </button>
                 {password && <CopyButton value={password} label="le mot de passe" />}
-              </div>
-              {/* Dire pourquoi le mot de passe actuel n'est pas là évite qu'on
-                  le cherche indéfiniment ailleurs. */}
-              <div style={{ font: "400 10.5px/1.5 var(--font)", color: "#9A9299", marginTop: 6 }}>
-                Le mot de passe actuel ne peut pas être affiché : Supabase n&apos;en garde
-                qu&apos;une empreinte chiffrée, irréversible. Générez-en un nouveau et
-                copiez-le <b>avant</b> d&apos;enregistrer — il ne sera plus consultable ensuite.
               </div>
             </div>
 

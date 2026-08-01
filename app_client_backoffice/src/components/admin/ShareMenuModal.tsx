@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import QrCode from "@/components/admin/QrCode";
 import { colors } from "@/lib/theme";
+import { copyText } from "@/lib/clipboard";
 
 /**
  * Fenêtre « Partager le menu » : lien de la table distante (menu consultable
@@ -23,12 +24,9 @@ export default function ShareMenuModal({
   const [copied, setCopied] = useState(false);
 
   const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(url);
+    if (await copyText(url)) {
       setCopied(true);
       setTimeout(() => setCopied(false), 2200);
-    } catch {
-      // Presse-papiers indisponible (HTTP local) : l'URL reste sélectionnable.
     }
   };
 
@@ -54,7 +52,7 @@ export default function ShareMenuModal({
 
         <div style={{ font: "400 12.5px/1.6 var(--font)", color: "#9A9299", marginTop: 8, textAlign: "left" }}>
           Lien du menu <b style={{ color: "#5C5560" }}>sans table</b> — à publier sur vos réseaux, Google Maps ou un
-          flyer. Les commandes passées via ce lien arrivent sur la table «&nbsp;Distant&nbsp;».
+          flyer. Les commandes passées via ce lien arrivent directement sur la table «&nbsp;En ligne&nbsp;».
         </div>
 
         <div style={{ display: "inline-block", padding: 18, borderRadius: 18, border: "1.5px solid #ECE8E4", marginTop: 18 }}>
