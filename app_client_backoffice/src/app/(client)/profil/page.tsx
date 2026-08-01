@@ -119,7 +119,7 @@ export default async function ProfilePage() {
               <div style={{ textAlign: "right" }}>
                 <div style={{ font: "700 13px var(--font)", color: colors.ink }}>{price(h.total)}</div>
                 {h.status === "paid" ? (
-                  <div style={{ font: "600 12px var(--font)", color: "#1F8A5B", marginTop: 2 }}>+{h.pts} pts</div>
+                  <div style={{ font: "600 12px var(--font)", color: "#1F8A5B", marginTop: 2 }}>Payée ✓</div>
                 ) : (
                   <div style={{ font: "600 12px var(--font)", color: colors.brand, marginTop: 2 }}>Servie · à payer</div>
                 )}
