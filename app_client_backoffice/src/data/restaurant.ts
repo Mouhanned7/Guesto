@@ -3,7 +3,7 @@ import { unstable_cache } from "next/cache";
 import { createClient, getAuthUser } from "@/lib/supabase/server";
 import { publicClient } from "@/lib/supabase/public";
 import { scannedRestaurantSlug, scannedTableNumber } from "@/lib/scan-context";
-import { ASSET, IMG, toWebp } from "./images";
+import { IMG, letterBadge, toWebp } from "./images";
 
 /**
  * Restaurant courant de l'App Client : celui du QR code scanné (cookies posés
@@ -18,6 +18,9 @@ export interface RestaurantInfo {
   cuisine: string;
   city: string;
   logo: string;
+  /** Faux si le restaurant n'a pas (encore) de logo : l'app affiche alors son
+   *  initiale plutôt que le logo Guesto de repli. */
+  hasLogo: boolean;
   cover: string;
   table: string;
   mode: string;
@@ -112,7 +115,10 @@ export const getRestaurant = cache(async (): Promise<RestaurantInfo> => {
     name: data.name,
     cuisine: data.cuisine ?? "",
     city: data.city ?? "",
-    logo: toWebp(data.logo_url ?? ASSET.logo),
+    // Sans logo publié : pastille avec l'initiale du restaurant — jamais le
+    // logo Guesto dans l'app client.
+    logo: data.logo_url ? toWebp(data.logo_url) : letterBadge(data.name, data.accent_color ?? undefined),
+    hasLogo: !!data.logo_url,
     cover: toWebp(data.cover_url ?? IMG.hero),
     table: tableNumber,
     mode: "Sur place",

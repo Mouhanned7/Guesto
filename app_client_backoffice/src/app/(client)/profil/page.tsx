@@ -59,14 +59,12 @@ export default async function ProfilePage() {
               <span style={{ font: "500 13px var(--font)", opacity: 0.92 }}>Canari Rewards</span>
               <span style={{ font: "600 11px var(--font)", background: "rgba(255,255,255,.22)", padding: "5px 11px", borderRadius: 20 }}>Membre {tier.name}</span>
             </div>
-            <div style={{ font: "800 34px var(--font)", marginTop: 8, lineHeight: 1, position: "relative" }}>
-              {currentUser.points.toLocaleString("fr-FR")} <span style={{ font: "600 14px var(--font)", opacity: 0.9 }}>pts</span>
-            </div>
-            <div style={{ marginTop: 14, height: 8, borderRadius: 5, background: "rgba(255,255,255,.28)", overflow: "hidden", position: "relative" }}>
-              <div style={{ width: `${tier.progressPct}%`, height: "100%", background: "#fff", borderRadius: 5 }} />
+            {/* Programme de fidélité en préparation — pas de solde affiché. */}
+            <div style={{ font: "800 28px var(--font)", marginTop: 10, lineHeight: 1, position: "relative" }}>
+              Coming soon 🚀
             </div>
             <div style={{ font: "400 12px var(--font)", marginTop: 9, opacity: 0.95, position: "relative" }}>
-              {tier.nextName ? `${tier.toNext.toLocaleString("fr-FR")} pts avant le niveau ${tier.nextName}` : "Niveau maximum atteint 🎉"}
+              Le programme de points arrive très bientôt.
             </div>
           </Link>
 
@@ -86,7 +84,7 @@ export default async function ProfilePage() {
             </div>
             <div style={{ position: "relative", flex: 1 }}>
               <div style={{ font: "700 16px var(--font)" }}>Jouer &amp; Gagner</div>
-              <div style={{ font: "400 12px var(--font)", opacity: 0.75, marginTop: 2 }}>Gagnez des points chaque jour</div>
+              <div style={{ font: "400 12px var(--font)", opacity: 0.75, marginTop: 2 }}>Points à gagner — bientôt disponible</div>
             </div>
             <span style={{ position: "relative", font: "700 20px var(--font)", opacity: 0.85 }}>›</span>
           </Link>

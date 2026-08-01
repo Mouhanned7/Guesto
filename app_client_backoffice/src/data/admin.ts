@@ -260,7 +260,6 @@ export type TableStatus = "free" | "reserved" | "occupied" | "awaiting";
 export interface AdminTable {
   id: string;
   label: string;
-  seats: number;
   status: TableStatus;
   reserved: boolean;
   who?: string;
@@ -285,7 +284,7 @@ export async function getAdminTables(): Promise<AdminTable[]> {
   const [tablesRes, ordersRes] = await Promise.all([
     supabase
       .from("tables")
-      .select("id, label, seats, qr_token, is_reserved")
+      .select("id, label, qr_token, is_reserved")
       .eq("restaurant_id", owner.restaurantId)
       .eq("is_active", true)
       .order("label"),
@@ -319,7 +318,6 @@ export async function getAdminTables(): Promise<AdminTable[]> {
       return {
         id: t.id,
         label: t.label,
-        seats: t.seats,
         status: reserved ? ("reserved" as const) : ("free" as const),
         reserved,
         qrToken: t.qr_token,
@@ -329,7 +327,6 @@ export async function getAdminTables(): Promise<AdminTable[]> {
     return {
       id: t.id,
       label: t.label,
-      seats: t.seats,
       status: order.status === "served" ? ("awaiting" as const) : ("occupied" as const),
       reserved,
       who: `${diner?.display_name ?? "Invité"} · ${order.guest_count} pers.`,
@@ -1002,6 +999,8 @@ export interface RestaurantTheme {
   secondary: string;
   font: string;
   logoUrl: string;
+  /** Arrière-plan de l'écran d'accueil client (bienvenue). */
+  coverUrl: string;
   restaurantName: string;
   /** Identité figée après la 1re publication — seul le superadmin peut rouvrir. */
   locked: boolean;
@@ -1013,7 +1012,7 @@ export async function getRestaurantTheme(): Promise<RestaurantTheme> {
 
   const { data } = await supabase
     .from("restaurants")
-    .select("name, accent_color, logo_url, theme, theme_locked")
+    .select("name, accent_color, logo_url, cover_url, theme, theme_locked")
     .eq("id", owner.restaurantId)
     .single();
 
@@ -1023,6 +1022,7 @@ export async function getRestaurantTheme(): Promise<RestaurantTheme> {
     secondary: theme.secondary ?? "#F8964F",
     font: theme.font ?? "Poppins",
     logoUrl: data?.logo_url ?? "",
+    coverUrl: data?.cover_url ?? "",
     restaurantName: data?.name ?? "",
     locked: data?.theme_locked === true,
   };

@@ -31,7 +31,7 @@
  * pas apparaître après un déploiement, c'est que l'ANCIENNE version tourne
  * encore (déploiement non effectué ou échoué).
  */
-const FUNCTION_VERSION = "2026-07-26.6";
+const FUNCTION_VERSION = "2026-08-01.7";
 
 const ONESIGNAL_APP_ID = (Deno.env.get("ONESIGNAL_APP_ID") ?? "").trim();
 // `.trim()` : une clé copiée-collée traîne souvent une espace ou un retour à
@@ -98,7 +98,9 @@ function deepLink(row: NotificationRow): string | undefined {
 
   const path =
     audience === "client"
-      ? "/panier"
+      ? row.kind === "message"
+        ? "/messages"
+        : "/panier"
       : orderId
         ? `/admin/tables?commande=${orderId}`
         : row.kind === "invitation"

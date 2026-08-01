@@ -173,6 +173,8 @@ export default function CartView({
       style={{
         position: "absolute",
         inset: 0,
+        display: "flex",
+        flexDirection: "column",
         background: "linear-gradient(180deg,color-mix(in srgb, var(--brand, #F4682E) 24%, #fff) 0%,color-mix(in srgb, var(--brand, #F4682E) 12%, #fff) 17%,#F6F5F4 30%)",
       }}
     >
@@ -191,8 +193,11 @@ export default function CartView({
         </div>
       </div>
 
-      {/* items + summary */}
-      <div className="noscroll" style={{ position: "absolute", top: 110, left: 0, right: 0, bottom: 158, overflowY: "auto", padding: "10px 24px 0" }}>
+      {/* items + summary — zone défilante : elle s'arrête toujours au ras de
+          la zone d'action, quelle que soit la hauteur de celle-ci (bouton
+          seul, + annulation, ou attente d'encaissement) : le Total reste
+          atteignable au scroll. */}
+      <div className="noscroll" style={{ flex: 1, minHeight: 0, overflowY: "auto", padding: "10px 24px 14px" }}>
         {error && (
           <div style={{ background: "#FDECEC", color: "#D64545", borderRadius: 14, padding: "12px 16px", font: "500 13px var(--font)", marginBottom: 14 }}>
             {error}
@@ -300,7 +305,7 @@ export default function CartView({
           confirmée/en cuisine → étape affichée, paiement VERROUILLÉ
           servie               → « Passer au paiement »
           payée/espèces demandées → attente de la confirmation du serveur */}
-      <div style={{ position: "absolute", left: 0, right: 0, bottom: 84, padding: "10px 24px 16px", background: "#F6F5F4" }}>
+      <div style={{ flex: "none", padding: "10px 24px calc(100px + env(safe-area-inset-bottom, 0px))", background: "#F6F5F4" }}>
         {status === "selection" ? (
           <button
             onClick={submit}

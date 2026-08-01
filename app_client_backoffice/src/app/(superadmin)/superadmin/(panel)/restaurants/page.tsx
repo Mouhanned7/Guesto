@@ -74,6 +74,7 @@ export default async function SuperRestaurantsPage() {
               font={r.font}
               logoUrl={r.logoUrl}
               googleMapsUrl={r.googleMapsUrl}
+              coverUrl={r.coverUrl}
               instagramUrl={r.instagramUrl}
               facebookUrl={r.facebookUrl}
             />

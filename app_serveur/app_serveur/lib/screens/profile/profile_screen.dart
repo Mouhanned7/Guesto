@@ -120,7 +120,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       _menuRow(
                         context,
                         Icons.stars,
-                        'Points & pourboires',
+                        'Points & pourboires (bientôt)',
                         AppColors.star,
                         () => Navigator.pushNamed(context, '/points'),
                       ),

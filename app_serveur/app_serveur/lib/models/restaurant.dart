@@ -57,14 +57,12 @@ extension TableStatusX on TableStatus {
 class TableModel {
   final String id;
   final String label; // "T4"
-  final int seats;
   final int guests;
   final TableStatus status;
   final String? activeOrderId;
   const TableModel({
     required this.id,
     required this.label,
-    required this.seats,
     required this.guests,
     required this.status,
     this.activeOrderId,

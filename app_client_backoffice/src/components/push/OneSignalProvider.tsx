@@ -174,9 +174,28 @@ export function PushOptIn({
   // Origine non sécurisée (http://192.168.x.x) → le bouton n'aurait aucun
   // effet : on ne l'affiche pas plutôt que de promettre l'impossible.
   const [capable, setCapable] = useState(false);
+  // iPhone/iPad : le push web n'existe QUE si l'app est INSTALLÉE sur l'écran
+  // d'accueil (iOS 16.4+). Dans un onglet Safari, l'API Notification n'existe
+  // pas : demander la permission ne ferait RIEN — le bouton semblerait cassé.
+  // On affiche donc le mode d'emploi d'installation à la place.
+  const [needsInstall, setNeedsInstall] = useState(false);
 
   useEffect(() => {
     setCapable(isPushCapable());
+
+    const isIos =
+      /iphone|ipad|ipod/i.test(navigator.userAgent) ||
+      // iPadOS se présente comme un Mac — le multi-touch le trahit.
+      (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+    const standalone =
+      window.matchMedia("(display-mode: standalone)").matches ||
+      (navigator as unknown as { standalone?: boolean }).standalone === true;
+    const hasApi = "Notification" in window && "serviceWorker" in navigator;
+    if (isIos && !standalone && !hasApi) {
+      setNeedsInstall(true);
+      return;
+    }
+
     // État réel côté navigateur : « granted » / « denied » / « default ».
     if (typeof Notification !== "undefined") {
       if (Notification.permission === "granted") setState("on");
@@ -218,6 +237,27 @@ export function PushOptIn({
   }, []);
 
   if (!pushEnabled || !capable) return null;
+
+  // iPhone dans Safari (app non installée) : la permission est impossible à
+  // demander — on guide vers l'installation au lieu d'un bouton muet.
+  if (needsInstall) {
+    return (
+      <div
+        style={{
+          padding: "10px 14px",
+          borderRadius: 12,
+          background: "#EAF1FE",
+          font: "500 12px/1.5 var(--font)",
+          color: "#2A5DB0",
+          ...style,
+        }}
+      >
+        📲 Sur iPhone, les notifications demandent d&apos;installer l&apos;app :
+        touchez <b>Partager</b> (carré avec flèche) → <b>Sur l&apos;écran
+        d&apos;accueil</b>, puis rouvrez Guesto depuis l&apos;icône et réessayez.
+      </div>
+    );
+  }
 
   // Refus mémorisé : on explique comment le lever, le bouton serait inopérant.
   if (state === "blocked") {

@@ -48,6 +48,7 @@ export default function ThemeEditor({ initial }: { initial: RestaurantTheme }) {
   const [font, setFont] = useState(initial.font);
   const [name, setName] = useState(initial.restaurantName);
   const [logoPreview, setLogoPreview] = useState<string>(initial.logoUrl);
+  const [coverPreview, setCoverPreview] = useState<string>(initial.coverUrl);
   const [state, formAction, pending] = useActionState<ActionState, FormData>(saveTheme, {});
   // Verrouillé dès la 1re publication réussie — `state.success` couvre le cas
   // où l'owner vient tout juste de publier, sans attendre un rechargement.
@@ -182,6 +183,43 @@ export default function ThemeEditor({ initial }: { initial: RestaurantTheme }) {
                 />
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#9A9299" strokeWidth="1.9"><path d="M12 15V3M8 7l4-4 4 4" /><path d="M4 15v4a2 2 0 002 2h12a2 2 0 002-2v-4" /></svg>
                 <span style={{ font: "600 13px var(--font)", color: "#9A9299" }}>Remplacer le logo</span>
+              </label>
+            </div>
+          </div>
+
+          <div style={card}>
+            <div style={{ font: "700 15px var(--font)", color: "#1A1520", marginBottom: 6 }}>Arrière-plan de l&apos;accueil</div>
+            <div style={{ font: "400 12px/1.5 var(--font)", color: "#9A9299", marginBottom: 14 }}>
+              Photo affichée derrière les bulles de l&apos;écran «&nbsp;Bienvenue&nbsp;» de l&apos;app client
+              (salle, ambiance, plat signature…).
+            </div>
+            <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
+              <div style={{ width: 110, height: 72, borderRadius: 14, background: "#15100C", overflow: "hidden", flex: "none" }}>
+                {coverPreview ? (
+                  /* eslint-disable-next-line @next/next/no-img-element */
+                  <img src={coverPreview} alt="Arrière-plan" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+                ) : (
+                  <div style={{ width: "100%", height: "100%", display: "flex", alignItems: "center", justifyContent: "center", font: "600 10px var(--font)", color: "#9A9299" }}>
+                    Par défaut
+                  </div>
+                )}
+              </div>
+              <label style={{ flex: 1, height: 72, border: "2px dashed #D8D1CB", borderRadius: 16, display: "flex", alignItems: "center", justifyContent: "center", gap: 9, cursor: locked ? "not-allowed" : "pointer", opacity: locked ? 0.5 : 1 }}>
+                <input
+                  type="file"
+                  name="coverFile"
+                  accept="image/*"
+                  disabled={locked}
+                  style={{ display: "none" }}
+                  onChange={async (e) => {
+                    // Plein écran téléphone : on garde plus de définition que le logo.
+                    await compressFileInput(e.target, { maxSide: 1600 });
+                    const f = e.target.files?.[0];
+                    if (f) setCoverPreview(URL.createObjectURL(f));
+                  }}
+                />
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#9A9299" strokeWidth="1.9"><path d="M12 15V3M8 7l4-4 4 4" /><path d="M4 15v4a2 2 0 002 2h12a2 2 0 002-2v-4" /></svg>
+                <span style={{ font: "600 13px var(--font)", color: "#9A9299" }}>Choisir une photo</span>
               </label>
             </div>
           </div>

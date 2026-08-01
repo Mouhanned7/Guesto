@@ -191,7 +191,7 @@ function OfferModal({
             <>
               Créez un compte gratuit pour profiter de{" "}
               <b style={{ color: colors.brand }}>{first.badge}</b>
-              {many ? ` sur ${offers.length} plats` : ` sur ${first.name}`} et cumuler des points de fidélité.
+              {many ? ` sur ${offers.length} plats` : ` sur ${first.name}`}. Points de fidélité : coming soon.
             </>
           ) : (
             <>

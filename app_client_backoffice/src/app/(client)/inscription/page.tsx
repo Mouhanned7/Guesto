@@ -17,7 +17,7 @@ export default async function SignUpPage() {
           <img src={restaurant.logo} alt={restaurant.name} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
         </div>
         <div style={{ font: "800 24px var(--font)", color: colors.ink, marginTop: 14 }}>Créer un compte</div>
-        <div style={{ font: "400 13px var(--font)", color: colors.inkMute, marginTop: 4 }}>Rejoignez {restaurant.name} et cumulez des points</div>
+        <div style={{ font: "400 13px var(--font)", color: colors.inkMute, marginTop: 4 }}>Rejoignez {restaurant.name} — points de fidélité bientôt disponibles</div>
       </div>
 
       <div style={{ padding: "24px 24px 40px" }}>

@@ -150,6 +150,8 @@ export interface PlatformRestaurant {
   secondary: string;
   font: string;
   logoUrl: string;
+  /** Arrière-plan de l'écran d'accueil client. */
+  coverUrl: string;
   /** Liens publics proposés au client après paiement (notation). */
   googleMapsUrl: string;
   instagramUrl: string;
@@ -169,7 +171,7 @@ export async function getAllRestaurants(): Promise<PlatformRestaurant[]> {
   const [restosRes, subsRes, tablesRes, ordersRes, linksRes] = await Promise.all([
     supabase
       .from("restaurants")
-      .select("id, name, slug, city, owner_id, is_active, theme_locked, accent_color, logo_url, theme, created_at, profiles!restaurants_owner_id_fkey ( full_name, email )")
+      .select("id, name, slug, city, owner_id, is_active, theme_locked, accent_color, logo_url, cover_url, theme, created_at, profiles!restaurants_owner_id_fkey ( full_name, email )")
       .order("created_at"),
     supabase.from("subscriptions").select("restaurant_id, plan, status"),
     supabase.from("tables").select("restaurant_id"),
@@ -216,6 +218,7 @@ export async function getAllRestaurants(): Promise<PlatformRestaurant[]> {
     theme_locked: boolean | null;
     accent_color: string | null;
     logo_url: string | null;
+    cover_url: string | null;
     theme: { primary?: string; secondary?: string; font?: string } | null;
     created_at: string;
     profiles: { full_name: string | null; email: string | null } | null;
@@ -235,6 +238,7 @@ export async function getAllRestaurants(): Promise<PlatformRestaurant[]> {
     secondary: r.theme?.secondary ?? "#F8964F",
     font: r.theme?.font ?? "Poppins",
     logoUrl: r.logo_url ?? "",
+    coverUrl: r.cover_url ?? "",
     googleMapsUrl: linksByResto.get(r.id)?.google_maps_url ?? "",
     instagramUrl: linksByResto.get(r.id)?.instagram_url ?? "",
     facebookUrl: linksByResto.get(r.id)?.facebook_url ?? "",

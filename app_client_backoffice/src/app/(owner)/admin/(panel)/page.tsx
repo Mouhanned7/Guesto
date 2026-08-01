@@ -143,7 +143,7 @@ export default async function DashboardPage({
         <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
           <MiniKpi value={stats.avgServiceMin != null ? `${stats.avgServiceMin} min` : "—"} label="Temps de service moyen" iconBg="rgba(66,133,244,.12)" icon={<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke={colors.info} strokeWidth="1.9"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg>} />
           <MiniKpi value={price(stats.avgBasket)} label="Panier moyen" iconBg="rgba(31,157,91,.12)" icon={<DollarIcon color={colors.success} />} />
-          <MiniKpi value={`${stats.pointsToday.toLocaleString("fr-FR")} pts`} label="Points distribués aujourd'hui" iconBg="rgba(138,79,190,.12)" icon={<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke={colors.violet} strokeWidth="1.9"><path d="M12 2l3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1z" /></svg>} />
+          <MiniKpi value="Coming soon" label="Points de fidélité — bientôt disponible" iconBg="rgba(138,79,190,.12)" icon={<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke={colors.violet} strokeWidth="1.9"><path d="M12 2l3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1z" /></svg>} />
         </div>
       </div>
 

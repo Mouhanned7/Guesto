@@ -40,9 +40,11 @@ export default async function WelcomePage() {
         flexDirection: "column",
       }}
     >
+      {/* Arrière-plan choisi par le restaurant (back-office/superadmin →
+          personnalisation) — repli sur le visuel Guesto par défaut. */}
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
-        src={IMG.hero}
+        src={restaurant.cover}
         alt=""
         style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover" }}
       />
@@ -75,19 +77,26 @@ export default async function WelcomePage() {
           boxShadow: "0 10px 26px rgba(0,0,0,.45)",
         }}
       >
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          src={restaurant.logo}
-          alt={restaurant.name}
-          style={{
-            width: 46,
-            height: 46,
-            objectFit: "contain",
-            borderRadius: 12,
-            background: "#fff",
-            display: "block",
-          }}
-        />
+        {restaurant.hasLogo ? (
+          /* eslint-disable-next-line @next/next/no-img-element */
+          <img
+            src={restaurant.logo}
+            alt={restaurant.name}
+            style={{
+              width: 46,
+              height: 46,
+              objectFit: "contain",
+              borderRadius: 12,
+              background: "#fff",
+              display: "block",
+            }}
+          />
+        ) : (
+          /* Pas encore de logo : l'initiale du restaurant, jamais le logo Guesto. */
+          <div style={{ width: 46, height: 46, borderRadius: 12, background: "#15100C", display: "flex", alignItems: "center", justifyContent: "center", font: "800 22px var(--font)", color: "var(--brand, #F4682E)" }}>
+            {(restaurant.name || "G").charAt(0).toUpperCase()}
+          </div>
+        )}
       </div>
 
       {/* bulles flottantes = les produits les plus demandés (dynamique) */}

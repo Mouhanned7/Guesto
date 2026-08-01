@@ -864,6 +864,7 @@ export async function saveTheme(_prev: ActionState, formData: FormData): Promise
   const secondary = String(formData.get("secondary") ?? "#F8964F");
   const font = String(formData.get("font") ?? "Poppins");
   const logoFile = formData.get("logoFile");
+  const coverFile = formData.get("coverFile");
 
   if (!name) return { error: "Le nom du restaurant est requis." };
   if (!/^#[0-9a-fA-F]{6}$/.test(primary) || !/^#[0-9a-fA-F]{6}$/.test(secondary))
@@ -902,6 +903,19 @@ export async function saveTheme(_prev: ActionState, formData: FormData): Promise
     logoUrl = supabase.storage.from("restaurant-media").getPublicUrl(path).data.publicUrl;
   }
 
+  // Arrière-plan de l'écran d'accueil client (photo de salle, ambiance…).
+  let coverUrl: string | undefined;
+  if (coverFile instanceof File && coverFile.size > 0) {
+    if (coverFile.size > 4 * 1024 * 1024) return { error: "Arrière-plan trop lourd (max 4 Mo)." };
+    const ext = (coverFile.name.split(".").pop() || "jpg").toLowerCase();
+    const path = `${owner.restaurantId}/cover-${Date.now()}.${ext}`;
+    const { error: upError } = await supabase.storage
+      .from("restaurant-media")
+      .upload(path, coverFile, { contentType: coverFile.type || "image/jpeg" });
+    if (upError) return { error: `Upload de l'arrière-plan impossible : ${upError.message}` };
+    coverUrl = supabase.storage.from("restaurant-media").getPublicUrl(path).data.publicUrl;
+  }
+
   const { error } = await supabase
     .from("restaurants")
     .update({
@@ -909,6 +923,7 @@ export async function saveTheme(_prev: ActionState, formData: FormData): Promise
       accent_color: primary,
       theme: { primary, secondary, font },
       ...(logoUrl ? { logo_url: logoUrl } : {}),
+      ...(coverUrl ? { cover_url: coverUrl } : {}),
       // Publication effectuée → l'identité se fige.
       theme_locked: true,
     })

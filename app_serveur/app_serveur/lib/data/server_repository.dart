@@ -172,7 +172,7 @@ class ServerRepo {
   // COMMANDES (avec convives + articles + table, en une requête)
   // ---------------------------------------------------------------------------
   static const _orderSelect =
-      '*, tables(label, seats), order_participants(*), order_items(*)';
+      '*, tables(label), order_participants(*), order_items(*)';
 
   /// Commandes du restaurant, restreintes aux TABLES ASSIGNÉES au serveur.
   ///
@@ -490,7 +490,7 @@ class ServerRepo {
     final results = await Future.wait<dynamic>([
       _db
           .from('tables')
-          .select('id, label, seats')
+          .select('id, label')
           .eq('restaurant_id', rid)
           .order('label'),
       fetchOrders(),
@@ -527,7 +527,6 @@ class ServerRepo {
       return TableModel(
         id: id,
         label: (t['label'] ?? '') as String,
-        seats: (t['seats'] ?? 2) as int,
         guests: o == null ? 0 : o.seatCount,
         status: status,
         activeOrderId: o?.id,

@@ -125,6 +125,7 @@ export async function updateRestaurantIdentity(
   const secondary = String(formData.get("secondary") ?? "").trim();
   const font = String(formData.get("font") ?? "Poppins").trim();
   const logoUrl = String(formData.get("logoUrl") ?? "").trim();
+  const coverUrl = String(formData.get("coverUrl") ?? "").trim();
   const googleMapsUrl = String(formData.get("googleMapsUrl") ?? "").trim();
   const instagramUrl = String(formData.get("instagramUrl") ?? "").trim();
   const facebookUrl = String(formData.get("facebookUrl") ?? "").trim();
@@ -147,8 +148,9 @@ export async function updateRestaurantIdentity(
       name,
       accent_color: primary,
       theme: { primary, secondary, font },
-      // Le logo n'est remplacé que si une nouvelle URL est fournie.
+      // Logo / arrière-plan : remplacés seulement si une nouvelle URL est fournie.
       ...(logoUrl ? { logo_url: logoUrl } : {}),
+      ...(coverUrl ? { cover_url: coverUrl } : {}),
       // Liens proposés au client après le paiement. Vider le champ les retire.
       google_maps_url: googleMapsUrl || null,
       instagram_url: instagramUrl || null,

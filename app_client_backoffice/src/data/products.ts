@@ -111,9 +111,41 @@ export async function getProduct(slug: string): Promise<ProductWithMedia | undef
   return { ...product, videos: videos.length ? videos : undefined };
 }
 
+/**
+ * « Les plus populaires » de l'accueil client, en trois paliers :
+ *   1. produits COMMANDÉS au moins une fois, classés par nombre de commandes
+ *      (vue agrégée `product_order_counts` — cf. supabase/popular-products.sql) ;
+ *   2. restaurant tout neuf, rien de commandé → produits marqués « populaires » ;
+ *   3. sinon → les produits du menu tels quels (la section ne reste jamais vide).
+ * Lecture défensive : sans le patch SQL, la vue n'existe pas et on passe
+ * directement aux paliers 2 et 3.
+ */
 export async function getPopularProducts(): Promise<Product[]> {
   const products = await getProducts();
-  return products.filter((p) => p.popular);
+  if (products.length === 0) return products;
+
+  let counts = new Map<string, number>();
+  try {
+    const supabase = await createClient();
+    const { data, error } = await supabase
+      .from("product_order_counts")
+      .select("product_id, order_count")
+      .in("product_id", products.map((p) => p.id));
+    if (!error && data)
+      counts = new Map(data.map((r) => [r.product_id as string, Number(r.order_count)]));
+  } catch {
+    // Vue absente (patch non exécuté) — repli silencieux.
+  }
+
+  const ordered = products
+    .filter((p) => (counts.get(p.id) ?? 0) > 0)
+    .sort((a, b) => (counts.get(b.id) ?? 0) - (counts.get(a.id) ?? 0));
+  if (ordered.length > 0) return ordered.slice(0, 8);
+
+  const flagged = products.filter((p) => p.popular);
+  if (flagged.length > 0) return flagged;
+
+  return products.slice(0, 8);
 }
 
 /**

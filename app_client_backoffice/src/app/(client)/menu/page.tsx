@@ -65,8 +65,15 @@ export default async function MenuHomePage() {
                 overflow: "hidden",
               }}
             >
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={restaurant.logo} alt={restaurant.name} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+              {restaurant.hasLogo ? (
+                /* eslint-disable-next-line @next/next/no-img-element */
+                <img src={restaurant.logo} alt={restaurant.name} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+              ) : (
+                /* Pas encore de logo : l'initiale du restaurant, jamais le logo Guesto. */
+                <span style={{ font: "800 20px var(--font)", color: "var(--brand, #F4682E)" }}>
+                  {(restaurant.name || "G").charAt(0).toUpperCase()}
+                </span>
+              )}
             </Link>
             <div style={{ flex: 1, minWidth: 0, textAlign: "center" }}>
               <div style={{ font: "700 19px var(--font)", color: colors.ink, letterSpacing: "-.01em", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>

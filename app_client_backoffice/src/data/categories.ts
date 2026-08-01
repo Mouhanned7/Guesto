@@ -3,7 +3,7 @@ import { cache } from "react";
 import { unstable_cache } from "next/cache";
 import { publicClient } from "@/lib/supabase/public";
 import { getRestaurant } from "./restaurant";
-import { ASSET, toWebp } from "./images";
+import { letterBadge, toWebp } from "./images";
 
 type MenuCategoryRow = {
   id: string;
@@ -19,8 +19,8 @@ const toCategory = (row: MenuCategoryRow): Category => ({
   slug: row.slug,
   name: row.name,
   emoji: row.emoji ?? "🍽️",
-  // Catégorie sans photo → logo Guesto (plus de photo de plat générique).
-  image: row.image_url ? toWebp(row.image_url) : ASSET.logo,
+  // Catégorie sans photo → pastille avec son initiale (jamais le logo Guesto).
+  image: row.image_url ? toWebp(row.image_url) : letterBadge(row.name),
   count: Number(row.product_count) || 0,
 });
 

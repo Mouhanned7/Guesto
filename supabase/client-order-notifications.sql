@@ -40,7 +40,8 @@ begin
       v_body  := 'Votre commande est servie. Vous pourrez régler quand vous le souhaitez.';
     when 'paid' then
       v_title := 'Paiement confirmé';
-      v_body  := 'Merci de votre visite ! Vos points de fidélité ont été crédités.';
+      -- Programme de points en préparation : pas de promesse de crédit.
+      v_body  := 'Merci de votre visite et à très bientôt !';
     when 'cancelled' then
       v_title := 'Commande annulée';
       v_body  := 'Votre commande a été annulée. Rapprochez-vous de votre serveur.';

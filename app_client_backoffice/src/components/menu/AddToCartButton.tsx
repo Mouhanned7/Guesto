@@ -42,6 +42,7 @@ export default function AddToCartButton({
       type="button"
       onClick={handleClick}
       aria-label={`Ajouter ${productName} au panier`}
+      aria-busy={pending}
       style={{
         width: 30,
         height: 30,
@@ -54,9 +55,26 @@ export default function AddToCartButton({
         boxShadow: "0 6px 14px color-mix(in srgb, var(--brand, #F4682E) 50%, transparent)",
         transform: pending ? "scale(.86)" : "scale(1)",
         transition: "transform .12s ease",
+        cursor: pending ? "default" : "pointer",
       }}
     >
-      <Icon name="plus" size={15} color="#fff" strokeWidth={2.6} />
+      {pending ? (
+        /* Latence réseau : anneau qui tourne — le client VOIT que l'ajout est
+           en cours au lieu de retaper « + » dans le vide. */
+        <span
+          aria-hidden
+          style={{
+            width: 14,
+            height: 14,
+            borderRadius: "50%",
+            border: "2.5px solid rgba(255,255,255,.35)",
+            borderTopColor: "#fff",
+            animation: "loaderSpin .7s linear infinite",
+          }}
+        />
+      ) : (
+        <Icon name="plus" size={15} color="#fff" strokeWidth={2.6} />
+      )}
     </button>
   );
 }

@@ -78,7 +78,7 @@ export default function RatingView({
           {hint && (
             <div style={{ position: "relative", display: "flex", alignItems: "center", gap: 10, background: "#FFF6DF", borderRadius: 14, padding: "12px 42px 12px 14px", marginBottom: 16 }}>
               <span style={{ fontSize: 20 }}>🎁</span>
-              <span style={{ font: "600 13px var(--font)", color: colors.ink }}>Notez le produit pour gagner 20 points</span>
+              <span style={{ font: "600 13px var(--font)", color: colors.ink }}>Points de fidélité — coming soon 🚀</span>
               <button
                 type="button"
                 onClick={() => setHint(false)}

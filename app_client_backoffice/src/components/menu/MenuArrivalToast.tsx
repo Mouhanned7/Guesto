@@ -19,13 +19,8 @@ export default function MenuArrivalToast() {
   useEffect(() => {
     if (shown.current || params.get("avis") !== "1") return;
     shown.current = true;
-    const pts = Number(params.get("pts")) || 0;
-    if (pts > 0) toast(`Merci pour votre avis ! +${pts} points crédités 🎉`);
-    else
-      toast("Connectez-vous pour obtenir vos 40 points", {
-        href: "/connexion",
-        actionLabel: "Se connecter",
-      });
+    // Programme de points en préparation : merci simple, sans promesse chiffrée.
+    toast("Merci pour votre avis ! 🎉 (points de fidélité : coming soon)");
     router.replace("/menu");
   }, [params, router, toast]);
 

@@ -26,16 +26,33 @@ export const IMG = {
 } as const;
 
 export const ASSET = {
-  // Logo Guesto officiel — logo par défaut (restaurant sans logo publié) et
-  // image de repli des catégories sans photo. Sous /brand/ et non /assets/ :
-  // toWebp() réécrit les .png de /assets/ vers un jumeau .webp qui n'existe
-  // pas pour ce fichier.
+  // Logo Guesto officiel — réservé au branding Guesto (étiquettes QR,
+  // back-office). L'app CLIENT ne l'affiche jamais en repli : un restaurant
+  // sans logo montre son initiale (cf. letterBadge ci-dessous).
   logo: "/brand/guesto-logo.png",
   arrowBtn: "/assets/arrow-btn.webp",
   arrowCircle: "/assets/arrow-circle.webp",
   arrowOrange: "/assets/arrow-orange.webp",
   chevronOrange: "/assets/chevron-orange.webp",
 } as const;
+
+/**
+ * Pastille SVG (data URI) portant l'initiale d'un nom — repli d'image de
+ * l'app client (restaurant sans logo, catégorie sans photo). Remplace tout
+ * repli sur le logo Guesto : le client ne doit voir que la marque du
+ * restaurant. `color` : couleur d'accent du restaurant si disponible.
+ */
+export function letterBadge(name: string, color = "#F4682E"): string {
+  const raw = (name ?? "").trim().charAt(0).toUpperCase() || "•";
+  const letter = raw === "&" ? "&amp;" : raw === "<" ? "&lt;" : raw === ">" ? "&gt;" : raw;
+  const safeColor = /^#[0-9a-fA-F]{6}$/.test(color) ? color : "#F4682E";
+  const svg =
+    `<svg xmlns='http://www.w3.org/2000/svg' width='192' height='192'>` +
+    `<rect width='192' height='192' fill='#15100C'/>` +
+    `<text x='96' y='128' font-family='Poppins, Arial, sans-serif' font-size='92' font-weight='800' fill='${safeColor}' text-anchor='middle'>${letter}</text>` +
+    `</svg>`;
+  return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
+}
 
 /**
  * Force le format WebP sur les URLs d'images stockées en base.

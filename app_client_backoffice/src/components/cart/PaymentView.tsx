@@ -54,15 +54,11 @@ export default function PaymentView({
     {
       id: "points",
       title: "Avec mes points",
-      sub: isGuest
-        ? "Connectez-vous pour utiliser vos points"
-        : points < neededPoints
-          ? `Solde insuffisant : ${points.toLocaleString("fr-FR")} pts (requis ${neededPoints.toLocaleString("fr-FR")})`
-          : `Solde : ${points.toLocaleString("fr-FR")} pts • coût ${neededPoints.toLocaleString("fr-FR")} pts`,
+      // Programme de fidélité en préparation : méthode visible mais inactive.
+      sub: "Coming soon — bientôt disponible",
       iconBg: "#FFF6DF",
       icon: <Icon name="star" size={22} color={colors.star} />,
-      // Invité : cliquable (→ pop-up connexion). Connecté sans solde : désactivé.
-      disabled: !isGuest && points < neededPoints,
+      disabled: true,
     },
     {
       id: "cash",
@@ -108,9 +104,6 @@ export default function PaymentView({
         <div>
           <div style={{ font: "400 13px var(--font)", color: colors.inkMute }}>Total à payer</div>
           <div style={{ font: "800 26px var(--font)", color: colors.brand, marginTop: 2 }}>{price(total)}</div>
-          <div style={{ font: "600 12px var(--font)", color: colors.inkMute, marginTop: 2 }}>
-            soit {neededPoints.toLocaleString("fr-FR")} points
-          </div>
         </div>
         <div style={{ textAlign: "right" }}>
           <div style={{ font: "400 12px var(--font)", color: colors.inkMute }}>{itemCount} article{itemCount > 1 ? "s" : ""}</div>

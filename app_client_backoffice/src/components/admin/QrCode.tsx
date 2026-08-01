@@ -187,11 +187,19 @@ export default function QrCode({
       }
 
       // ---- Libellé de table ---------------------------------------------
+      // Taille ajustée à la largeur : « T 03 » sort en 54 px, mais un libellé
+      // long (« Menu en ligne ») descend jusqu'à tenir dans l'étiquette.
       if (tableTag) {
-        ctx.fillStyle = "#111111";
-        ctx.font = "800 54px Arial, sans-serif";
+        const maxWidth = W - PAD * 2;
+        let fontSize = 54;
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
+        do {
+          ctx.font = `800 ${fontSize}px Arial, sans-serif`;
+          if (ctx.measureText(tableTag).width <= maxWidth) break;
+          fontSize -= 2;
+        } while (fontSize > 18);
+        ctx.fillStyle = "#111111";
         ctx.fillText(tableTag, W / 2, PAD + HEADER + size + FOOTER / 2 + 4);
       }
 
