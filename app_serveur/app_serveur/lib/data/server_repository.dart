@@ -885,12 +885,21 @@ class ServerRepo {
   // ---------------------------------------------------------------------------
   Future<List<ChatThread>> chatThreads() async {
     final me = Session.serverId!;
+    final rid = await restaurantId();
+    if (rid == null) return const [];
+    // Fils qui me sont attribués ET fils ENCORE SANS SERVEUR de mes tables :
+    // un fil est créé sans destinataire tant qu'aucun serveur n'est nommé, et
+    // le filtrer sur `server_id = moi` faisait disparaître ces messages alors
+    // que la notification, elle, arrivait bien. La RLS reste l'arbitre (cf.
+    // supabase/chat-unassigned-threads.sql) : elle ne laisse passer que les
+    // tables dont j'ai la charge.
     final rows = await _db
         .from('chat_threads')
         .select(
-          'id, tables(label), chat_messages(body, sender_id, created_at, read_at)',
+          'id, server_id, tables(label), chat_messages(body, sender_id, created_at, read_at)',
         )
-        .eq('server_id', me)
+        .or('server_id.eq.$me,server_id.is.null')
+        .eq('restaurant_id', rid)
         .order('created_at', ascending: false);
     return rows.map<ChatThread>((t) {
       final tbl = (t['tables'] as Map?) ?? const {};
@@ -981,6 +990,19 @@ class ServerRepo {
       'sender_id': me,
       'body': body,
     });
+    // Répondre, c'est prendre le fil en charge : sans cela il resterait
+    // orphelin (`server_id` null) et le client ne saurait pas qui lui parle.
+    // Best-effort — un fil déjà attribué à un collègue n'est pas volé (la RLS
+    // refuse l'update, l'erreur est sans conséquence pour l'envoi).
+    try {
+      await _db
+          .from('chat_threads')
+          .update({'server_id': me})
+          .eq('id', threadId)
+          .isFilter('server_id', null);
+    } catch (_) {
+      /* fil déjà pris en charge — rien à faire */
+    }
   }
 
   // ---------------------------------------------------------------------------

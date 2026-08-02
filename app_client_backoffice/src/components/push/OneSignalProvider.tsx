@@ -238,20 +238,26 @@ export function PushOptIn({
 
   if (!pushEnabled || !capable) return null;
 
+  // Les variantes « explication » sont des PARAGRAPHES, pas des boutons : on
+  // ne reprend du style de l'appelant que l'espacement. Reprendre `height`
+  // (dimensionné pour un bouton) écrasait la hauteur du texte, qui débordait
+  // par-dessus le contenu de la page.
+  const noticeStyle: React.CSSProperties = {
+    padding: "10px 14px",
+    borderRadius: 12,
+    font: "500 12px/1.5 var(--font)",
+    marginTop: style?.marginTop,
+    marginBottom: style?.marginBottom,
+    maxWidth: "100%",
+    boxSizing: "border-box",
+    overflowWrap: "anywhere",
+  };
+
   // iPhone dans Safari (app non installée) : la permission est impossible à
   // demander — on guide vers l'installation au lieu d'un bouton muet.
   if (needsInstall) {
     return (
-      <div
-        style={{
-          padding: "10px 14px",
-          borderRadius: 12,
-          background: "#EAF1FE",
-          font: "500 12px/1.5 var(--font)",
-          color: "#2A5DB0",
-          ...style,
-        }}
-      >
+      <div style={{ ...noticeStyle, background: "#EAF1FE", color: "#2A5DB0" }}>
         📲 Sur iPhone, les notifications demandent d&apos;installer l&apos;app :
         touchez <b>Partager</b> (carré avec flèche) → <b>Sur l&apos;écran
         d&apos;accueil</b>, puis rouvrez Guesto depuis l&apos;icône et réessayez.
@@ -262,16 +268,7 @@ export function PushOptIn({
   // Refus mémorisé : on explique comment le lever, le bouton serait inopérant.
   if (state === "blocked") {
     return (
-      <div
-        style={{
-          padding: "10px 14px",
-          borderRadius: 12,
-          background: "#FDF0E3",
-          font: "500 12px/1.5 var(--font)",
-          color: "#8A6A2A",
-          ...style,
-        }}
-      >
+      <div style={{ ...noticeStyle, background: "#FDF0E3", color: "#8A6A2A" }}>
         Notifications bloquées pour ce site. Pour les réactiver : cliquez sur
         l&apos;icône à gauche de l&apos;adresse (🔒 ou ⓘ) → <b>Notifications</b> →
         <b> Autoriser</b>, puis rechargez la page.
