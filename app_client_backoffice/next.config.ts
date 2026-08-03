@@ -24,6 +24,24 @@ const nextConfig: NextConfig = {
   turbopack: {
     root: __dirname,
   },
+  /**
+   * La racine du domaine sert le SITE VITRINE (public/site/index.html), pas
+   * l'App Client — celle-ci vit sur /bienvenue, /menu, /panier…
+   *
+   * Une réécriture et non une redirection : l'adresse affichée reste
+   * `guesto-service.com`, sans `/site/` visible.
+   *
+   * `beforeFiles` : la règle doit passer AVANT la résolution des routes de
+   * l'App Router. Le fichier `src/app/page.tsx` a été supprimé, mais toute
+   * page ajoutée plus tard à la racine masquerait sinon le site vitrine.
+   */
+  async rewrites() {
+    return {
+      beforeFiles: [{ source: "/", destination: "/site/index.html" }],
+      afterFiles: [],
+      fallback: [],
+    };
+  },
   experimental: {
     serverActions: {
       // Téléversements de médias (photos ET vidéos de produits, logo, cover,

@@ -17,7 +17,10 @@ export const config = {
     // admin/theme-preview : maquette statique de l'aperçu du thème (aucune
     // donnée sensible, pilotée par query params) — exclue pour éviter un
     // aller-retour Supabase Auth à chaque réglage de couleur dans l'éditeur.
-    "/((?!_next/static|_next/image|favicon.ico|images/|assets/|icons/|manifest.webmanifest|admin/theme-preview).*)",
+    // site/ : le site vitrine statique (public/site) — que des fichiers, aucune
+    // session à rafraîchir. Sans cette exclusion, chaque image et chaque vidéo
+    // de la page d'accueil déclencherait un aller-retour Supabase Auth.
+    "/((?!_next/static|_next/image|favicon.ico|images/|assets/|icons/|site/|manifest.webmanifest|admin/theme-preview).*)",
   ],
 };
 
