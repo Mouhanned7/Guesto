@@ -67,8 +67,6 @@ export default function ProductDetails({
         : []
   ).filter(Boolean);
 
-  const hasVideo = videos.length > 0;
-
   // LES VIDÉOS D'ABORD, puis les photos : une vidéo de plat vend mieux qu'une
   // photo, on l'ouvre donc en premier dans la visionneuse.
   const media: { type: "image" | "video"; src: string }[] = [
@@ -105,6 +103,32 @@ export default function ProductDetails({
 
   const goTo = (i: number) =>
     trackRef.current?.scrollTo({ left: i * trackRef.current.clientWidth, behavior: "smooth" });
+
+  // ---- Carrousel du héros (page produit) ----------------------------------
+  const heroRef = useRef<HTMLDivElement>(null);
+  const [heroActive, setHeroActive] = useState(0);
+  const heroVideoRefs = useRef<(HTMLVideoElement | null)[]>([]);
+
+  // Seule la vidéo visible tourne. Sans cela, chaque vidéo du produit
+  // consommerait de la bande passante et de la batterie en parallèle — sur un
+  // téléphone en 4G, c'est la page entière qui devient lente.
+  // On coupe aussi tout pendant le plein écran : deux lectures simultanées du
+  // même plan se dédoublent à l'écran.
+  useEffect(() => {
+    heroVideoRefs.current.forEach((el, i) => {
+      if (!el) return;
+      if (i === heroActive && !galleryOpen) {
+        void el.play().catch(() => {
+          /* lecture auto refusée : l'aperçu reste sur sa première image */
+        });
+      } else {
+        el.pause();
+      }
+    });
+  }, [heroActive, galleryOpen]);
+
+  const heroGoTo = (i: number) =>
+    heroRef.current?.scrollTo({ left: i * heroRef.current.clientWidth, behavior: "smooth" });
 
   // Fermeture par glissement vers le bas (« pull to dismiss »). On distingue
   // le geste vertical (fermeture) du swipe horizontal (natif, entre médias) :
@@ -167,23 +191,65 @@ export default function ProductDetails({
     pullAxis.current = "?";
   };
 
-  // Le bouton « lecture » ne s'affiche QUE si une vidéo existe : sur un
-  // produit sans vidéo, il promettait une lecture qui n'arrivait jamais.
-  const hasMedia = hasVideo;
-
   return (
     <div style={{ position: "absolute", inset: 0, background: "#fff", overflow: "hidden" }}>
       <div className="noscroll" style={{ position: "absolute", inset: 0, overflowY: "auto", overflowX: "hidden", overscrollBehaviorY: "contain", paddingBottom: "calc(112px + env(safe-area-inset-bottom, 0px))" }}>
-        {/* ---------- HÉROS : photo plein cadre + titre/note superposés ---------- */}
+        {/* ---------- HÉROS : CARROUSEL de tous les médias ----------
+            Auparavant une seule photo fixe : les vidéos et les autres photos
+            n'existaient que dans la visionneuse plein écran, derrière un bouton
+            qu'il fallait deviner. Tout est désormais visible et balayable ici ;
+            un appui ouvre toujours le plein écran, sur le média affiché. */}
         <div style={{ position: "relative", height: 430, overflow: "hidden" }}>
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src={product.image}
-            alt={product.name}
-            onClick={() => openGallery(0)}
-            draggable={false}
-            style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover", cursor: "pointer", transform: `scale(${1 + pull / 900})`, transition: pullStart.current ? "none" : "transform .28s ease" }}
-          />
+          <div
+            ref={heroRef}
+            className="noscroll"
+            onScroll={(e) =>
+              setHeroActive(Math.round(e.currentTarget.scrollLeft / e.currentTarget.clientWidth))
+            }
+            style={{
+              position: "absolute",
+              inset: 0,
+              display: "flex",
+              overflowX: "auto",
+              overflowY: "hidden",
+              scrollSnapType: "x mandatory",
+              transform: `scale(${1 + pull / 900})`,
+              transition: pullStart.current ? "none" : "transform .28s ease",
+            }}
+          >
+            {media.map((m, i) => (
+              <div
+                key={i}
+                onClick={() => openGallery(i)}
+                style={{ flex: "none", width: "100%", height: "100%", scrollSnapAlign: "center", position: "relative", cursor: "pointer" }}
+              >
+                {m.type === "image" ? (
+                  /* eslint-disable-next-line @next/next/no-img-element */
+                  <img
+                    src={m.src}
+                    alt={`${product.name} ${i + 1}`}
+                    draggable={false}
+                    style={{ width: "100%", height: "100%", objectFit: "cover" }}
+                  />
+                ) : (
+                  <video
+                    ref={(el) => {
+                      heroVideoRefs.current[i] = el;
+                    }}
+                    src={m.src}
+                    muted
+                    loop
+                    playsInline
+                    // Aperçu SANS son : c'est la seule lecture automatique
+                    // qu'autorisent les navigateurs. Le son arrive au plein
+                    // écran, déclenché par l'appui du client.
+                    preload={i === heroActive ? "auto" : "metadata"}
+                    style={{ width: "100%", height: "100%", objectFit: "cover" }}
+                  />
+                )}
+              </div>
+            ))}
+          </div>
           {/* voile sombre en bas pour la lisibilité du titre */}
           <div style={{ position: "absolute", inset: 0, background: "linear-gradient(180deg, rgba(15,10,8,.28) 0%, rgba(15,10,8,0) 26%, rgba(15,10,8,0) 52%, rgba(12,8,6,.72) 100%)", pointerEvents: "none" }} />
 
@@ -204,15 +270,44 @@ export default function ProductDetails({
             />
           </div>
 
-          {/* bouton lecture central → galerie plein écran */}
-          {hasMedia && (
+          {/* Bouton lecture : seulement sur une VIDÉO, et il ouvre CE média —
+              posé sur une photo, il promettait une lecture qui n'arrivait pas. */}
+          {media[heroActive]?.type === "video" && (
             <button
-              onClick={() => openGallery(0)}
-              aria-label="Voir les photos et vidéos"
-              style={{ position: "absolute", top: "50%", left: "50%", transform: "translate(-50%,-50%)", width: 66, height: 66, borderRadius: "50%", background: "rgba(255,255,255,.9)", display: "flex", alignItems: "center", justifyContent: "center", boxShadow: "0 10px 30px rgba(0,0,0,.3)", paddingLeft: 4 }}
+              onClick={() => openGallery(heroActive)}
+              aria-label="Lire la vidéo en plein écran"
+              style={{ position: "absolute", top: "50%", left: "50%", transform: "translate(-50%,-50%)", width: 66, height: 66, borderRadius: "50%", background: "rgba(255,255,255,.9)", display: "flex", alignItems: "center", justifyContent: "center", boxShadow: "0 10px 30px rgba(0,0,0,.3)", paddingLeft: 4, pointerEvents: "none" }}
             >
               <Icon name="play" size={26} color={colors.brand} />
             </button>
+          )}
+
+          {/* Pastilles + compteur : sans repère visible, rien n'indique qu'il y
+              a d'autres médias à droite. */}
+          {media.length > 1 && (
+            <>
+              <div style={{ position: "absolute", top: "max(env(safe-area-inset-top, 0px), 14px)", left: "50%", transform: "translateX(-50%)", height: 26, padding: "0 11px", borderRadius: 13, background: "rgba(20,15,12,.5)", backdropFilter: "blur(4px)", display: "flex", alignItems: "center", font: "600 12px var(--font)", color: "#fff" }}>
+                {heroActive + 1} / {media.length}
+              </div>
+              <div style={{ position: "absolute", left: 0, right: 0, bottom: 116, display: "flex", justifyContent: "center", gap: 6 }}>
+                {media.map((m, i) => (
+                  <button
+                    key={i}
+                    onClick={() => heroGoTo(i)}
+                    aria-label={`${m.type === "video" ? "Vidéo" : "Photo"} ${i + 1}`}
+                    style={{
+                      width: i === heroActive ? 20 : 7,
+                      height: 7,
+                      borderRadius: 4,
+                      padding: 0,
+                      border: "none",
+                      background: i === heroActive ? "#fff" : "rgba(255,255,255,.5)",
+                      transition: "width .25s ease, background .25s ease",
+                    }}
+                  />
+                ))}
+              </div>
+            </>
           )}
 
           {/* note + titre superposés en bas du héros.

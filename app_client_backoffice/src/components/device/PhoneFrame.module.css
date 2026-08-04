@@ -1,6 +1,9 @@
-/* L'App Client est une vraie application mobile : elle remplit TOUJOURS
-   l'écran, en portrait comme en paysage, sur téléphone comme sur ordinateur.
-   Aucun décor, aucune maquette de téléphone — le contenu est la page. */
+/* L'App Client est une vraie application mobile : sur téléphone et tablette
+   elle remplit TOUT l'écran, en portrait comme en paysage. Aucun décor.
+
+   Sur ORDINATEUR, c'est l'inverse : étirée sur 1900 px, elle devient
+   illisible — bandeaux démesurés, cartes plates, texte perdu. On la présente
+   donc dans une coque de téléphone centrée, à sa largeur de conception. */
 
 .stage {
   position: fixed;
@@ -21,4 +24,38 @@
   right: env(safe-area-inset-right, 0px);
   overflow: hidden;
   background: #fff;
+}
+
+/* ── Coque de présentation : ORDINATEUR uniquement ──────────────────────────
+   Les trois conditions sont nécessaires ensemble :
+     • min-width  : au-delà, le plein écran n'a plus de sens ;
+     • min-height : écarte un TÉLÉPHONE EN PAYSAGE, large mais bas — c'est le
+       cas qui avait fait retirer l'ancienne coque, elle enfermait l'app dans
+       une colonne étroite alors qu'on venait justement de tourner l'appareil ;
+     • pointer:fine : écarte les tablettes tactiles, où l'app doit rester
+       plein écran comme sur un téléphone. */
+@media (min-width: 900px) and (min-height: 720px) and (pointer: fine) {
+  .stage {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background:
+      radial-gradient(900px 600px at 50% -10%, color-mix(in srgb, var(--brand, #f4682e) 16%, transparent), transparent 70%),
+      #14100e;
+  }
+
+  .device {
+    position: relative;
+    inset: auto;
+    width: 420px;
+    /* 19.5/9 — le format des téléphones actuels, borné par la fenêtre. */
+    height: min(862px, calc(100vh - 56px));
+    flex: none;
+    border-radius: 46px;
+    /* La « tranche » de l'appareil : un liseré sombre plutôt qu'une image. */
+    box-shadow:
+      0 0 0 11px #1c1a1d,
+      0 0 0 12.5px #3a3639,
+      0 46px 90px -20px rgba(0, 0, 0, 0.7);
+  }
 }

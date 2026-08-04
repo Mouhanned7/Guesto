@@ -1,13 +1,16 @@
 import styles from "./PhoneFrame.module.css";
 
 /**
- * Coque de l'App Client : l'application occupe tout le viewport, en portrait
- * comme en paysage (le client peut tourner son téléphone), et sur ordinateur.
+ * Coque de l'App Client.
  *
- * L'ancienne maquette « téléphone posé sur un fond de marque » (badge Guesto,
- * fond pêche, légende QR code, colonne 460px) a été retirée : elle enfermait
- * l'app dans une colonne étroite dès que la largeur dépassait 560px — donc en
- * paysage sur téléphone.
+ * Sur TÉLÉPHONE et TABLETTE — le cas réel, celui du QR scanné à table —
+ * l'application occupe tout le viewport, en portrait comme en paysage.
+ *
+ * Sur ORDINATEUR, elle est présentée dans un cadre de téléphone centré :
+ * étirée sur toute la largeur d'un écran de bureau, une interface conçue pour
+ * 390 px devient illisible. Les seuils sont dans le module CSS, et écartent
+ * explicitement le téléphone en paysage (large mais bas) — c'est ce cas qui
+ * avait fait retirer l'ancienne coque.
  */
 export default function PhoneFrame({ children }: { children: React.ReactNode }) {
   return (
