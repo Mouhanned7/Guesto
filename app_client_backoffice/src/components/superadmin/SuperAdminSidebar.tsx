@@ -82,17 +82,11 @@ export default function SuperAdminSidebar({ admin }: { admin: { name: string } }
 
   return (
     <div style={{ width: 248, background: "#17131C", display: "flex", flexDirection: "column", padding: "26px 16px", flex: "none" }}>
-      <div style={{ display: "flex", alignItems: "center", gap: 11, padding: "0 10px 8px" }}>
-        {/* Icône Guesto (monogramme « g ») — le nom est déjà écrit à côté :
-            le wordmark complet ferait doublon et serait illisible à 38 px. */}
-        <div style={{ width: 38, height: 38, borderRadius: 11, background: "#fff", overflow: "hidden", flex: "none" }}>
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/brand/guesto-icon.png" alt="Guesto" style={{ width: "100%", height: "100%", objectFit: "contain" }} />
-        </div>
-        <div>
-          <span style={{ font: "800 21px var(--font)", color: "#fff" }}>Guesto</span>
-          <div style={{ font: "600 10px var(--font)", color: ACCENT, letterSpacing: ".12em" }}>SUPERADMIN</div>
-        </div>
+      {/* Le monogramme a été retiré : le nom « Guesto » est écrit juste à
+          côté, l'icône ne portait aucune information de plus. */}
+      <div style={{ padding: "0 10px 8px" }}>
+        <span style={{ font: "800 21px var(--font)", color: "#fff" }}>Guesto</span>
+        <div style={{ font: "600 10px var(--font)", color: ACCENT, letterSpacing: ".12em" }}>SUPERADMIN</div>
       </div>
 
       <div style={{ font: "600 11px var(--font)", color: "#6b6570", letterSpacing: ".09em", padding: "22px 12px 10px" }}>PLATEFORME</div>

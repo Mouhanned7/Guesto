@@ -31,14 +31,12 @@ export default async function SuperAdminLayout({ children }: { children: React.R
       sidebar={<SuperAdminSidebar admin={{ name: admin.name }} />}
       headerRight={
         <>
+          {/* Le monogramme qui suivait a été retiré : la pastille « Équipe
+              Guesto » dit déjà qui est connecté, et le nom de la plateforme
+              est écrit dans le titre juste à gauche. */}
           <span className="admin-hide-sm" style={{ padding: "7px 14px", borderRadius: 11, background: "#F5EEF9", color: "#8A4FBE", font: "600 12px var(--font)", whiteSpace: "nowrap" }}>
             Équipe Guesto
           </span>
-          {/* Logo Guesto en identité d'équipe (pas de photo de compte). */}
-          <div style={{ width: 42, height: 42, borderRadius: 12, background: "#fff", flex: "none", display: "flex", alignItems: "center", justifyContent: "center", overflow: "hidden", boxShadow: "0 3px 10px rgba(23,19,28,.08)" }}>
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/brand/guesto-icon.png" alt="Guesto" style={{ width: "100%", height: "100%", objectFit: "contain" }} />
-          </div>
         </>
       }
     >

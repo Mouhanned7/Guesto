@@ -1141,6 +1141,21 @@ body.light .acc-media::after{background:linear-gradient(180deg,transparent 55%,#
 .acc:hover .acc-go i{transform:translate(3px,-3px)}
 .acc.sv:hover .acc-go i{transform:translateY(3px)}
 .acc-url{margin-top:13px;font-size:.68rem;letter-spacing:.06em;color:var(--muted);word-break:break-all}
+/* Identifiants de démonstration de la caisse */
+.acc-demo{margin-top:20px;padding:20px 22px;border-radius:20px;
+  border:1px dashed rgba(255,122,28,.42);background:var(--orange-soft)}
+.acc-demo .dtag{display:inline-block;margin-bottom:14px;padding:5px 12px;border-radius:99px;
+  background:var(--orange);color:#180a00;font-size:.68rem;font-weight:800;letter-spacing:.08em;text-transform:uppercase}
+.acc-demo .dgrid{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}
+.acc-demo .dgrid div{padding:12px 14px;border-radius:14px;background:rgba(6,6,9,.5);border:1px solid var(--stroke)}
+body.light .acc-demo .dgrid div{background:rgba(255,255,255,.75)}
+.acc-demo small{display:block;font-size:.68rem;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+/* `user-select:all` : un appui sélectionne l'identifiant entier, sans avoir à
+   viser ses bords au doigt. */
+.acc-demo code{display:block;margin-top:5px;font-family:ui-monospace,monospace;font-size:.95rem;
+  font-weight:700;color:var(--cream);user-select:all;word-break:break-all}
+.acc-demo p{margin-top:12px;font-size:.82rem;line-height:1.6;color:var(--muted)}
+@media(max-width:520px){.acc-demo{padding:16px}.acc-demo .dgrid{grid-template-columns:1fr;gap:9px}}
 .acc-note{margin-top:26px;text-align:center;font-size:.85rem;color:var(--muted)}
 .acc-note a{color:var(--gold);font-weight:600;text-decoration:underline}
 @media(max-width:940px){.acc-grid{grid-template-columns:1fr}}
@@ -1406,6 +1421,11 @@ body.light .signup-menu{background:rgba(255,253,250,.98)}
   display:flex;flex-direction:column;min-height:100%}
 .pscard .ph{position:relative;height:186px;overflow:hidden}
 .pscard .ph img{width:100%;height:100%;object-fit:cover;transition:transform .7s var(--ease)}
+/* Captures du PRODUIT : `cover` les recadrerait sauvagement — une capture de
+   téléphone est en portrait, la vignette en paysage : on n'en verrait qu'une
+   bande. `contain` sur fond sombre garde l'écran entier lisible. */
+.pscard .ph img.app{object-fit:contain;background:#0b0b0e;padding:6px}
+.pscard:hover .ph img.app{transform:none}
 .pscard:hover .ph img{transform:scale(1.05)}
 .pscard .ph::after{content:"";position:absolute;inset:0}
 .pscard.bad .ph::after{background:linear-gradient(180deg,rgba(120,20,20,.28),rgba(10,10,12,.85))}
@@ -1790,7 +1810,7 @@ body.light #dock .dockbtn.ghost{color:#221c14}
         <article class="pscard bad">
           <div class="ph">
             <span class="tag">Le problème</span>
-            <img src="https://images.unsplash.com/photo-1414235077428-338989a2e8c0?w=900&amp;q=80" alt="Menu papier posé sur une table de restaurant" loading="lazy">
+            <img src="https://images.unsplash.com/photo-1554118811-1e0d58224f24?w=900&amp;q=80" alt="Ardoise murale d'un café — un menu figé, réécrit à la craie" loading="lazy">
           </div>
           <div class="bd">
             <h3>Un prix change ? Il faut tout réimprimer</h3>
@@ -1805,7 +1825,7 @@ body.light #dock .dockbtn.ghost{color:#221c14}
         <article class="pscard good">
           <div class="ph">
             <span class="tag">Avec Guesto</span>
-            <img src="https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?w=900&amp;q=80" alt="Restaurateur mettant son menu à jour" loading="lazy">
+            <img class="app" src="/site/assets/flow/ob-menu.jpg" alt="Caisse Guesto — modification des prix et des produits" loading="lazy">
           </div>
           <div class="bd">
             <h3>Vous modifiez, vos clients voient</h3>
@@ -1824,7 +1844,7 @@ body.light #dock .dockbtn.ghost{color:#221c14}
         <article class="pscard bad">
           <div class="ph">
             <span class="tag">Le problème</span>
-            <img src="https://images.unsplash.com/photo-1551218808-94e220e084d2?w=900&amp;q=80" alt="Table de restaurant sans mise en avant d'offre" loading="lazy">
+            <img src="https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?w=900&amp;q=80" alt="Salle de restaurant vide — aucune offre visible depuis la table" loading="lazy">
           </div>
           <div class="bd">
             <h3>Impossible de lancer une offre</h3>
@@ -1839,7 +1859,7 @@ body.light #dock .dockbtn.ghost{color:#221c14}
         <article class="pscard good">
           <div class="ph">
             <span class="tag">Avec Guesto</span>
-            <img src="https://images.unsplash.com/photo-1607083206869-4c7672e72a8a?w=900&amp;q=80" alt="Offre du jour mise en avant" loading="lazy">
+            <img class="app" src="/site/assets/flow/cl-menu.jpg" alt="Menu client Guesto — bandeau « À la une » avec les offres du jour" loading="lazy">
           </div>
           <div class="bd">
             <h3>Une offre en trente secondes</h3>
@@ -1858,7 +1878,7 @@ body.light #dock .dockbtn.ghost{color:#221c14}
         <article class="pscard bad">
           <div class="ph">
             <span class="tag">Le problème</span>
-            <img src="https://images.unsplash.com/photo-1550966871-3ed3cdb5ed0c?w=900&amp;q=80" alt="Serveur pressé dans une salle de restaurant" loading="lazy">
+            <img src="https://images.unsplash.com/photo-1466978913421-dad2ebd01d17?w=900&amp;q=80" alt="Table en plein service — commandes prises à la main" loading="lazy">
           </div>
           <div class="bd">
             <h3>Le serveur fait la navette</h3>
@@ -1873,7 +1893,7 @@ body.light #dock .dockbtn.ghost{color:#221c14}
         <article class="pscard good">
           <div class="ph">
             <span class="tag">Avec Guesto</span>
-            <img src="https://images.unsplash.com/photo-1556742049-0cfed4f6a45d?w=900&amp;q=80" alt="Commande reçue sur le téléphone du serveur" loading="lazy">
+            <img class="app" src="/site/assets/flow/sv-notif.jpg" alt="Application serveur — nouvelle commande à confirmer" loading="lazy">
           </div>
           <div class="bd">
             <h3>Client → serveur → cuisine, en direct</h3>
@@ -1892,7 +1912,7 @@ body.light #dock .dockbtn.ghost{color:#221c14}
         <article class="pscard bad">
           <div class="ph">
             <span class="tag">Le problème</span>
-            <img src="https://images.unsplash.com/photo-1470337458703-46ad1756a187?w=900&amp;q=80" alt="Liste de plats sans photo" loading="lazy">
+            <img src="/site/assets/shot-phone.jpg" alt="Plat photographié au téléphone — sombre et flou" loading="lazy">
           </div>
           <div class="bd">
             <h3>Une liste de noms qu'on ne connaît pas</h3>
@@ -1907,7 +1927,7 @@ body.light #dock .dockbtn.ghost{color:#221c14}
         <article class="pscard good">
           <div class="ph">
             <span class="tag">Avec Guesto</span>
-            <img src="https://images.unsplash.com/photo-1533777857889-4be7c70b33f7?w=900&amp;q=80" alt="Plat photographié professionnellement" loading="lazy">
+            <img src="/site/assets/shot-pro.jpg" alt="Le même plat photographié par le studio RZ Prod" loading="lazy">
           </div>
           <div class="bd">
             <h3>On mange d'abord avec les yeux</h3>
@@ -1926,7 +1946,7 @@ body.light #dock .dockbtn.ghost{color:#221c14}
         <article class="pscard bad">
           <div class="ph">
             <span class="tag">Le problème</span>
-            <img src="https://images.unsplash.com/photo-1521017432531-fbd92d768814?w=900&amp;q=80" alt="Client anonyme quittant un restaurant" loading="lazy">
+            <img src="https://images.unsplash.com/photo-1543007630-9710e4a00a20?w=900&amp;q=80" alt="Salle désertée en fin de service — le client est parti sans laisser de trace" loading="lazy">
           </div>
           <div class="bd">
             <h3>Le client part, et vous ne le connaissez pas</h3>
@@ -1941,7 +1961,7 @@ body.light #dock .dockbtn.ghost{color:#221c14}
         <article class="pscard good">
           <div class="ph">
             <span class="tag">Avec Guesto</span>
-            <img src="https://images.unsplash.com/photo-1543007630-9710e4a00a20?w=900&amp;q=80" alt="Client fidèle utilisant son téléphone" loading="lazy">
+            <img src="https://images.unsplash.com/photo-1556742049-0cfed4f6a45d?w=900&amp;q=80" alt="Cliente réglant avec son téléphone — compte et points de fidélité" loading="lazy">
           </div>
           <div class="bd">
             <h3>Sa carte de fidélité est dans son téléphone</h3>
@@ -1960,7 +1980,7 @@ body.light #dock .dockbtn.ghost{color:#221c14}
         <article class="pscard bad">
           <div class="ph">
             <span class="tag">Le problème</span>
-            <img src="https://images.unsplash.com/photo-1572802419224-296b0aeee0d9?w=900&amp;q=80" alt="Serveur au travail en salle" loading="lazy">
+            <img src="https://images.unsplash.com/photo-1590846406792-0adc7f938f1d?w=900&amp;q=80" alt="Salle en service — le travail du serveur n'est mesuré nulle part" loading="lazy">
           </div>
           <div class="bd">
             <h3>Le bon serveur n'est jamais reconnu</h3>
@@ -1975,7 +1995,7 @@ body.light #dock .dockbtn.ghost{color:#221c14}
         <article class="pscard good">
           <div class="ph">
             <span class="tag">Avec Guesto</span>
-            <img src="https://images.unsplash.com/photo-1600891964092-4316c288032e?w=900&amp;q=80" alt="Serveur souriant et service réussi" loading="lazy">
+            <img class="app" src="/site/assets/flow/sv-payee.jpg" alt="Application serveur — commandes encaissées et statistiques" loading="lazy">
           </div>
           <div class="bd">
             <h3>Plus de rendement, une meilleure note, une carrière</h3>
@@ -2560,6 +2580,25 @@ body.light #dock .dockbtn.ghost{color:#221c14}
         <span class="acc-go">Ouvrir la caisse<i>↗</i></span>
         <span class="acc-url">guesto-service.com/admin/login</span>
       </a>
+
+      <!-- Identifiants de DÉMONSTRATION.
+           Sans eux, la carte « Caisse restaurant » ouvrait un écran de
+           connexion : le prospect butait dessus et repartait. Ils donnent
+           accès à un restaurant de test — jamais à des données réelles. -->
+      <div class="acc-demo">
+        <span class="dtag">Compte de démonstration</span>
+        <div class="dgrid">
+          <div>
+            <small>Identifiant</small>
+            <code>owner@gmail.com</code>
+          </div>
+          <div>
+            <small>Mot de passe</small>
+            <code>123456</code>
+          </div>
+        </div>
+        <p>Connectez-vous à la caisse et manipulez librement : menu, tables, QR codes, commandes.</p>
+      </div>
 
       <a class="acc cl" href="/bienvenue" target="_blank" rel="noopener">
         <span class="acc-media ph"><img src="/site/assets/flow/cl-menu.jpg" alt="Application client Guesto — menu du restaurant" loading="lazy"></span>
