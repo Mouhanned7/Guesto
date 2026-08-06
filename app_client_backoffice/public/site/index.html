@@ -3,8 +3,8 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Guesto — La restauration entre dans une nouvelle dimension | RZ Prod</title>
-<meta name="description" content="Guesto par RZ Prod : l'écosystème complet pour restaurants — menu digital QR, application serveur, caisse et supervision. Photos & vidéos haute qualité incluses.">
+<title>Guesto — La restauration entre dans une nouvelle dimension</title>
+<meta name="description" content="Guesto : l'écosystème complet pour restaurants — menu digital QR, application serveur, caisse et supervision. Photos & vidéos haute qualité incluses.">
 <link rel="icon" type="image/png" href="/site/assets/logo-g.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -804,7 +804,15 @@ body.light .nav-links .themerow .lbl-light{display:none}
   form.jform{grid-template-columns:1fr;padding:22px}
   .fc-2,.fc-3{display:none}
   .halo{display:none}
-  .foot-grid{grid-template-columns:1fr}
+  /* Le pied de page reste sur DEUX colonnes : en une seule, ses quatre blocs
+     s'étiraient sur plus d'un écran et demi de défilement pour une dizaine de
+     liens. Le bloc de marque (logo + description + réseaux) garde la largeur
+     entière — il ne tient pas dans une demi-colonne. */
+  .foot-grid{grid-template-columns:1fr 1fr;gap:26px 20px}
+  .foot-grid > div:first-child{grid-column:1 / -1}
+  .foot-grid h4{margin-bottom:12px;font-size:.64rem}
+  .foot-grid ul{gap:9px}
+  .foot-grid ul a{font-size:.82rem}
   .phone{width:280px}
   .phone .screen{height:560px}
   .slider{height:72vh}
@@ -1442,6 +1450,29 @@ body.light .signup-menu{background:rgba(255,253,250,.98)}
 .pscard li i{flex:none;font-style:normal;font-weight:700}
 .pscard.bad li i{color:#d64545}
 .pscard.good li i{color:var(--orange)}
+/* Bouton « Plus » — replie le détail sur téléphone.
+   Les deux cartes côte à côte sur 360 px imposent des colonnes de ~165 px :
+   un paragraphe et trois puces y font une colonne de texte interminable. On
+   n'affiche que l'essentiel, le reste est à un tap. */
+.psmore{display:none}
+@media(max-width:820px){
+  .psmore{display:inline-flex;align-items:center;gap:5px;margin-top:10px;padding:5px 10px;
+    border-radius:99px;border:1px solid var(--stroke-2);background:transparent;
+    font-family:inherit;font-size:.7rem;font-weight:700;color:var(--orange);cursor:pointer}
+  .psmore::after{content:"▾";font-size:.62rem;transition:transform .25s var(--ease)}
+  /* `grid-template-rows` de 0fr à 1fr : une transition de hauteur PROPRE, sans
+     max-height arbitraire qui saccade ou tronque un texte plus long. */
+  .psfold{display:grid;grid-template-rows:0fr;transition:grid-template-rows .35s var(--ease)}
+  .psfold > *{overflow:hidden;min-height:0}
+  .pscard.open .psfold{grid-template-rows:1fr}
+  .pscard.open .psmore::after{transform:rotate(180deg)}
+  .pscard.open .psmore{color:var(--muted)}
+  /* L'accroche est coupée à trois lignes tant que la carte est fermée : sur
+     une colonne de 165 px, le paragraphe entier faisait déjà huit lignes. */
+  .pscard .bd p{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+  .pscard.open .bd p{-webkit-line-clamp:unset;overflow:visible}
+}
+
 /* Les deux cartes restent CÔTE À CÔTE même sur téléphone : c'est la
    confrontation problème / solution qui porte le message. On compacte plutôt
    que d'empiler. */
@@ -1472,8 +1503,11 @@ body.light .signup-menu{background:rgba(255,253,250,.98)}
 .ghead .gsub{font-size:.9rem;color:var(--txt);margin-left:10px}
 .glegend{display:flex;gap:16px;font-size:.8rem;color:var(--muted)}
 .glegend i{display:inline-block;width:16px;height:3px;border-radius:2px;margin-right:7px;vertical-align:middle}
+.glegend{flex-wrap:wrap}
 .glegend .a i{background:#5a555f}
 .glegend .b i{background:var(--orange)}
+.glegend .c i{background:#8fb7ff}
+.glegend .d i{background:#4fd18b}
 .gsvg{width:100%;height:auto;display:block;overflow:visible}
 .gsvg .grid{stroke:var(--stroke);stroke-width:1}
 .gsvg .base{stroke:#5a555f;stroke-width:2;stroke-dasharray:6 6;fill:none}
@@ -1485,6 +1519,15 @@ body.light .signup-menu{background:rgba(255,253,250,.98)}
   stroke-dasharray:100;stroke-dashoffset:100;transition:stroke-dashoffset 1.6s var(--ease)}
 /* Les points s'allument l'un après l'autre, dans le sillage du tracé :
    `--i` porte le rang, le retard s'en déduit. */
+/* Séries secondaires : trait plus fin et pointillé, pour rester lisibles sans
+   voler la vedette à la courbe du chiffre d'affaires. Elles se dessinent
+   APRÈS elle (retard de transition), dans l'ordre de la légende. */
+.gsvg .line2{fill:none;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;
+  stroke-dasharray:100;stroke-dashoffset:100;transition:stroke-dashoffset 1.4s var(--ease) .45s}
+.gsvg .s-cmd{stroke:#8fb7ff}
+.gsvg .s-tps{stroke:#4fd18b}
+.growth.rv:not(.in) .gsvg .line2{stroke-dashoffset:100}
+.growth.in .gsvg .line2{stroke-dashoffset:0}
 .gsvg .pt{fill:var(--orange);opacity:0;transform-box:fill-box;transform-origin:center;
   transform:scale(.4);transition:opacity .45s var(--ease),transform .45s var(--ease);
   transition-delay:calc(.35s + var(--i) * .22s)}
@@ -1511,7 +1554,7 @@ body.light .signup-menu{background:rgba(255,253,250,.98)}
 .growth.in .gsvg .line{stroke-dashoffset:0}
 .growth.in .gsvg .area{opacity:1}
 .growth.in .gsvg .pt{opacity:1}
-.gkpis{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-top:26px}
+.gkpis{display:grid;grid-template-columns:repeat(5,1fr);gap:14px;margin-top:26px}
 /* Les tuiles montent en cascade. `--i` porte le rang de la tuile ; sans
    décalage, huit blocs apparaissant d'un coup ne se remarquent pas. */
 .gkpi{padding:18px 18px 16px;border-radius:18px;background:var(--surface-2);border:1px solid var(--stroke);
@@ -1618,6 +1661,60 @@ body.light .signup-menu{background:rgba(255,253,250,.98)}
 .demoqr p{font-size:.9rem;line-height:1.65;color:var(--muted)}
 @media(max-width:640px){.demoqr{grid-template-columns:1fr;justify-items:center;text-align:center}}
 
+/* ═══ SÉLECTEUR DE LANGUE + widget Google Translate ═══════════════════════ */
+.lang{display:flex;gap:2px;padding:3px;border-radius:12px;background:var(--surface-2);border:1px solid var(--stroke);flex:none}
+.lang button{min-width:34px;height:30px;padding:0 8px;border:none;border-radius:9px;background:transparent;
+  color:var(--muted);font-family:inherit;font-size:.76rem;font-weight:700;letter-spacing:.03em;transition:.22s var(--ease)}
+.lang button:hover{color:var(--cream)}
+.lang button.on{background:var(--orange);color:#180a00}
+
+/* Le widget lui-même est masqué : on ne garde que le moteur.
+   `.skiptranslate` couvre le bandeau que Google injecte en haut de page —
+   il décale tout le document de 40 px et recouvre la barre de navigation. */
+#google_translate_element{display:none}
+.skiptranslate,.goog-te-banner-frame,#goog-gt-tt,.goog-te-balloon-frame{display:none !important}
+body{top:0 !important}
+/* Google souligne et colore chaque segment traduit : à retirer, sinon toute
+   la page se retrouve barbouillée de jaune. */
+font[style]{background:none !important;box-shadow:none !important}
+.goog-text-highlight{background:none !important;box-shadow:none !important}
+
+/* ── ARABE ─────────────────────────────────────────────────────────────────
+   On ne bascule PAS toute la mise en page en RTL : les carrousels reposent
+   sur `scrollLeft`, dont le signe s'inverse en RTL — ils partiraient à
+   l'envers. On applique la direction aux BLOCS DE TEXTE uniquement, ce qui
+   suffit à une lecture correcte de l'arabe. */
+html[data-lang="ar"] .sec-head,
+html[data-lang="ar"] .pscard .bd,
+html[data-lang="ar"] .act-txt,
+html[data-lang="ar"] .qrstep div,
+html[data-lang="ar"] .nfc > div,
+html[data-lang="ar"] .invest,
+html[data-lang="ar"] .gkpi,
+html[data-lang="ar"] .gnote,
+html[data-lang="ar"] .acc p,
+html[data-lang="ar"] .acc b,
+html[data-lang="ar"] .acc-demo p,
+html[data-lang="ar"] .demoqr div,
+html[data-lang="ar"] .sform-side,
+html[data-lang="ar"] .dcard .q,
+html[data-lang="ar"] .foot-grid > div,
+html[data-lang="ar"] .hero-txt{direction:rtl;text-align:right}
+/* L'arabe a besoin d'un interligne plus généreux : ses diacritiques montent
+   et descendent au-delà de la hauteur d'une lettre latine. */
+html[data-lang="ar"] p,html[data-lang="ar"] li,html[data-lang="ar"] small{line-height:1.85}
+@media(max-width:820px){.lang button{min-width:30px;height:28px;padding:0 6px;font-size:.72rem}}
+
+/* ─── promesse « shooting inclus » du hero ─── */
+.hero-photo{display:flex;align-items:flex-start;gap:12px;max-width:560px;margin-top:18px;
+  padding:13px 16px;border-radius:16px;border:1px solid rgba(255,122,28,.32);background:var(--orange-soft)}
+.hero-photo .hp-ic{flex:none;width:34px;height:34px;border-radius:11px;
+  background:linear-gradient(135deg,var(--orange),var(--orange-2));display:grid;place-items:center}
+.hero-photo .hp-ic svg{width:18px;height:18px;fill:none;stroke:#180a00;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.hero-photo span:last-child{font-size:.88rem;line-height:1.55;color:var(--txt)}
+.hero-photo b{color:var(--cream);font-weight:600}
+@media(max-width:720px){.hero-photo{padding:11px 13px;gap:10px}.hero-photo span:last-child{font-size:.82rem}}
+
 /* ─── barre d'inscription fixe (mobile) ───
    Sur téléphone, l'inscription encombrait la barre du haut entre le logo et le
    burger — trois éléments pour 360 px. Elle descend ici : toujours visible,
@@ -1685,7 +1782,7 @@ body.light #dock .dockbtn.ghost{color:#221c14}
 
 <!-- ══════════ NAV ══════════ -->
 <nav id="nav">
-  <a href="#accueil" class="brand">
+  <a href="#accueil" class="brand notranslate">
     <img class="logo-full logo-dark" src="/site/assets/logo-guesto-white.png?v=2" alt="Guesto — Service and menu solution">
     <img class="logo-full logo-light" src="/site/assets/logo-guesto-t.png?v=2" alt="Guesto — Service and menu solution">
   </a>
@@ -1710,6 +1807,15 @@ body.light #dock .dockbtn.ghost{color:#221c14}
       </button>
     </li>
   </ul>
+  <!-- Sélecteur de langue. Le vrai moteur est le widget Google Translate,
+       chargé plus bas et gardé INVISIBLE : son interface d'origine (bandeau
+       en haut de page + menu déroulant siglé Google) casserait la mise en
+       page. Ces trois boutons le pilotent. -->
+  <div class="lang notranslate" id="lang">
+    <button type="button" data-lang="fr" class="on" aria-label="Français">FR</button>
+    <button type="button" data-lang="en" aria-label="English">EN</button>
+    <button type="button" data-lang="ar" aria-label="العربية">ع</button>
+  </div>
   <button id="themeBtn" class="theme-btn" aria-label="Basculer clair/sombre">
     <svg class="ic-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M18.5 5.5l-1.7 1.7M7.2 16.8l-1.7 1.7"/></svg>
     <svg class="ic-moon" viewBox="0 0 24 24"><path d="M20.2 14.7A8.7 8.7 0 0 1 9.3 3.8 8.2 8.2 0 1 0 20.2 14.7z"/></svg>
@@ -1742,6 +1848,15 @@ body.light #dock .dockbtn.ghost{color:#221c14}
     <div class="hero-copy">
       <h1 id="heroTitle"><span id="tHead">Tout votre restaurant dans une seule application</span><i class="car" id="hCar"></i></h1>
       <p class="lead rv d2">Menu digital, application serveur et caisse — connectés en temps réel. <b>Vous vendez plus, vous servez plus vite.</b></p>
+      <!-- Le shooting est le vrai facteur de différenciation face aux menus QR
+           gratuits : il doit être annoncé dès le premier écran, pas découvert
+           au milieu de la page. -->
+      <p class="hero-photo rv d2">
+        <span class="hp-ic">
+          <svg viewBox="0 0 24 24"><path d="M4.5 7.5h3l1.6-2.2h5.8L16.5 7.5h3A1.5 1.5 0 0 1 21 9v9a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18V9a1.5 1.5 0 0 1 1.5-1.5z"/><circle cx="12" cy="13.2" r="3.4"/></svg>
+        </span>
+        <span><b>Vos plats photographiés et montés par nos experts de l'image</b> — shooting photo et vidéo compris, sur place, dans votre établissement.</span>
+      </p>
       <div class="hero-cta rv d3">
         <a href="#partenaire" class="btn btn-primary">Rejoindre la plateforme ✦</a>
         <a href="/bienvenue" target="_blank" rel="noopener" class="btn btn-ghost">▶&nbsp; Démo client en ligne</a>
@@ -1815,11 +1930,12 @@ body.light #dock .dockbtn.ghost{color:#221c14}
           <div class="bd">
             <h3>Un prix change ? Il faut tout réimprimer</h3>
             <p>Le coût des matières premières bouge chaque mois. Le menu papier, lui, est figé le jour de son impression.</p>
-            <ul>
+            <button class="psmore" type="button" aria-expanded="false">Plus</button>
+            <div class="psfold"><div><ul>
               <li><i>✕</i>Un plat retiré reste affiché — et se commande encore</li>
               <li><i>✕</i>Une hausse de prix attend la prochaine impression</li>
               <li><i>✕</i>Des centaines de dinars d'impression à chaque correction</li>
-            </ul>
+            </ul></div></div>
           </div>
         </article>
         <article class="pscard good">
@@ -1830,11 +1946,12 @@ body.light #dock .dockbtn.ghost{color:#221c14}
           <div class="bd">
             <h3>Vous modifiez, vos clients voient</h3>
             <p>Le prix change dans votre caisse : le menu de toutes les tables est à jour dans la seconde. Aucune réimpression, jamais.</p>
-            <ul>
+            <button class="psmore" type="button" aria-expanded="false">Plus</button>
+            <div class="psfold"><div><ul>
               <li><i>✓</i>Rupture d'un plat : un interrupteur, il disparaît du menu</li>
               <li><i>✓</i>Nouveau prix appliqué immédiatement sur chaque table</li>
               <li><i>✓</i>Zéro dinar d'impression après la pose des QR codes</li>
-            </ul>
+            </ul></div></div>
           </div>
         </article>
       </div>
@@ -1849,11 +1966,12 @@ body.light #dock .dockbtn.ghost{color:#221c14}
           <div class="bd">
             <h3>Impossible de lancer une offre</h3>
             <p>Une happy hour, un menu du jour, un plat à écouler avant la fermeture : sur papier, cela devient une ardoise à l'entrée que personne ne lit.</p>
-            <ul>
+            <button class="psmore" type="button" aria-expanded="false">Plus</button>
+            <div class="psfold"><div><ul>
               <li><i>✕</i>Aucune promotion visible depuis la table</li>
               <li><i>✕</i>Les stocks du jour partent à la poubelle</li>
               <li><i>✕</i>Aucune façon de mesurer ce qu'une offre a rapporté</li>
-            </ul>
+            </ul></div></div>
           </div>
         </article>
         <article class="pscard good">
@@ -1864,11 +1982,12 @@ body.light #dock .dockbtn.ghost{color:#221c14}
           <div class="bd">
             <h3>Une offre en trente secondes</h3>
             <p>Vous posez un badge et un prix promo : l'offre s'affiche en tête du menu, sur le téléphone de chaque client attablé.</p>
-            <ul>
+            <button class="psmore" type="button" aria-expanded="false">Plus</button>
+            <div class="psfold"><div><ul>
               <li><i>✓</i>Bandeau « À la une » en haut du menu client</li>
               <li><i>✓</i>Écoulez le stock du jour avant la fermeture</li>
               <li><i>✓</i>Vous voyez exactement ce que l'offre a vendu</li>
-            </ul>
+            </ul></div></div>
           </div>
         </article>
       </div>
@@ -1883,11 +2002,12 @@ body.light #dock .dockbtn.ghost{color:#221c14}
           <div class="bd">
             <h3>Le serveur fait la navette</h3>
             <p>Prendre la commande, la porter en cuisine, revenir corriger un oubli. Chaque aller-retour est du temps volé aux autres tables.</p>
-            <ul>
+            <button class="psmore" type="button" aria-expanded="false">Plus</button>
+            <div class="psfold"><div><ul>
               <li><i>✕</i>Commandes notées sur un carnet, parfois illisibles</li>
               <li><i>✕</i>Erreurs de transmission entre la salle et la cuisine</li>
               <li><i>✕</i>Aux heures de pointe, les tables attendent</li>
-            </ul>
+            </ul></div></div>
           </div>
         </article>
         <article class="pscard good">
@@ -1898,11 +2018,12 @@ body.light #dock .dockbtn.ghost{color:#221c14}
           <div class="bd">
             <h3>Client → serveur → cuisine, en direct</h3>
             <p>Le client compose depuis sa table. Le serveur reçoit une notification, vient confirmer de vive voix, et la commande part en cuisine.</p>
-            <ul>
+            <button class="psmore" type="button" aria-expanded="false">Plus</button>
+            <div class="psfold"><div><ul>
               <li><i>✓</i>Le serveur se déplace une fois, pas trois</li>
               <li><i>✓</i>Aucune commande n'atteint la cuisine sans sa validation</li>
               <li><i>✓</i>Plus de tables servies sur le même service</li>
-            </ul>
+            </ul></div></div>
           </div>
         </article>
       </div>
@@ -1917,26 +2038,28 @@ body.light #dock .dockbtn.ghost{color:#221c14}
           <div class="bd">
             <h3>Une liste de noms qu'on ne connaît pas</h3>
             <p>« Tajine zitoun », « Ojja merguez », « Fondant pistache » : sans image, le client commande ce qu'il connaît déjà. Vos plats signature restent au fond de la carte.</p>
-            <ul>
+            <button class="psmore" type="button" aria-expanded="false">Plus</button>
+            <div class="psfold"><div><ul>
               <li><i>✕</i>Les nouveautés ne se vendent pas</li>
               <li><i>✕</i>Le serveur doit tout décrire, table après table</li>
               <li><i>✕</i>Le panier moyen reste bas</li>
-            </ul>
+            </ul></div></div>
           </div>
         </article>
         <article class="pscard good">
           <div class="ph">
             <span class="tag">Avec Guesto</span>
-            <img src="/site/assets/shot-pro.jpg" alt="Le même plat photographié par le studio RZ Prod" loading="lazy">
+            <img src="/site/assets/shot-pro.jpg" alt="Le même plat photographié par le studio Guesto" loading="lazy">
           </div>
           <div class="bd">
             <h3>On mange d'abord avec les yeux</h3>
             <p>Chaque plat a sa photo — et sa vidéo. Le client ose commander ce qu'il ne connaissait pas, parce qu'il l'a vu.</p>
-            <ul>
+            <button class="psmore" type="button" aria-expanded="false">Plus</button>
+            <div class="psfold"><div><ul>
               <li><i>✓</i>Photo et vidéo professionnelles, incluses au lancement</li>
               <li><i>✓</i>Ingrédients, allergènes et temps de préparation affichés</li>
               <li><i>✓</i>Les plats signature se vendent enfin</li>
-            </ul>
+            </ul></div></div>
           </div>
         </article>
       </div>
@@ -1951,11 +2074,12 @@ body.light #dock .dockbtn.ghost{color:#221c14}
           <div class="bd">
             <h3>Le client part, et vous ne le connaissez pas</h3>
             <p>Il a mangé, il a payé, il est sorti. Vous ne savez ni qui il est, ni ce qu'il a aimé, ni s'il reviendra.</p>
-            <ul>
+            <button class="psmore" type="button" aria-expanded="false">Plus</button>
+            <div class="psfold"><div><ul>
               <li><i>✕</i>Aucun moyen de le faire revenir</li>
               <li><i>✕</i>Aucune idée de ses plats préférés</li>
               <li><i>✕</i>Les cartes de fidélité cartonnées se perdent</li>
-            </ul>
+            </ul></div></div>
           </div>
         </article>
         <article class="pscard good">
@@ -1966,11 +2090,12 @@ body.light #dock .dockbtn.ghost{color:#221c14}
           <div class="bd">
             <h3>Sa carte de fidélité est dans son téléphone</h3>
             <p>Un clic avec son compte Google et le client cumule des points à chaque visite. Rien à imprimer, rien à perdre.</p>
-            <ul>
+            <button class="psmore" type="button" aria-expanded="false">Plus</button>
+            <div class="psfold"><div><ul>
               <li><i>✓</i>Compte créé en un clic, sans aucune saisie</li>
               <li><i>✓</i>Des points à chaque commande — une raison de revenir</li>
               <li><i>✓</i>Vous voyez enfin qui sont vos habitués</li>
-            </ul>
+            </ul></div></div>
           </div>
         </article>
       </div>
@@ -1985,11 +2110,12 @@ body.light #dock .dockbtn.ghost{color:#221c14}
           <div class="bd">
             <h3>Le bon serveur n'est jamais reconnu</h3>
             <p>Deux serveurs, deux façons de travailler — mais aucun chiffre pour les distinguer. Le meilleur finit par partir ailleurs.</p>
-            <ul>
+            <button class="psmore" type="button" aria-expanded="false">Plus</button>
+            <div class="psfold"><div><ul>
               <li><i>✕</i>Aucune mesure du travail réellement fourni</li>
               <li><i>✕</i>Les pourboires dépendent de la monnaie en poche</li>
               <li><i>✕</i>Rien à montrer pour trouver un meilleur poste</li>
-            </ul>
+            </ul></div></div>
           </div>
         </article>
         <article class="pscard good">
@@ -2000,11 +2126,12 @@ body.light #dock .dockbtn.ghost{color:#221c14}
           <div class="bd">
             <h3>Plus de rendement, une meilleure note, une carrière</h3>
             <p>Le serveur sert plus de tables, reçoit les notes de ses clients, et se constitue un vrai CV professionnel dans l'application.</p>
-            <ul>
+            <button class="psmore" type="button" aria-expanded="false">Plus</button>
+            <div class="psfold"><div><ul>
               <li><i>✓</i>Ses commandes, ses notes et ses avis, chiffrés</li>
               <li><i>✓</i>Une part de la commission lui revient directement</li>
               <li><i>✓</i>Un profil public qui le suit d'un établissement à l'autre</li>
-            </ul>
+            </ul></div></div>
           </div>
         </article>
       </div>
@@ -2041,7 +2168,9 @@ body.light #dock .dockbtn.ghost{color:#221c14}
         </div>
         <div class="glegend">
           <span class="a"><i></i>Sans Guesto</span>
-          <span class="b"><i></i>Avec Guesto</span>
+          <span class="b"><i></i>Chiffre d'affaires</span>
+          <span class="c"><i></i>Commandes</span>
+          <span class="d"><i></i>Temps de service</span>
         </div>
       </div>
 
@@ -2068,9 +2197,15 @@ body.light #dock .dockbtn.ghost{color:#221c14}
         <!-- activité restée plate sans Guesto -->
         <path class="base" d="M46 179 L620 179"/>
 
-        <!-- aire + courbe de croissance -->
+        <!-- aire + courbe du chiffre d'affaires (série principale) -->
         <path class="area" d="M46 179 L161 145 L276 107 L390 85 L505 60 L620 43 L620 200 L46 200 Z"/>
         <path class="line" pathLength="100" d="M46 179 L161 145 L276 107 L390 85 L505 60 L620 43"/>
+
+        <!-- Deux séries secondaires : le chiffre d'affaires seul ne dit pas
+             D'OÙ vient la hausse. Les commandes montent, le temps de service
+             descend — la corrélation devient lisible d'un coup d'œil. -->
+        <path class="line2 s-cmd" pathLength="100" d="M46 179 L161 138 L276 96 L390 72 L505 52 L620 36"/>
+        <path class="line2 s-tps" pathLength="100" d="M46 179 L161 176 L276 168 L390 172 L505 182 L620 188"/>
 
         <circle class="pt" style="--i:0" cx="46"  cy="179" r="5"/>
         <circle class="pt" style="--i:1" cx="161" cy="145" r="5"/>
@@ -2096,42 +2231,27 @@ body.light #dock .dockbtn.ghost{color:#221c14}
       </svg>
 
       <div class="gkpis">
-        <div class="gkpi" style="--i:0">
-          <b data-count="32" data-prefix="+" data-suffix=" %">+32 %</b>
-          <span>Chiffre d'affaires</span>
-          <small>Plus de tables servies, un ticket plus élevé — l'effet se cumule sur le mois.</small>
-        </div>
-        <div class="gkpi" style="--i:1">
-          <b data-count="41" data-prefix="+" data-suffix=" %">+41 %</b>
-          <span>Commandes par service</span>
-          <small>Le client compose depuis sa table : le serveur ne fait plus la navette.</small>
-        </div>
-        <div class="gkpi down" style="--i:2">
-          <b data-count="38" data-prefix="−" data-suffix=" %">−38 %</b>
-          <span>Temps de service</span>
-          <small>De la commande à la cuisine, sans jamais sauter la validation du serveur.</small>
-        </div>
-        <div class="gkpi" style="--i:3">
+                                <div class="gkpi" style="--i:0">
           <b data-count="27" data-prefix="+" data-suffix=" %">+27 %</b>
           <span>Ticket moyen</span>
           <small>La photo vend ce que le texte ne vendait pas : le client ajoute un dessert.</small>
         </div>
-        <div class="gkpi" style="--i:4">
+        <div class="gkpi" style="--i:1">
           <b data-count="2.3" data-dec="1" data-prefix="×">×2,3</b>
           <span>Clients qui reviennent</span>
           <small>Les points de fidélité sont dans leur téléphone — plus de carte perdue.</small>
         </div>
-        <div class="gkpi" style="--i:5">
+        <div class="gkpi" style="--i:2">
           <b data-count="4.7" data-dec="1" data-suffix=" / 5">4,7 / 5</b>
           <span>Note moyenne des clients</span>
           <small>Notée après le paiement, quand le souvenir du service est encore frais.</small>
         </div>
-        <div class="gkpi down" style="--i:6">
+        <div class="gkpi down" style="--i:3">
           <b data-count="0" data-suffix=" DT">0 DT</b>
           <span>Réimpression de menu</span>
           <small>Un prix change, une rupture arrive : vous corrigez, la salle est à jour.</small>
         </div>
-        <div class="gkpi" style="--i:7">
+        <div class="gkpi" style="--i:4">
           <b data-count="3" data-suffix=" j">3 j</b>
           <span>Pour être en ligne</span>
           <small>Shooting, mise en ligne du menu, QR posés, serveurs formés.</small>
@@ -2198,7 +2318,7 @@ body.light #dock .dockbtn.ghost{color:#221c14}
     </div>
 
     <!-- L'acte 02 (comparateur photo amateur / studio) a été retiré : la
-         section « Portfolio RZ Prod », plus bas, montre déjà le travail du
+         section « Portfolio Guesto », plus bas, montre déjà le travail du
          studio, avec de vrais plats de vos établissements partenaires. -->
   </div><!-- /wrap — cette fermeture manquait : le navigateur la rattrapait
        silencieusement en fin de section, mais tout bloc ajouté ici se serait
@@ -2440,7 +2560,7 @@ body.light #dock .dockbtn.ghost{color:#221c14}
   <div class="wrap">
     <div class="sec-head center rv">
       <span class="eyebrow">Le studio photo</span>
-      <h2>Le portfolio <em>RZ Prod</em></h2>
+      <h2>Le portfolio <em>Guesto</em></h2>
       <p>Photos et vidéos réalisées dans les restaurants que nous accompagnons — et qui alimentent leur menu digital.</p>
     </div>
 
@@ -2499,7 +2619,7 @@ body.light #dock .dockbtn.ghost{color:#221c14}
 
     <div class="qrgrid rv">
       <div class="qrcard">
-        <div class="qrplate">
+        <div class="qrplate notranslate">
           <div class="qrtop">
             <img class="qg" src="/site/assets/logo-guesto.png" alt="Guesto" loading="lazy">
             <div class="qslot">
@@ -2587,7 +2707,7 @@ body.light #dock .dockbtn.ghost{color:#221c14}
            accès à un restaurant de test — jamais à des données réelles. -->
       <div class="acc-demo">
         <span class="dtag">Compte de démonstration</span>
-        <div class="dgrid">
+        <div class="dgrid notranslate">
           <div>
             <small>Identifiant</small>
             <code>owner@gmail.com</code>
@@ -2669,7 +2789,7 @@ body.light #dock .dockbtn.ghost{color:#221c14}
         <div class="dcard">
           <span class="rtag">Le Canari · Tabarka</span>
           <div class="stars">★★★★★</div>
-          <p class="q">Depuis Guesto, nos serveurs ne courent plus derrière les commandes. Le ticket moyen a augmenté de 20&nbsp;% — et les photos de RZ Prod font vendre toutes seules.</p>
+          <p class="q">Depuis Guesto, nos serveurs ne courent plus derrière les commandes. Le ticket moyen a augmenté de 20&nbsp;% — et les photos de Guesto font vendre toutes seules.</p>
           <div class="a"><span class="tav">W</span><div><b>Walid Ben Salah</b><span>Gérant · Café Restaurant Le Canari</span></div></div>
         </div>
         <div class="dcard">
@@ -2687,7 +2807,7 @@ body.light #dock .dockbtn.ghost{color:#221c14}
         <div class="dcard">
           <span class="rtag">Dar El Corail · Tabarka</span>
           <div class="stars">★★★★★</div>
-          <p class="q">Avant même le lancement de notre menu digital, le shooting du studio RZ Prod avait déjà doublé l'engagement sur nos réseaux sociaux. Des vrais professionnels de l'image.</p>
+          <p class="q">Avant même le lancement de notre menu digital, le shooting du studio Guesto avait déjà doublé l'engagement sur nos réseaux sociaux. Des vrais professionnels de l'image.</p>
           <div class="a"><span class="tav">A</span><div><b>Amine Trabelsi</b><span>Fondateur · Dar El Corail</span></div></div>
         </div>
       </div>
@@ -2737,8 +2857,8 @@ body.light #dock .dockbtn.ghost{color:#221c14}
         <div class="fprog"><span class="fpb"><i></i></span><em><b>0</b>/4 champs requis</em></div>
         <button type="submit" class="btn btn-primary send">Envoyer ma demande ✦</button>
         <div class="strust"><svg viewBox="0 0 24 24"><path d="M12 3l7 2.7v4.9c0 4.6-3 7.7-7 9.4-4-1.7-7-4.8-7-9.4V5.7L12 3z"/><path d="M9 12l2.2 2.2L15.4 10"/></svg>Réponse sous 48h — démonstration et shooting photo &amp; vidéo inclus dans l'offre de lancement.</div>
-        <div class="form-ok" id="formOk">✅ <span><b>Demande envoyée !</b> Merci — l'équipe RZ Prod vous recontactera sous 48h.</span></div>
-        <div class="form-ko" id="formKo">⚠️ <span><b>L'envoi a échoué.</b> Écrivez-nous directement à <a href="mailto:rzprodtn@gmail.com">rzprodtn@gmail.com</a> ou appelez le +216 27 315 315.</span></div>
+        <div class="form-ok" id="formOk">✅ <span><b>Demande envoyée !</b> Merci — l'équipe Guesto vous recontactera sous 48h.</span></div>
+        <div class="form-ko" id="formKo">⚠️ <span><b>L'envoi a échoué.</b> Écrivez-nous directement à <a href="mailto:rzprodtn@gmail.com" class="notranslate">rzprodtn@gmail.com</a> ou appelez le +216 27 315 315.</span></div>
       </form>
     </div>
     </div><!-- /paneResto -->
@@ -2750,7 +2870,7 @@ body.light #dock .dockbtn.ghost{color:#221c14}
         <h3>Demande d'accès serveur</h3>
         <p>Rejoignez l'équipe de votre restaurant sur Guesto, en trois étapes.</p>
         <div class="sstep"><b>1</b><div><span>Envoyez votre demande</span><small>Nom, CIN, téléphone et restaurant — deux minutes.</small></div></div>
-        <div class="sstep"><b>2</b><div><span>Validation par RZ Prod</span><small>Le Super Admin vérifie et approuve votre accès.</small></div></div>
+        <div class="sstep"><b>2</b><div><span>Validation par Guesto</span><small>Le Super Admin vérifie et approuve votre accès.</small></div></div>
         <div class="sstep"><b>3</b><div><span>Commencez le service</span><small>Recevez et validez les commandes de vos tables.</small></div></div>
       </aside>
       <form class="sform-main" id="serveurForm" novalidate>
@@ -2760,9 +2880,9 @@ body.light #dock .dockbtn.ghost{color:#221c14}
         <div class="jf"><label for="s-resto">Restaurant *</label><div class="inwrap"><svg viewBox="0 0 24 24"><path d="M4 9.5L5.2 5h13.6L20 9.5M5.4 9.5V19h13.2V9.5M9.4 19v-4.4h5.2V19"/></svg><input id="s-resto" name="restaurant" type="text" placeholder="Ex : Le Canari — Tabarka" required></div></div>
         <div class="fprog"><span class="fpb"><i></i></span><em><b>0</b>/4 champs requis</em></div>
         <button type="submit" class="btn btn-primary send">Envoyer la demande d'accès ✦</button>
-        <div class="strust"><svg viewBox="0 0 24 24"><path d="M12 3l7 2.7v4.9c0 4.6-3 7.7-7 9.4-4-1.7-7-4.8-7-9.4V5.7L12 3z"/><path d="M9 12l2.2 2.2L15.4 10"/></svg>Chaque demande est vérifiée manuellement par le Super Admin RZ Prod — réponse sous 24h.</div>
-        <div class="form-ok" id="serveurOk">✅ <span><b>Demande envoyée au Super Admin !</b> Vous serez notifié dès validation par RZ Prod.</span></div>
-        <div class="form-ko" id="serveurKo">⚠️ <span><b>L'envoi a échoué.</b> Écrivez-nous directement à <a href="mailto:rzprodtn@gmail.com">rzprodtn@gmail.com</a> ou appelez le +216 27 315 315.</span></div>
+        <div class="strust"><svg viewBox="0 0 24 24"><path d="M12 3l7 2.7v4.9c0 4.6-3 7.7-7 9.4-4-1.7-7-4.8-7-9.4V5.7L12 3z"/><path d="M9 12l2.2 2.2L15.4 10"/></svg>Chaque demande est vérifiée manuellement par l&rsquo;équipe Guesto — réponse sous 24h.</div>
+        <div class="form-ok" id="serveurOk">✅ <span><b>Demande envoyée au Super Admin !</b> Vous serez notifié dès validation par l&rsquo;équipe Guesto.</span></div>
+        <div class="form-ko" id="serveurKo">⚠️ <span><b>L'envoi a échoué.</b> Écrivez-nous directement à <a href="mailto:rzprodtn@gmail.com" class="notranslate">rzprodtn@gmail.com</a> ou appelez le +216 27 315 315.</span></div>
       </form>
     </div>
     </div><!-- /paneServeur -->
@@ -2818,7 +2938,7 @@ body.light #dock .dockbtn.ghost{color:#221c14}
   <div class="foot-in">
     <div class="foot-grid">
       <div>
-        <a href="#accueil" class="brand">
+        <a href="#accueil" class="brand notranslate">
           <img class="logo-full logo-dark" src="/site/assets/logo-guesto-white.png?v=2" alt="Guesto — Service and menu solution">
           <img class="logo-full logo-light" src="/site/assets/logo-guesto-t.png?v=2" alt="Guesto — Service and menu solution">
         </a>
@@ -2852,8 +2972,8 @@ body.light #dock .dockbtn.ghost{color:#221c14}
       <div>
         <h4>Contact</h4>
         <ul class="fcontact">
-          <li><a href="mailto:rzprodtn@gmail.com"><svg viewBox="0 0 24 24"><rect x="3" y="5.5" width="18" height="13" rx="3"/><path d="M4.5 7.5l7.5 5.6 7.5-5.6"/></svg>rzprodtn@gmail.com</a></li>
-          <li><a href="tel:+21600000000"><svg viewBox="0 0 24 24"><path d="M6.8 3.8h3l1.4 3.8-2 1.5a12 12 0 0 0 5.7 5.7l1.5-2 3.8 1.4v3a2 2 0 0 1-2.2 2A16.8 16.8 0 0 1 4.8 6a2 2 0 0 1 2-2.2z"/></svg>+216 00 000 000</a></li>
+          <li><a href="mailto:rzprodtn@gmail.com" class="notranslate"><svg viewBox="0 0 24 24"><rect x="3" y="5.5" width="18" height="13" rx="3"/><path d="M4.5 7.5l7.5 5.6 7.5-5.6"/></svg>rzprodtn@gmail.com</a></li>
+          <li><a href="tel:+21600000000" class="notranslate"><svg viewBox="0 0 24 24"><path d="M6.8 3.8h3l1.4 3.8-2 1.5a12 12 0 0 0 5.7 5.7l1.5-2 3.8 1.4v3a2 2 0 0 1-2.2 2A16.8 16.8 0 0 1 4.8 6a2 2 0 0 1 2-2.2z"/></svg>+216 00 000 000</a></li>
           <li><a href="/bienvenue" target="_blank" rel="noopener"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3.4 12h17.2"/><path d="M12 3.2c2.4 2.5 3.7 5.5 3.7 8.8s-1.3 6.3-3.7 8.8c-2.4-2.5-3.7-5.5-3.7-8.8S9.6 5.7 12 3.2z"/></svg>guesto-service.com</a></li>
           <li><a href="#partenaire"><svg viewBox="0 0 24 24"><path d="M12 4.6v14.8M4.6 12h14.8"/></svg>Devenir partenaire</a></li>
         </ul>
@@ -3252,6 +3372,18 @@ if(matchMedia('(pointer:fine)').matches){
   document.getElementById('revPrev').addEventListener('click',()=>go(-1));
 })();
 
+/* ═══ cartes problème / solution — détail repliable (téléphone) ═══
+   Le bouton n'existe visuellement que sous 820 px (cf. CSS) ; au-delà, tout
+   est déjà affiché et l'écouteur ne sert simplement à rien. */
+document.querySelectorAll('.psmore').forEach(btn=>{
+  btn.addEventListener('click',()=>{
+    const card=btn.closest('.pscard');
+    const open=card.classList.toggle('open');
+    btn.setAttribute('aria-expanded',String(open));
+    btn.firstChild.textContent=open?'Moins':'Plus';
+  });
+});
+
 /* ═══ problème → solution — carrousel horizontal ═══
    Les pastilles sont générées à partir des paires réellement présentes : en
    ajouter ou en retirer une dans le HTML ne demande aucune retouche ici. */
@@ -3564,6 +3696,85 @@ addEventListener('scroll',()=>{
   const cur=[...secs].reverse().find(s=>s.offsetTop<=y);
   links.forEach(a=>a.classList.toggle('active',cur&&a.getAttribute('href')==='#'+cur.id));
 },{passive:true});
+</script>
+<!-- ══════════ TRADUCTION — widget Google, piloté par la barre ══════════
+     Conteneur obligatoire du widget : Google y injecte son menu déroulant.
+     Il est masqué en CSS ; seuls les boutons FR / EN / ع sont visibles. -->
+<div id="google_translate_element" aria-hidden="true"></div>
+
+<script>
+/* Rappelé par le script Google une fois chargé (paramètre `cb=`). */
+function googleTranslateElementInit(){
+  new google.translate.TranslateElement({
+    pageLanguage:'fr',
+    includedLanguages:'fr,en,ar',
+    autoDisplay:false           // pas de traduction imposée à l'arrivée
+  },'google_translate_element');
+}
+</script>
+<script src="//translate.google.com/translate_a/element.js?cb=googleTranslateElementInit" defer></script>
+
+<script>
+/* ═══ Pilotage du widget ═══
+   Google ne fournit aucune API publique : le seul point d'entrée est le
+   `<select class="goog-te-combo">` qu'il injecte. On lui écrit la langue et on
+   déclenche un `change`. Le widget peut mettre une seconde à apparaître —
+   d'où l'attente active, bornée. */
+(function(){
+  const bar=document.getElementById('lang');
+  if(!bar)return;
+  const buttons=[...bar.querySelectorAll('button')];
+
+  /* Google mémorise le choix dans le cookie `googtrans` (« /fr/en »).
+     On le relit pour remettre le bon bouton en surbrillance au chargement —
+     sinon la page revient traduite avec « FR » allumé. */
+  function current(){
+    const m=document.cookie.match(/(?:^|;\s*)googtrans=([^;]+)/);
+    const to=m?decodeURIComponent(m[1]).split('/')[2]:'';
+    return to||'fr';
+  }
+
+  function paint(lang){
+    buttons.forEach(b=>b.classList.toggle('on',b.dataset.lang===lang));
+    // Sert aux règles CSS de mise en page arabe.
+    document.documentElement.setAttribute('data-lang',lang);
+    // `lang` correct = césure, guillemets et synthèse vocale adaptés.
+    document.documentElement.setAttribute('lang',lang);
+  }
+
+  function apply(lang,tries){
+    const sel=document.querySelector('.goog-te-combo');
+    if(!sel){
+      // Le script Google n'a pas fini de se charger : on repasse plus tard.
+      if((tries||0)<40)return setTimeout(()=>apply(lang,(tries||0)+1),150);
+      return;
+    }
+    sel.value=lang==='fr'?'':lang;
+    sel.dispatchEvent(new Event('change'));
+  }
+
+  buttons.forEach(b=>b.addEventListener('click',()=>{
+    const lang=b.dataset.lang;
+    paint(lang);
+    if(lang==='fr'){
+      /* Revenir au français ne se fait pas par le select : Google garde le
+         cookie et retraduit à la moindre modification du DOM. On efface le
+         cookie sur TOUTES les variantes de domaine (avec et sans point de
+         tête, avec et sans « www ») puis on recharge. */
+      const host=location.hostname;
+      const paths=['/'];
+      const domains=['',';domain='+host,';domain=.'+host,';domain=.'+host.replace(/^www\./,'')];
+      paths.forEach(p=>domains.forEach(d=>{
+        document.cookie='googtrans=;expires=Thu, 01 Jan 1970 00:00:01 GMT;path='+p+d;
+      }));
+      location.reload();
+      return;
+    }
+    apply(lang);
+  }));
+
+  paint(current());
+})();
 </script>
 </body>
 </html>
