@@ -92,35 +92,15 @@ class _LoginScreenState extends State<LoginScreen> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       const SizedBox(height: 32),
-                      // Brand logo + wordmark
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          // Logo Guesto officiel — cartouche blanc (logo noir
-                          // sur fond blanc), zoom 1.5 pour compenser les
-                          // marges du fichier source.
-                          Container(
-                            width: 52,
-                            height: 52,
-                            decoration: BoxDecoration(
-                              color: Colors.white,
-                              borderRadius: BorderRadius.circular(16),
-                              boxShadow: AppShadows.brand,
-                            ),
-                            clipBehavior: Clip.antiAlias,
-                            child: Transform.scale(
-                              scale: 1.5,
-                              child: Image.asset(
-                                'assets/design/guesto_logo.png',
-                                fit: BoxFit.cover,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-                          const Text('Guesto', style: AppText.h2),
-                        ],
+                      // Logo officiel, version blanche — le fond de l'écran est
+                      // sombre. Le mot « guesto » fait partie de l'image : le
+                      // répéter à côté aurait affiché la marque deux fois.
+                      Image.asset(
+                        'assets/design/guesto_logo_white.png',
+                        width: 220,
+                        fit: BoxFit.contain,
                       ),
-                      const SizedBox(height: 8),
+                      const SizedBox(height: 4),
                       const Text(
                         'Espace serveur',
                         style: AppText.small,

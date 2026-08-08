@@ -43,34 +43,16 @@ class _SplashScreenState extends State<SplashScreen> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              // Logo Guesto officiel — cartouche blanc (logo noir sur fond
-              // blanc), zoom 1.5 pour compenser les marges du fichier source.
-              Container(
-                width: 92,
-                height: 92,
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(AppRadii.xl),
-                ),
-                clipBehavior: Clip.antiAlias,
-                child: Transform.scale(
-                  scale: 1.5,
-                  child: Image.asset(
-                    'assets/design/guesto_logo.png',
-                    fit: BoxFit.cover,
-                  ),
-                ),
+              // Logo officiel en version BLANCHE, posé directement sur le
+              // dégradé : il porte déjà le mot « guesto » et sa signature.
+              // Le cartouche blanc et le texte qui l'accompagnaient faisaient
+              // doublon — on lisait la marque deux fois.
+              Image.asset(
+                'assets/design/guesto_logo_white.png',
+                width: 260,
+                fit: BoxFit.contain,
               ),
-              const SizedBox(height: 22),
-              const Text(
-                'Guesto',
-                style: TextStyle(
-                  fontSize: 34,
-                  fontWeight: FontWeight.w800,
-                  color: Colors.white,
-                ),
-              ),
-              const SizedBox(height: 6),
+              const SizedBox(height: 10),
               Text(
                 'Espace serveur',
                 style: TextStyle(

@@ -15,7 +15,12 @@
       "Bash(curl -s 'https://jrbirsjowuktpvaympgr.supabase.co/rest/v1/restaurants?select=id,is_active&limit=1' -H 'apikey: sb_publishable_nV2j7YAz9TW1qhSrmDFqVg_PNR2FZFH' -H 'Authorization: Bearer sb_publishable_nV2j7YAz9TW1qhSrmDFqVg_PNR2FZFH')",
       "Bash(curl -s 'https://jrbirsjowuktpvaympgr.supabase.co/rest/v1/restaurants?select=id,name&limit=1' -H 'apikey: sb_publishable_nV2j7YAz9TW1qhSrmDFqVg_PNR2FZFH' -H 'Authorization: Bearer sb_publishable_nV2j7YAz9TW1qhSrmDFqVg_PNR2FZFH')",
       "Bash(npx tsc *)",
-      "Bash(curl -s -X POST https://jrbirsjowuktpvaympgr.supabase.co/auth/v1/token?grant_type=password -H 'apikey: sb_publishable_nV2j7YAz9TW1qhSrmDFqVg_PNR2FZFH' -H 'Content-Type: application/json' -d '{\"email\":\"admin@guesto.tn\",\"password\":\"guesto123\"}')"
+      "Bash(curl -s -X POST https://jrbirsjowuktpvaympgr.supabase.co/auth/v1/token?grant_type=password -H 'apikey: sb_publishable_nV2j7YAz9TW1qhSrmDFqVg_PNR2FZFH' -H 'Content-Type: application/json' -d '{\"email\":\"admin@guesto.tn\",\"password\":\"guesto123\"}')",
+      "Bash(cd \"c:/Users/mhanned/Downloads/Guesto-master/Guesto-master/app_serveur/app_serveur\" && grep -rn \"Guesto\" lib/ --include=\"*.dart\" | grep -iv \"^.*import\\\\|package:\" | cut -c1-140 | head -20 && echo \"=== assets déclarés ===\" && sed -n '/assets:/,/^$/p' pubspec.yaml | head -12 && echo \"=== dossier assets ===\" && ls assets/ 2>/dev/null)",
+      "Bash(awk '{print $5, $9}')"
+    ],
+    "additionalDirectories": [
+      "c:\\Users\\mhanned\\Downloads\\Guesto-master\\Guesto-master"
     ]
   }
 }

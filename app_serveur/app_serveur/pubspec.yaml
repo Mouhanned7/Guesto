@@ -50,6 +50,9 @@ dependencies:
   # Version figée (recommandation OneSignal : pas de plage de versions, le SDK
   # embarque du code natif qui doit rester aligné avec la configuration iOS).
   onesignal_flutter: 5.6.6
+  # Feuille de partage native (WhatsApp, Telegram, SMS, e-mail…) : le serveur
+  # transmet son ID au propriétaire par le canal qu'il utilise déjà.
+  share_plus: ^10.1.4
 
 dev_dependencies:
   flutter_test:
