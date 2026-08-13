@@ -47,6 +47,10 @@ export async function advanceOrder(formData: FormData): Promise<void> {
 
   revalidatePath("/admin/tables");
   revalidatePath("/admin");
+  // Le journal (/admin/commandes) porte désormais les mêmes boutons : sans
+  // cette révocation, la commande y gardait son ancien statut jusqu'au
+  // rechargement suivant.
+  revalidatePath("/admin/commandes");
 }
 
 export async function cancelOrder(formData: FormData): Promise<void> {
@@ -64,6 +68,7 @@ export async function cancelOrder(formData: FormData): Promise<void> {
 
   revalidatePath("/admin/tables");
   revalidatePath("/admin");
+  revalidatePath("/admin/commandes");
 }
 
 /**
@@ -113,6 +118,7 @@ export async function settleCashOrder(formData: FormData): Promise<void> {
 
   revalidatePath("/admin/tables");
   revalidatePath("/admin");
+  revalidatePath("/admin/commandes");
 }
 
 // ---------------------------------------------------------------------------

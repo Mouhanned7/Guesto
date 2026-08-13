@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:app_serveur/data/server_repository.dart';
 import 'package:app_serveur/data/push_service.dart';
+import 'package:app_serveur/data/notification_sounds.dart';
 import 'package:app_serveur/models/models.dart';
 import 'package:app_serveur/theme/app_colors.dart';
 import 'package:app_serveur/screens/tables/tables_screen.dart';
@@ -30,6 +31,12 @@ class _MainShellState extends State<MainShell> {
   bool _firstBatch = true;
   int _pendingCount = 0;
 
+  // Jingles par type d'événement : chaque NOUVELLE notification joue le son
+  // de sa famille (ajout à valider, paiement, message, statut…).
+  StreamSubscription<List<Map<String, dynamic>>>? _notifSub;
+  final Set<String> _seenNotifIds = {};
+  bool _firstNotifBatch = true;
+
   /// Une pop-up d'alerte est déjà à l'écran — évite de les empiler.
   bool _alertOpen = false;
 
@@ -37,11 +44,44 @@ class _MainShellState extends State<MainShell> {
   void initState() {
     super.initState();
     _ordersSub = ServerRepo.instance.ordersStream().listen(_onOrders);
+    _notifSub = ServerRepo.instance
+        .notificationRowsStream()
+        .listen(_onNotificationRows);
     // L'app vient peut-être d'être RÉVEILLÉE par un clic sur une notification :
     // le clic a été traité avant que le navigateur n'existe. On ouvre la
     // commande en attente une fois l'interface montée.
     WidgetsBinding.instance.addPostFrameCallback(
       (_) => PushService.consumePendingOrder(),
+    );
+  }
+
+  /// Joue le jingle correspondant à chaque notification FRAÎCHE.
+  ///
+  /// Le premier lot ne fait qu'amorcer la mémoire des ids (ce sont des
+  /// notifications passées). Si plusieurs tombent ensemble, on ne joue qu'un
+  /// son — celui de la première — pour ne pas empiler les jingles.
+  void _onNotificationRows(List<Map<String, dynamic>> rows) {
+    if (_firstNotifBatch) {
+      _firstNotifBatch = false;
+      for (final r in rows) {
+        _seenNotifIds.add('${r['id']}');
+      }
+      return;
+    }
+    Map<String, dynamic>? fresh;
+    for (final r in rows) {
+      if (_seenNotifIds.add('${r['id']}')) fresh ??= r;
+    }
+    if (fresh == null) return;
+    final title = ('${fresh['title'] ?? ''}');
+    // La pop-up « nouvelle commande » (_alertNewOrder) joue déjà son jingle :
+    // ne pas doubler le son pour le même événement.
+    if (title.toLowerCase().contains('nouvelle commande')) return;
+    NotificationSounds.play(
+      NotificationSounds.forNotification(
+        kind: '${fresh['kind'] ?? ''}',
+        title: title,
+      ),
     );
   }
 
@@ -78,9 +118,8 @@ class _MainShellState extends State<MainShell> {
   Future<void> _alertNewOrder(Order order) async {
     if (!mounted) return;
 
-    // Alerte SONORE + VIBRATION : retours natifs du système (aucun fichier
-    // audio à embarquer, volume géré par l'OS).
-    SystemSound.play(SystemSoundType.alert);
+    // Alerte SONORE (jingle dédié « nouvelle commande ») + VIBRATION.
+    NotificationSounds.play(NotifSound.nouvelleCommande);
     HapticFeedback.heavyImpact();
 
     _alertOpen = true;
@@ -98,6 +137,7 @@ class _MainShellState extends State<MainShell> {
   @override
   void dispose() {
     _ordersSub?.cancel();
+    _notifSub?.cancel();
     super.dispose();
   }
 

@@ -53,6 +53,10 @@ dependencies:
   # Feuille de partage native (WhatsApp, Telegram, SMS, e-mail…) : le serveur
   # transmet son ID au propriétaire par le canal qu'il utilise déjà.
   share_plus: ^10.1.4
+  # Jingles de notification IN-APP : un son distinct par type d'événement
+  # (nouvelle commande, ajout à valider, paiement, message, statut…) —
+  # fichiers WAV embarqués dans assets/sounds/.
+  audioplayers: ^6.1.0
 
 dev_dependencies:
   flutter_test:
@@ -104,6 +108,7 @@ flutter:
 
   assets:
     - assets/design/
+    - assets/sounds/
 
   # An image asset can refer to one or more resolution-specific "variants", see
   # https://flutter.dev/to/resolution-aware-images

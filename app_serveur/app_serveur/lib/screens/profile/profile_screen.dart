@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:share_plus/share_plus.dart';
 import 'package:app_serveur/data/server_repository.dart';
 import 'package:app_serveur/data/session.dart';
 import 'package:app_serveur/models/models.dart';
@@ -162,6 +164,30 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
+  /// Petit bouton rond translucide du bandeau (copier / partager le code).
+  Widget _heroAction({
+    required IconData icon,
+    required String tooltip,
+    required VoidCallback onTap,
+  }) {
+    return Tooltip(
+      message: tooltip,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(999),
+        onTap: onTap,
+        child: Container(
+          width: 30,
+          height: 30,
+          decoration: BoxDecoration(
+            color: Colors.white.withValues(alpha: .18),
+            shape: BoxShape.circle,
+          ),
+          child: Icon(icon, size: 15, color: Colors.white),
+        ),
+      ),
+    );
+  }
+
   Widget _hero(ServerProfile s) {
     return GradientHeader(
       child: Column(
@@ -201,6 +227,38 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       ),
                     ),
                   ],
+                ),
+              ),
+              // Copier le code SRV : l'owner le saisit dans son back-office
+              // pour inviter le serveur — autant éviter la faute de frappe.
+              const SizedBox(width: 8),
+              _heroAction(
+                icon: Icons.copy,
+                tooltip: 'Copier le code',
+                onTap: () async {
+                  await Clipboard.setData(ClipboardData(text: s.srvCode));
+                  if (!mounted) return;
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text('Code ${s.srvCode} copié'),
+                      behavior: SnackBarBehavior.floating,
+                    ),
+                  );
+                },
+              ),
+              const SizedBox(width: 6),
+              // Partage (WhatsApp, Facebook, Instagram… via la feuille de
+              // partage du téléphone) : le serveur diffuse son code aux
+              // restaurants qui recrutent.
+              _heroAction(
+                icon: Icons.share,
+                tooltip: 'Partager mon code',
+                onTap: () => Share.share(
+                  'Je suis serveur sur Guesto 🍽\n'
+                  'Mon code serveur : ${s.srvCode}\n'
+                  'Invitez-moi à rejoindre votre équipe depuis votre '
+                  'back-office Guesto (Serveurs → Inviter par code).',
+                  subject: 'Mon code serveur Guesto — ${s.srvCode}',
                 ),
               ),
               if (s.verification == VerificationStatus.verified) ...[

@@ -43,7 +43,7 @@ export default function OrderPanel({ detail, closeHref }: { detail: AdminOrderDe
           <div>
             <div style={{ font: "700 20px var(--font)", color: "#1A1520" }}>Commande #{detail.number}</div>
             <div style={{ font: "500 12px var(--font)", color: "#9A9299", marginTop: 2 }}>
-              Table {detail.table.replace(/^T/, "")} · {detail.guestCount} convive{detail.guestCount > 1 ? "s" : ""} · {detail.time}
+              Table {detail.table.replace(/^T/, "")} · {detail.time}
             </div>
           </div>
           <Link href={closeHref} aria-label="Fermer" style={{ width: 34, height: 34, borderRadius: 10, background: "#F5F3F1", display: "flex", alignItems: "center", justifyContent: "center" }}>
@@ -72,10 +72,22 @@ export default function OrderPanel({ detail, closeHref }: { detail: AdminOrderDe
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img loading="lazy" decoding="async" src={it.image} alt={it.name} style={{ width: 44, height: 44, borderRadius: 10, objectFit: "cover" }} />
               <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ font: "600 13px var(--font)", color: "#1A1520" }}>{it.qty} × {it.name}</div>
-                <div style={{ font: "500 11px var(--font)", color: "#9A9299", marginTop: 2 }}>
-                  {it.participant}{it.note ? ` · « ${it.note} »` : ""}
-                </div>
+                <div style={{ font: "600 13px var(--font)", color: "#1A1520", textDecoration: it.itemStatus === "rejected" ? "line-through" : "none" }}>{it.qty} × {it.name}</div>
+                {it.note && (
+                  <div style={{ font: "500 11px var(--font)", color: "#9A9299", marginTop: 2 }}>« {it.note} »</div>
+                )}
+                {/* Ajout client après confirmation : le SERVEUR tranche depuis
+                    son app — ici on ne fait qu'informer l'owner. */}
+                {it.itemStatus === "pending" && (
+                  <span style={{ display: "inline-block", marginTop: 3, padding: "2px 8px", borderRadius: 8, background: "#FDF0E3", color: "#C7841E", font: "600 10.5px var(--font)" }}>
+                    Ajout à valider par le serveur
+                  </span>
+                )}
+                {it.itemStatus === "rejected" && (
+                  <span style={{ display: "inline-block", marginTop: 3, padding: "2px 8px", borderRadius: 8, background: "#F0EDEA", color: "#8b8490", font: "600 10.5px var(--font)" }}>
+                    Refusé
+                  </span>
+                )}
               </div>
               <span style={{ font: "700 13px var(--font)", color: "#1A1520" }}>{price(it.total)}</span>
             </div>

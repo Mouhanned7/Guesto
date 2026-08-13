@@ -31,6 +31,10 @@ export interface CartLine {
   price: number;
   qty: number;
   options: string;
+  /** État d'un ajout fait APRÈS confirmation (patch ajouts-a-valider.sql) :
+   *  pending = attend la validation du serveur, rejected = refusé (motif
+   *  transmis par notification). accepted pour tous les articles normaux. */
+  itemStatus: "accepted" | "pending" | "rejected";
 }
 
 export interface Cart {
@@ -75,7 +79,7 @@ export async function getCart(): Promise<Cart | null> {
     .maybeSingle();
   if (!order) return null;
 
-  const [{ data: items }, { data: pendingPayment }] = await Promise.all([
+  const [{ data: items }, { data: pendingPayment }, statusById] = await Promise.all([
     supabase
       .from("order_items")
       .select("id, product_name, unit_price, image_url, qty, note, product:products(slug, tagline)")
@@ -89,6 +93,20 @@ export async function getCart(): Promise<Cart | null> {
       .eq("state", "pending")
       .limit(1)
       .maybeSingle(),
+    // Lecture DÉFENSIVE de item_status (patch supabase/ajouts-a-valider.sql) :
+    // requête séparée pour que le panier fonctionne aussi AVANT le patch —
+    // tous les articles passent alors pour « accepted ».
+    supabase
+      .from("order_items")
+      .select("id, item_status")
+      .eq("order_id", order.id)
+      .then(({ data, error }) => {
+        const map = new Map<string, string>();
+        if (!error && data)
+          for (const r of data as { id: string; item_status: string | null }[])
+            if (r.item_status) map.set(r.id, r.item_status);
+        return map;
+      }),
   ]);
 
   return {
@@ -105,6 +123,7 @@ export async function getCart(): Promise<Cart | null> {
       price: Number(row.unit_price),
       qty: row.qty,
       options: row.note ?? row.product?.tagline ?? "Portion normale",
+      itemStatus: (statusById.get(row.id) ?? "accepted") as CartLine["itemStatus"],
     })),
   };
 }

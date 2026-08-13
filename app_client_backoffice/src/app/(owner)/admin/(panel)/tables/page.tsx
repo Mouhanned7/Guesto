@@ -200,16 +200,23 @@ function TableCard({ table: t }: { table: AdminTable }) {
   const bg = t.status === "occupied" ? colors.brand : colors.amber;
   const shadow = t.status === "occupied" ? "0 10px 24px rgba(244,104,46,.28)" : "0 10px 24px rgba(199,132,30,.24)";
   return (
-    <Link href={`/admin/tables?table=${t.id}`} title="Voir l'historique des commandes" style={{ display: "block", background: bg, borderRadius: 18, padding: 20, height: 170, position: "relative", boxShadow: shadow }}>
-      <div style={{ font: "800 26px var(--font)", color: "#fff" }}>{t.label}</div>
-      <div style={{ font: "500 12px var(--font)", color: "rgba(255,255,255,.88)", marginTop: 2 }}>{t.who}</div>
-      {t.orderStep && (
-        <span style={{ display: "inline-block", marginTop: 10, padding: "4px 10px", borderRadius: 9, background: "rgba(255,255,255,.24)", color: "#fff", font: "600 11px var(--font)" }}>
-          {t.orderStep}
-        </span>
-      )}
-      <div style={{ position: "absolute", bottom: 18, left: 20, font: "600 12px var(--font)", color: "#fff" }}>{t.info}</div>
-    </Link>
+    <div style={{ position: "relative" }}>
+      <Link href={`/admin/tables?table=${t.id}`} title="Voir l'historique des commandes" style={{ display: "block", background: bg, borderRadius: 18, padding: 20, height: 170, position: "relative", boxShadow: shadow }}>
+        <div style={{ font: "800 26px var(--font)", color: "#fff" }}>{t.label}</div>
+        <div style={{ font: "500 12px var(--font)", color: "rgba(255,255,255,.88)", marginTop: 2 }}>{t.who}</div>
+        {t.orderStep && (
+          <span style={{ display: "inline-block", marginTop: 10, padding: "4px 10px", borderRadius: 9, background: "rgba(255,255,255,.24)", color: "#fff", font: "600 11px var(--font)" }}>
+            {t.orderStep}
+          </span>
+        )}
+        <div style={{ position: "absolute", bottom: 18, left: 20, font: "600 12px var(--font)", color: "#fff" }}>{t.info}</div>
+      </Link>
+      {/* QR accessible aussi table OCCUPÉE : un client qui rejoint la table en
+          cours de repas doit pouvoir scanner (réimpression, tablette…). */}
+      <Link href={`/admin/tables?qr=${t.id}`} title="Afficher le QR code" style={{ position: "absolute", top: 16, right: 16, width: 46, height: 46, borderRadius: 10, background: "rgba(255,255,255,.22)", display: "flex", alignItems: "center", justifyContent: "center" }}>
+        <QrIcon fill="#fff" />
+      </Link>
+    </div>
   );
 }
 

@@ -352,33 +352,13 @@ class _TableOrdersScreenState extends State<TableOrdersScreen> {
               ),
               const SizedBox(height: 6),
               Text(
-                '${o.itemCount} article${o.itemCount > 1 ? 's' : ''} · '
-                '${o.seatCount} convive${o.seatCount > 1 ? 's' : ''} · ${_timeAgo(o.placedAt)}',
+                '${o.itemCount} article${o.itemCount > 1 ? 's' : ''} · ${_timeAgo(o.placedAt)}',
                 style: const TextStyle(
                   fontSize: 11.5,
                   fontWeight: FontWeight.w500,
                   color: AppColors.textMuted,
                 ),
               ),
-              // Qui a commandé quoi, sans ouvrir le détail. Un convive sans
-              // compte apparaît « client_anonyme » — c'est tout ce qu'on sait
-              // de lui.
-              if (o.participants.isNotEmpty) ...[
-                const SizedBox(height: 10),
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 6,
-                  children: [
-                    for (final p in o.participants)
-                      _dinerChip(
-                        p,
-                        o.items
-                            .where((i) => i.dinerName == p.name)
-                            .fold(0, (s, i) => s + i.qty),
-                      ),
-                  ],
-                ),
-              ],
               const SizedBox(height: 12),
               Row(
                 children: [
@@ -414,43 +394,6 @@ class _TableOrdersScreenState extends State<TableOrdersScreen> {
             ],
           ),
         ),
-      ),
-    );
-  }
-
-  /// Pastille « nom du convive · nb d'articles ».
-  Widget _dinerChip(Participant p, int items) {
-    final color = p.isGuest ? AppColors.textMuted : AppColors.success;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
-      decoration: BoxDecoration(
-        color: AppColors.tint(color, 0.13),
-        borderRadius: BorderRadius.circular(9),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(
-            p.isGuest ? Icons.person_outline : Icons.person,
-            size: 12,
-            color: color,
-          ),
-          const SizedBox(width: 5),
-          // `ConstrainedBox` : un nom long ne doit pas pousser la pastille
-          // hors de la carte.
-          ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 130),
-            child: Text(
-              items > 0 ? '${p.name} · $items' : p.name,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 11,
-                fontWeight: FontWeight.w600,
-                color: color,
-              ),
-            ),
-          ),
-        ],
       ),
     );
   }

@@ -1,3 +1,4 @@
+import Link from "next/link";
 import StatusBar from "@/components/device/StatusBar";
 import BackButton from "@/components/navigation/BackButton";
 import ChatThread from "@/components/chat/ChatThread";
@@ -23,17 +24,27 @@ export default async function MessagesPage() {
         <StatusBar />
         <div style={{ display: "flex", alignItems: "center", gap: 12, padding: "10px 24px 0" }}>
           <BackButton size={40} />
-          <div style={{ width: 44, height: 44, borderRadius: "50%", overflow: "hidden", background: "#1f1f1f", display: "flex", alignItems: "center", justifyContent: "center", flex: "none" }}>
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={avatar} alt={title} style={avatarIsLogo ? { width: 30, height: "auto" } : { width: "100%", height: "100%", objectFit: "cover" }} />
-          </div>
-          <div style={{ flex: 1 }}>
-            <div style={{ font: "700 16px var(--font)", color: colors.ink }}>{title}</div>
-            <div style={{ display: "flex", alignItems: "center", gap: 5, marginTop: 1 }}>
-              <span style={{ width: 7, height: 7, borderRadius: "50%", background: "#1F8A5B" }} />
-              <span style={{ font: "400 12px var(--font)", color: "#1F8A5B" }}>{subtitle}</span>
+          {/* Taper sur le serveur ouvre son PROFIL (note + contenu des avis). */}
+          <Link
+            href={thread.server ? "/serveur" : "/menu"}
+            aria-label={thread.server ? `Voir le profil de ${title}` : undefined}
+            style={{ display: "flex", alignItems: "center", gap: 12, flex: 1, minWidth: 0, textDecoration: "none" }}
+          >
+            <div style={{ width: 44, height: 44, borderRadius: "50%", overflow: "hidden", background: "#1f1f1f", display: "flex", alignItems: "center", justifyContent: "center", flex: "none" }}>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={avatar} alt={title} style={avatarIsLogo ? { width: 30, height: "auto" } : { width: "100%", height: "100%", objectFit: "cover" }} />
             </div>
-          </div>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ font: "700 16px var(--font)", color: colors.ink }}>{title}</div>
+              <div style={{ display: "flex", alignItems: "center", gap: 5, marginTop: 1 }}>
+                <span style={{ width: 7, height: 7, borderRadius: "50%", background: "#1F8A5B" }} />
+                <span style={{ font: "400 12px var(--font)", color: "#1F8A5B" }}>{subtitle}</span>
+                {thread.server && (
+                  <span style={{ font: "600 12px var(--font)", color: colors.brand, marginLeft: 4 }}>· Voir le profil ›</span>
+                )}
+              </div>
+            </div>
+          </Link>
           <a
             href={restaurant.phone ? `tel:${restaurant.phone.replace(/[^\d+]/g, "")}` : undefined}
             aria-label={`Appeler ${title}`}

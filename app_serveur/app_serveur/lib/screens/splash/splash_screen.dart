@@ -2,7 +2,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:app_serveur/data/verification_gate.dart';
 import 'package:app_serveur/theme/app_colors.dart';
-import 'package:app_serveur/theme/app_theme.dart';
 
 /// Brand splash → routes to login after a short beat.
 class SplashScreen extends StatefulWidget {

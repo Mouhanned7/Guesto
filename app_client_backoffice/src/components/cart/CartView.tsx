@@ -122,8 +122,10 @@ export default function CartView({
     if (awaitingSettle && orderId) {
       settlingRef.current = {
         orderId,
+        // Dédupliqué par slug : un même plat peut occuper plusieurs lignes
+        // (ajout après confirmation) — une seule carte d'avis par plat.
         lines: rows
-          .filter((l) => l.slug)
+          .filter((l, i, arr) => l.slug && arr.findIndex((x) => x.slug === l.slug) === i)
           .map((l) => ({ slug: l.slug as string, name: l.name, image: l.image })),
       };
       return;
@@ -148,6 +150,19 @@ export default function CartView({
     setRows((rs) => (next <= 0 ? rs.filter((r) => r.id !== line.id) : rs.map((r) => (r.id === line.id ? { ...r, qty: next } : r))));
     startTransition(async () => {
       const res = next <= 0 ? await removeItem(line.id) : await setItemQty(line.id, next);
+      if (res.error) {
+        setError(res.error);
+        router.refresh();
+      }
+    });
+  };
+
+  // Suppression directe d'une ligne (bouton corbeille), sans devoir marteler « − ».
+  const removeLine = (line: CartLine) => {
+    if (!editable) return;
+    setRows((rs) => rs.filter((r) => r.id !== line.id));
+    startTransition(async () => {
+      const res = await removeItem(line.id);
       if (res.error) {
         setError(res.error);
         router.refresh();
@@ -193,7 +208,11 @@ export default function CartView({
     });
   };
 
-  const subtotal = rows.reduce((s, r) => s + r.price * r.qty, 0);
+  // Les articles refusés par le serveur ne comptent pas dans l'addition
+  // (le trigger SQL les exclut aussi de orders.total_amount).
+  const subtotal = rows
+    .filter((r) => r.itemStatus !== "rejected")
+    .reduce((s, r) => s + r.price * r.qty, 0);
 
   return (
     <div
@@ -281,18 +300,39 @@ export default function CartView({
         ) : (
           <>
             {rows.map((r) => (
-              <div key={r.id} style={{ display: "flex", alignItems: "center", gap: 14, background: "#fff", borderRadius: 20, boxShadow: "0 6px 18px rgba(0,0,0,.07)", padding: 12, marginBottom: 14 }}>
+              <div key={r.id} style={{ display: "flex", alignItems: "center", gap: 14, background: "#fff", borderRadius: 20, boxShadow: "0 6px 18px rgba(0,0,0,.07)", padding: 12, marginBottom: 14, opacity: r.itemStatus === "rejected" ? 0.6 : 1 }}>
                 <Link href={r.slug ? `/produit/${r.slug}` : "/menu"} style={{ width: 70, height: 70, borderRadius: 16, overflow: "hidden", flex: "none" }}>
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img loading="lazy" decoding="async" src={r.image} alt={r.name} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
                 </Link>
-                <div style={{ flex: 1 }}>
-                  <div style={{ font: "600 15px var(--font)", color: colors.ink }}>{r.name}</div>
+                {/* Tout le bloc texte mène aussi à la fiche produit. */}
+                <Link href={r.slug ? `/produit/${r.slug}` : "/menu"} style={{ flex: 1, minWidth: 0, textDecoration: "none" }}>
+                  <div style={{ font: "600 15px var(--font)", color: colors.ink, textDecoration: r.itemStatus === "rejected" ? "line-through" : "none" }}>{r.name}</div>
                   <div style={{ font: "400 12px var(--font)", color: colors.inkMute, marginTop: 2 }}>{r.options}</div>
+                  {/* Ajout après confirmation : son sort dépend du serveur. */}
+                  {r.itemStatus === "pending" && (
+                    <span style={{ display: "inline-block", marginTop: 5, padding: "3px 9px", borderRadius: 9, background: "#FDF0E3", color: "#C7841E", font: "600 11px var(--font)" }}>
+                      En attente de validation
+                    </span>
+                  )}
+                  {r.itemStatus === "rejected" && (
+                    <span style={{ display: "inline-block", marginTop: 5, padding: "3px 9px", borderRadius: 9, background: "#FDECEC", color: "#D64545", font: "600 11px var(--font)" }}>
+                      Refusé par le serveur
+                    </span>
+                  )}
                   <div style={{ font: "700 15px var(--font)", color: colors.brand, marginTop: 6 }}>{price(r.price * r.qty)}</div>
-                </div>
+                </Link>
                 {editable ? (
                   <div style={{ display: "flex", alignItems: "center", gap: 10, flex: "none" }}>
+                    {/* Supprimer la ligne d'un geste, sans marteler « − ». */}
+                    <button
+                      onClick={() => removeLine(r)}
+                      style={{ width: 30, height: 30, borderRadius: 9, background: "#FDECEC", display: "flex", alignItems: "center", justifyContent: "center" }}
+                      aria-label={`Supprimer ${r.name}`}
+                      title="Supprimer du panier"
+                    >
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#D64545" strokeWidth="2"><path d="M3 6h18M8 6V4a1 1 0 011-1h6a1 1 0 011 1v2M6 6l1 15a1 1 0 001 1h8a1 1 0 001-1l1-15" /></svg>
+                    </button>
                     <button
                       onClick={() => changeQty(r, -1)}
                       style={{ width: 30, height: 30, borderRadius: 9, background: colors.peachB, color: colors.brand, font: "700 18px var(--font)", lineHeight: 0 }}

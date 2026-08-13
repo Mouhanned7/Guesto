@@ -158,6 +158,117 @@ export async function getLiveOrders(limit = 25, filters: OrderFilters = {}): Pro
 }
 
 // ---------------------------------------------------------------------------
+// Journal des commandes (/admin/commandes) — par serveur, avec les produits
+// ---------------------------------------------------------------------------
+
+export interface JournalOrder {
+  id: string;
+  number: number;
+  table: string;
+  tableId: string | null;
+  date: string;
+  time: string;
+  total: number;
+  status: string;
+  statusRaw: string;
+  payment: string;
+  serverId: string | null;
+  server: string;
+  serverAvatar: string;
+  items: { name: string; qty: number; image: string }[];
+}
+
+/**
+ * Toutes les commandes du restaurant (hors paniers en cours), avec leurs
+ * produits — filtrables par serveur et par statut. C'est la vue « qui a servi
+ * quoi » que le plan de salle, organisé par table, ne montre pas.
+ */
+export async function getOrdersJournal(filters: {
+  serverId?: string;
+  status?: string;
+  /** Jour précis, au format AAAA-MM-JJ (prime sur `days`). */
+  day?: string;
+  /** Période glissante en jours (7, 30…). */
+  days?: number;
+} = {}): Promise<JournalOrder[]> {
+  const supabase = await createClient();
+  const owner = await getOwner();
+
+  let query = supabase
+    .from("orders")
+    .select(
+      `id, order_number, status, payment_status, total_amount, created_at, submitted_at,
+       table_id, server_id,
+       tables ( label ),
+       servers ( profiles ( full_name, avatar_url ) ),
+       order_items ( product_name, qty, image_url )`,
+    )
+    .eq("restaurant_id", owner.restaurantId)
+    // `selection`            : panier encore en cours sur le téléphone du client.
+    // `pending_confirmation` : envoyée, mais PAS encore validée en salle.
+    //
+    // Aucune des deux n'a sa place ici : le journal est la vue cuisine/caisse,
+    // et rien n'atteint la cuisine avant la validation du serveur. Les afficher
+    // laissait croire qu'il y avait quelque chose à préparer.
+    .not("status", "in", "(selection,pending_confirmation)");
+  if (filters.serverId) query = query.eq("server_id", filters.serverId);
+  if (filters.status) query = query.eq("status", filters.status);
+  if (filters.day && /^\d{4}-\d{2}-\d{2}$/.test(filters.day)) {
+    // Bornes du jour en HEURE LOCALE du serveur (celle du restaurant).
+    const start = new Date(`${filters.day}T00:00:00`);
+    const end = new Date(start.getTime() + 24 * 3600 * 1000);
+    query = query.gte("created_at", start.toISOString()).lt("created_at", end.toISOString());
+  } else if (filters.days) {
+    query = query.gte(
+      "created_at",
+      new Date(Date.now() - filters.days * 24 * 3600 * 1000).toISOString(),
+    );
+  }
+  const { data, error } = await query.order("created_at", { ascending: false }).limit(200);
+
+  if (error) throw new Error(`Chargement du journal impossible : ${error.message}`);
+
+  type Row = {
+    id: string;
+    order_number: number | null;
+    status: string;
+    payment_status: string;
+    total_amount: number | string;
+    created_at: string;
+    submitted_at: string | null;
+    table_id: string | null;
+    server_id: string | null;
+    tables: { label: string } | null;
+    servers: { profiles: { full_name: string | null; avatar_url: string | null } | null } | null;
+    order_items: { product_name: string; qty: number; image_url: string | null }[];
+  };
+
+  return ((data ?? []) as unknown as Row[]).map((o) => {
+    const at = o.submitted_at ?? o.created_at;
+    return {
+      id: o.id,
+      number: o.order_number ?? 0,
+      table: o.tables?.label ?? "—",
+      tableId: o.table_id,
+      date: new Date(at).toLocaleDateString("fr-FR", { day: "numeric", month: "short" }),
+      time: timeOfDay(at),
+      total: Number(o.total_amount),
+      status: STATUS_FR[o.status] ?? "en attente",
+      statusRaw: o.status,
+      payment: PAYMENT_FR[o.payment_status] ?? "non payée",
+      serverId: o.server_id,
+      server: o.servers?.profiles?.full_name ?? "Non assigné",
+      serverAvatar: toWebp(o.servers?.profiles?.avatar_url ?? IMG.avatarMan),
+      items: o.order_items.map((it) => ({
+        name: it.product_name,
+        qty: it.qty,
+        image: toWebp(it.image_url ?? IMG.food1),
+      })),
+    };
+  });
+}
+
+// ---------------------------------------------------------------------------
 // Équipe de serveurs
 // ---------------------------------------------------------------------------
 
@@ -329,7 +440,7 @@ export async function getAdminTables(): Promise<AdminTable[]> {
       label: t.label,
       status: order.status === "served" ? ("awaiting" as const) : ("occupied" as const),
       reserved,
-      who: `${diner?.display_name ?? "Invité"} · ${order.guest_count} pers.`,
+      who: diner?.display_name ?? "Invité",
       info:
         order.status === "served"
           ? `${total.toLocaleString("fr-FR")} DT · à encaisser`
@@ -882,6 +993,8 @@ export interface AdminOrderDetail {
     image: string;
     participant: string;
     note: string;
+    /** accepted | pending (ajout client à valider) | rejected (refusé). */
+    itemStatus: string;
   }[];
   participants: { name: string; isGuest: boolean }[];
   payments: { provider: string; amount: number; state: string; at: string }[];
@@ -908,6 +1021,19 @@ export async function getOrderDetail(orderId: string): Promise<AdminOrderDetail 
     .maybeSingle();
 
   if (!o) return null;
+
+  // Lecture DÉFENSIVE de item_status (patch supabase/ajouts-a-valider.sql) :
+  // requête séparée pour que le détail s'affiche aussi AVANT le patch.
+  const itemStatusById = new Map<string, string>();
+  {
+    const { data: st, error: stErr } = await supabase
+      .from("order_items")
+      .select("id, item_status")
+      .eq("order_id", orderId);
+    if (!stErr && st)
+      for (const r of st as { id: string; item_status: string | null }[])
+        if (r.item_status) itemStatusById.set(r.id, r.item_status);
+  }
 
   type DetailRow = {
     id: string;
@@ -968,6 +1094,7 @@ export async function getOrderDetail(orderId: string): Promise<AdminOrderDetail 
       image: toWebp(it.image_url ?? IMG.food1),
       participant: (it.participant_id && participantName.get(it.participant_id)) || "—",
       note: it.note ?? "",
+      itemStatus: itemStatusById.get(it.id) ?? "accepted",
     })),
     participants: row.order_participants.map((p) => ({
       name: p.display_name,

@@ -243,6 +243,29 @@ class ServerRepo {
     return row == null ? null : _mapOrder(row);
   }
 
+  /// Décide du sort des AJOUTS DU CLIENT en attente sur une commande déjà
+  /// confirmée (item_status 'pending', patch supabase/ajouts-a-valider.sql).
+  ///
+  /// Accepter : les articles rejoignent la commande — même état, même
+  /// addition. Refuser : ils sont marqués 'rejected' avec le motif ; dans les
+  /// deux cas un trigger SQL notifie le client (push compris), avec la CAUSE
+  /// en cas de refus.
+  Future<void> decidePendingAdditions(
+    String orderId, {
+    required bool accept,
+    String? reason,
+  }) async {
+    await _db
+        .from('order_items')
+        .update(
+          accept
+              ? {'item_status': 'accepted'}
+              : {'item_status': 'rejected', 'reject_reason': reason},
+        )
+        .eq('order_id', orderId)
+        .eq('item_status', 'pending');
+  }
+
   /// TOUTES les commandes d'une table (hors panier client en cours), de la plus
   /// récente à la plus ancienne. Alimente l'écran « commandes de la table »,
   /// où le serveur filtre par statut.
@@ -819,6 +842,19 @@ class ServerRepo {
     }).toList();
   }
 
+  /// Flux BRUT des notifications (lignes complètes : id, kind, title…) —
+  /// alimente les jingles « un son par type d'événement »
+  /// (cf. notification_sounds.dart), qui ont besoin de repérer chaque
+  /// NOUVELLE ligne par son id.
+  Stream<List<Map<String, dynamic>>> notificationRowsStream() {
+    final me = Session.serverId;
+    if (me == null) return Stream.value(const []);
+    return _db
+        .from('notifications')
+        .stream(primaryKey: ['id'])
+        .eq('profile_id', me);
+  }
+
   /// Flux temps réel des notifications du serveur (la table `notifications`
   /// est publiée en Realtime — cf. schema.sql).
   Stream<List<AppNotification>> notificationsStream() {
@@ -1063,6 +1099,9 @@ class ServerRepo {
         image: (i['image_url'] ?? '') as String,
         dinerName: (pid != null ? nameById[pid] : null) ?? orphanName,
         note: i['note'] as String?,
+        // Absent tant que le patch ajouts-a-valider.sql n'est pas appliqué
+        // (le select est `order_items(*)`) → article normal.
+        itemStatus: (i['item_status'] as String?) ?? 'accepted',
       );
     }).toList();
 

@@ -36,6 +36,16 @@ const NAV: { href: string; label: string; icon: ReactNode; badge?: string }[] = 
     ),
   },
   {
+    href: "/admin/commandes",
+    label: "Commandes",
+    icon: (
+      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9">
+        <path d="M6 3h12a1 1 0 011 1v17l-3-2-3 2-3-2-3 2V4a1 1 0 011-1z" />
+        <path d="M9 8h6M9 12h6" />
+      </svg>
+    ),
+  },
+  {
     href: "/admin/menu",
     label: "Menu",
     icon: (

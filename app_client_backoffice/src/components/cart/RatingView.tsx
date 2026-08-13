@@ -131,7 +131,7 @@ export default function RatingView({
           </div>
 
           {dishes.map((d, i) => (
-            <div key={d.name} style={{ display: "flex", alignItems: "center", gap: 13, background: "#fff", borderRadius: 16, boxShadow: "0 6px 16px rgba(0,0,0,.06)", padding: "11px 14px", marginBottom: 12 }}>
+            <div key={`${d.name}-${i}`} style={{ display: "flex", alignItems: "center", gap: 13, background: "#fff", borderRadius: 16, boxShadow: "0 6px 16px rgba(0,0,0,.06)", padding: "11px 14px", marginBottom: 12 }}>
               <div style={{ width: 46, height: 46, borderRadius: 12, overflow: "hidden", flex: "none" }}>
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img loading="lazy" decoding="async" src={d.image} alt={d.name} style={{ width: "100%", height: "100%", objectFit: "cover" }} />

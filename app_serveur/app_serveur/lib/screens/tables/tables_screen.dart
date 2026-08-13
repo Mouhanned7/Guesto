@@ -287,16 +287,16 @@ class _TablesScreenState extends State<TablesScreen> {
                       color: Colors.white,
                     ),
                   ),
-                  Text(
-                    occupied ? '${t.guests} couv.' : 'Libre',
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w500,
-                      color: occupied
-                          ? Colors.white.withValues(alpha: 0.85)
-                          : AppColors.textWarm,
-                    ),
-                  ),
+                  // Text(
+                  //   occupied ? 'Occupée' : 'Libre',
+                  //   style: TextStyle(
+                  //     fontSize: 11,
+                  //     fontWeight: FontWeight.w500,
+                  //     color: occupied
+                  //         ? Colors.white.withValues(alpha: 0.85)
+                  //         : AppColors.textWarm,
+                  //   ),
+                  // ),
                 ],
               ),
             ],

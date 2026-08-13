@@ -45,6 +45,12 @@ export default function ProductDetails({
     startAdding(async () => {
       const res = await addToCart(product.id, qty);
       if (res.error) setCartError(res.error);
+      else if (res.pendingValidation)
+        // Commande déjà confirmée : l'ajout doit être validé par le serveur.
+        toast(`${product.name} envoyé au serveur pour validation`, {
+          href: "/panier",
+          actionLabel: "Voir le panier",
+        });
       else
         toast(`${res.qty ?? qty}× ${product.name} dans le panier`, {
           href: "/panier",
@@ -514,14 +520,25 @@ export default function ProductDetails({
           boxShadow: "0 -8px 24px rgba(23,19,28,.08)",
         }}
       >
-        <button
-          onClick={handleAddToCart}
-          disabled={adding}
-          style={{ width: "100%", height: 58, borderRadius: 30, border: "none", background: colors.brand, color: "#fff", font: "700 15px var(--font)", display: "flex", alignItems: "center", justifyContent: "center", gap: 8, boxShadow: "0 12px 26px color-mix(in srgb, var(--brand, #F4682E) 35%, transparent)", opacity: adding ? 0.6 : 1 }}
-        >
-          <Icon name="cart" size={19} color="#fff" strokeWidth={1.8} />
-          {adding ? "Ajout…" : "Ajouter au panier"}
-        </button>
+        {/* Deux actions côte à côte : ajouter (plein) et voir le panier
+            (contour orange) — le client enchaîne les plats sans détour. */}
+        <div style={{ display: "flex", gap: 10 }}>
+          <button
+            onClick={handleAddToCart}
+            disabled={adding}
+            style={{ flex: 1, minWidth: 0, height: 58, borderRadius: 30, border: "none", background: colors.brand, color: "#fff", font: "700 14px var(--font)", display: "flex", alignItems: "center", justifyContent: "center", gap: 7, boxShadow: "0 12px 26px color-mix(in srgb, var(--brand, #F4682E) 35%, transparent)", opacity: adding ? 0.6 : 1 }}
+          >
+            {adding ? "Ajout…" : "Ajouter au panier"}
+          </button>
+          <button
+            onClick={() => router.push("/panier")}
+            aria-label="Voir le panier"
+            style={{ flex: 1, minWidth: 0, height: 58, borderRadius: 30, border: `2px solid ${colors.brand}`, background: "#fff", color: colors.brand, font: "700 14px var(--font)", display: "flex", alignItems: "center", justifyContent: "center", gap: 7 }}
+          >
+            <Icon name="cart" size={18} color={colors.brand} strokeWidth={2} />
+            Voir le panier
+          </button>
+        </div>
       </div>
 
       {cartError && (

@@ -5,8 +5,9 @@ import 'package:app_serveur/theme/app_colors.dart';
 import 'package:app_serveur/widgets/widgets.dart';
 import 'order_detail_screen.dart';
 
-/// « Mes commandes » — historique réel des commandes du restaurant (Supabase),
-/// groupé par jour, avec filtres Toutes / Servies / En cours.
+/// « Mes commandes » — journal complet des commandes du restaurant (Supabase) :
+/// filtres par statut, par PRODUIT et par DATE, chaque commande listant ses
+/// produits sans avoir à ouvrir le détail.
 class HistoryScreen extends StatefulWidget {
   const HistoryScreen({super.key});
 
@@ -18,15 +19,24 @@ class _HistoryScreenState extends State<HistoryScreen> {
   final _repo = ServerRepo.instance;
   late Future<List<Order>> _future = _repo.fetchOrders();
   int _filter = 0; // 0=toutes, 1=servies, 2=en cours
+  String? _product; // null = tous les produits
+  DateTime? _day; // null = toutes les dates
 
-  bool _matches(Order o) => switch (_filter) {
-    1 => o.status == OrderStatus.served || o.status == OrderStatus.paid,
-    2 =>
-      o.status == OrderStatus.pendingConfirmation ||
-          o.status == OrderStatus.confirmed ||
-          o.status == OrderStatus.preparing,
-    _ => true,
-  };
+  bool _matches(Order o) {
+    final byStatus = switch (_filter) {
+      1 => o.status == OrderStatus.served || o.status == OrderStatus.paid,
+      2 =>
+        o.status == OrderStatus.pendingConfirmation ||
+            o.status == OrderStatus.confirmed ||
+            o.status == OrderStatus.preparing,
+      _ => true,
+    };
+    final byProduct =
+        _product == null ||
+        o.items.any((i) => !i.isRejected && i.name == _product);
+    final byDay = _day == null || _sameDay(o.placedAt.toLocal(), _day!);
+    return byStatus && byProduct && byDay;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -35,22 +45,65 @@ class _HistoryScreenState extends State<HistoryScreen> {
       body: FutureBuilder<List<Order>>(
         future: _future,
         builder: (context, snap) {
-          final all = (snap.data ?? const <Order>[]).where(_matches).toList();
-          final total = snap.data?.length ?? 0;
+          final loaded = snap.data ?? const <Order>[];
+          final all = loaded.where(_matches).toList();
+          // Produits distincts de TOUTES les commandes chargées : la liste de
+          // filtres ne rétrécit pas quand un filtre est déjà actif.
+          final products =
+              loaded
+                  .expand((o) => o.items)
+                  .where((i) => !i.isRejected)
+                  .map((i) => i.name)
+                  .toSet()
+                  .toList()
+                ..sort();
           final today = all.where((o) => _isToday(o.placedAt)).toList();
           final earlier = all.where((o) => !_isToday(o.placedAt)).toList();
           return Column(
             children: [
               DeepHeader(
                 title: 'Mes commandes',
-                subtitle: '$total au total',
-                bottom: Row(
+                subtitle:
+                    '${all.length} affichée${all.length > 1 ? 's' : ''} · ${loaded.length} au total',
+                bottom: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    _chip('Toutes', 0),
-                    const SizedBox(width: 8),
-                    _chip('Servies', 1),
-                    const SizedBox(width: 8),
-                    _chip('En cours', 2),
+                    // Rangée DÉFILANTE : avec la date active (« 11 août ✕ »),
+                    // une Row fixe débordait de l'écran sur mobile étroit.
+                    SizedBox(
+                      height: 34,
+                      child: ListView(
+                        scrollDirection: Axis.horizontal,
+                        children: [
+                          _chip('Toutes', 0),
+                          const SizedBox(width: 8),
+                          _chip('Servies', 1),
+                          const SizedBox(width: 8),
+                          _chip('En cours', 2),
+                          const SizedBox(width: 8),
+                          _dateChip(),
+                        ],
+                      ),
+                    ),
+                    if (products.isNotEmpty) ...[
+                      const SizedBox(height: 10),
+                      // Filtre par produit : « quel plat est parti, quand,
+                      // sur quelles commandes » — défilement horizontal.
+                      SizedBox(
+                        height: 34,
+                        child: ListView(
+                          scrollDirection: Axis.horizontal,
+                          children: [
+                            _productChip(null, 'Tous les produits'),
+                            const SizedBox(width: 8),
+                            for (final p in products) ...[
+                              _productChip(p, p),
+                              const SizedBox(width: 8),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ],
                   ],
                 ),
               ),
@@ -66,7 +119,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
                         icon: Icons.receipt_long_outlined,
                         title: 'Aucune commande',
                         subtitle:
-                            'Les commandes de vos tables apparaîtront ici.',
+                            'Aucune commande ne correspond à ces filtres.',
                       )
                     : RefreshIndicator(
                         color: AppColors.brand,
@@ -87,7 +140,9 @@ class _HistoryScreenState extends State<HistoryScreen> {
                               const SizedBox(height: 7),
                             ],
                             if (earlier.isNotEmpty) ...[
-                              _sectionLabel('PLUS TÔT'),
+                              _sectionLabel(_day == null
+                                  ? 'PLUS TÔT'
+                                  : _dateLabel(_day!).toUpperCase()),
                               const SizedBox(height: 10),
                               for (final o in earlier) ...[
                                 _orderRow(o),
@@ -127,6 +182,74 @@ class _HistoryScreenState extends State<HistoryScreen> {
     );
   }
 
+  /// Sélecteur de JOUR : calendrier natif ; re-taper efface le filtre.
+  Widget _dateChip() {
+    final active = _day != null;
+    return GestureDetector(
+      onTap: () async {
+        if (active) {
+          setState(() => _day = null);
+          return;
+        }
+        final picked = await showDatePicker(
+          context: context,
+          initialDate: DateTime.now(),
+          firstDate: DateTime.now().subtract(const Duration(days: 365)),
+          lastDate: DateTime.now(),
+        );
+        if (picked != null) setState(() => _day = picked);
+      },
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        decoration: BoxDecoration(
+          color: active ? AppColors.brand : AppColors.surface,
+          borderRadius: BorderRadius.circular(14),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              Icons.calendar_today_outlined,
+              size: 13,
+              color: active ? Colors.white : AppColors.textSecondary,
+            ),
+            const SizedBox(width: 6),
+            Text(
+              active ? '${_dateLabel(_day!)} ✕' : 'Date',
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: active ? Colors.white : AppColors.textSecondary,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _productChip(String? value, String label) {
+    final active = _product == value;
+    return GestureDetector(
+      onTap: () => setState(() => _product = value),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 7),
+        decoration: BoxDecoration(
+          color: active ? AppColors.brand : AppColors.surface,
+          borderRadius: BorderRadius.circular(13),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+            color: active ? Colors.white : AppColors.textSecondary,
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _sectionLabel(String label) => Text(
     label,
     style: const TextStyle(
@@ -140,6 +263,11 @@ class _HistoryScreenState extends State<HistoryScreen> {
   Widget _orderRow(Order o) {
     final live =
         o.status != OrderStatus.paid && o.status != OrderStatus.cancelled;
+    // Produits de la commande, visibles sans ouvrir le détail.
+    final summary = o.items
+        .where((i) => !i.isRejected)
+        .map((i) => '${i.qty}× ${i.name}')
+        .join(' · ');
     return Material(
       color: AppColors.surface,
       borderRadius: BorderRadius.circular(16),
@@ -185,16 +313,30 @@ class _HistoryScreenState extends State<HistoryScreen> {
                     ),
                     const SizedBox(height: 1),
                     Text(
-                      '${_clock(o.placedAt)} · ${o.itemCount} articles',
+                      '${_dateLabel(o.placedAt.toLocal())} · ${_clock(o.placedAt)} · ${o.itemCount} articles',
                       style: const TextStyle(
                         fontSize: 11,
                         fontWeight: FontWeight.w500,
                         color: AppColors.textMuted,
                       ),
                     ),
+                    if (summary.isNotEmpty) ...[
+                      const SizedBox(height: 3),
+                      Text(
+                        summary,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w500,
+                          color: AppColors.textSecondary,
+                        ),
+                      ),
+                    ],
                   ],
                 ),
               ),
+              const SizedBox(width: 10),
               Column(
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
@@ -224,9 +366,17 @@ class _HistoryScreenState extends State<HistoryScreen> {
     );
   }
 
-  static bool _isToday(DateTime d) {
-    final n = DateTime.now();
-    return d.year == n.year && d.month == n.month && d.day == n.day;
+  static bool _sameDay(DateTime a, DateTime b) =>
+      a.year == b.year && a.month == b.month && a.day == b.day;
+
+  static bool _isToday(DateTime d) => _sameDay(d.toLocal(), DateTime.now());
+
+  static String _dateLabel(DateTime d) {
+    const months = [
+      'janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin',
+      'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.',
+    ];
+    return '${d.day} ${months[d.month - 1]}';
   }
 
   static String _clock(DateTime d) {

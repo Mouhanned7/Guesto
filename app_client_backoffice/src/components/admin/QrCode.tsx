@@ -5,24 +5,30 @@ import { QRCodeSVG } from "qrcode.react";
 import { colors } from "@/lib/theme";
 
 /**
- * Étiquette QR d'une table, prête à imprimer.
+ * Étiquette QR d'une table, prête à imprimer — design « carte jaune » :
  *
- * Mise en page (identique à l'écran et dans le JPEG téléchargé) :
- *
- *     [logo Guesto]   ( SCAN ME )   [logo restaurant]
- *     ┌───────────────────────────────────────────┐
- *     │                                           │
- *     │                  QR CODE                  │
- *     │                                           │
- *     └───────────────────────────────────────────┘
- *                        T 05
+ *     ╭─────────────────────────────╮
+ *     │         ◠ encoche           │   fond jaune, coins arrondis
+ *     │      ╭─────────╮            │
+ *     │      │  [logo] │            │   dôme blanc (demi-cercle) fusionné
+ *     │   ┌──┴─────────┴────────┐   │   avec le panneau du QR
+ *     │   │       QR CODE       │   │   panneau blanc arrondi
+ *     │   └─────────────────────┘   │
+ *     │        Scan to order        │   serif, gras
+ *     │  ╭───────────────────────╮  │
+ *     │  │ [guesto]     Table 06 │  │   pastille blanche
+ *     │  ╰───────────────────────╯  │
+ *     ╰─────────────────────────────╯
  *
  * Le jeton encodé ne transite par aucun service externe : le QR est généré
  * localement et l'export se fait dans le navigateur.
  */
 
-/** Logo Guesto — à déposer dans `public/assets/` (voir README du dossier). */
-const GUESTO_LOGO = "/assets/guesto-logo.png";
+/** Logo Guesto officiel (pastille basse de l'étiquette). */
+const GUESTO_LOGO = "/brand/guesto-logo.png";
+
+/** Jaune de fond de l'étiquette (design de référence). */
+const CARD_BG = "#FCD75A";
 
 /**
  * Charge des images en ignorant celles qui échouent.
@@ -43,7 +49,7 @@ function loadImage(src?: string): Promise<HTMLImageElement | null> {
   });
 }
 
-/** Rectangle à coins arrondis (bulle « SCAN ME »). */
+/** Rectangle à coins arrondis. */
 function roundedRect(
   ctx: CanvasRenderingContext2D,
   x: number,
@@ -62,18 +68,19 @@ function roundedRect(
   ctx.fill();
 }
 
-/** Dessine une image en mode « contain » dans une boîte carrée. */
+/** Dessine une image en mode « contain » dans une boîte. */
 function drawContain(
   ctx: CanvasRenderingContext2D,
   img: HTMLImageElement,
   x: number,
   y: number,
-  box: number,
+  boxW: number,
+  boxH: number,
 ) {
-  const ratio = Math.min(box / img.width, box / img.height);
+  const ratio = Math.min(boxW / img.width, boxH / img.height);
   const w = img.width * ratio;
   const h = img.height * ratio;
-  ctx.drawImage(img, x + (box - w) / 2, y + (box - h) / 2, w, h);
+  ctx.drawImage(img, x + (boxW - w) / 2, y + (boxH - h) / 2, w, h);
 }
 
 export default function QrCode({
@@ -87,19 +94,19 @@ export default function QrCode({
   value: string;
   size?: number;
   downloadName?: string;
-  /** Nom du restaurant — repli si aucun logo n'est disponible. */
+  /** Nom du restaurant — affiché en tête (repli si aucun logo). */
   title?: string;
-  /** Libellé de la table, ex. « Table 5 » → imprimé « T 05 ». */
+  /** Libellé de la table, ex. « Table 5 » → imprimé « Table 05 ». */
   subtitle?: string;
   restaurantLogo?: string;
 }) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const [busy, setBusy] = useState(false);
 
-  /** « Table 5 » → « T 05 » (format de l'étiquette imprimée). */
+  /** « Table 5 » → « Table 05 » (format de l'étiquette, cf. design). */
   const tableTag = (() => {
     const digits = (subtitle ?? "").match(/\d+/)?.[0];
-    return digits ? `T ${digits.padStart(2, "0")}` : (subtitle ?? "");
+    return digits ? `Table ${digits.padStart(2, "0")}` : (subtitle ?? "");
   })();
 
   const download = async () => {
@@ -108,17 +115,21 @@ export default function QrCode({
     setBusy(true);
 
     try {
-      // ---- Géométrie de l'étiquette (unités logiques, avant mise à l'échelle)
-      // L'en-tête est sur DEUX rangées : logos (Guesto / restaurant), puis la
-      // bulle « SCAN ME » centrée en dessous — sur une seule rangée, la bulle
-      // chevauchait les logos (l'étiquette ne fait que ~284 px de large).
-      const PAD = 34;
-      const LOGO = 62;
-      const BUBBLE_H = 44;
-      const HEADER = LOGO + 12 + BUBBLE_H + 18; // logos + bulle + pointe
-      const FOOTER = tableTag ? 84 : 0; // libellé de table
-      const W = size + PAD * 2;
-      const H = PAD + HEADER + size + FOOTER + PAD;
+      // ---- Géométrie (unités logiques, avant mise à l'échelle) -----------
+      const PAD = 40; // marge intérieure de la carte jaune
+      const QR_INSET = 20; // marge blanche autour du QR
+      const SCAN_H = 74; // « Scan to order »
+      const PILL_H = 66; // pastille guesto + table
+      const panelW = size + QR_INSET * 2;
+      // Dôme : demi-cercle blanc posé sur le panneau du QR, qui abrite le
+      // logo du restaurant (proportions du design de référence).
+      const DOME_R = Math.round(panelW * 0.42);
+      const TOP = 18; // jaune visible au-dessus du dôme
+      const W = panelW + PAD * 2;
+      const panelY = TOP + DOME_R;
+      // Marge basse volontairement COURTE (pas le PAD latéral) : la pastille
+      // « Table » doit terminer la carte, sans bande jaune vide en dessous.
+      const H = panelY + panelW + SCAN_H + PILL_H + 18;
 
       // Rendu à 4× : un QR de 216 px imprimé tel quel serait flou. À 4×,
       // l'étiquette dépasse 1200 px de côté — nette jusqu'à ~10 cm.
@@ -131,76 +142,105 @@ export default function QrCode({
       if (!ctx) throw new Error("Canvas indisponible");
       ctx.scale(SCALE, SCALE);
 
-      // Le JPEG ne gère pas la transparence : sans ce fond, les zones vides
-      // sortiraient en NOIR et le QR serait illisible.
+      // Fond blanc (le JPEG ne gère pas la transparence), puis la carte
+      // jaune à coins arrondis par-dessus.
       ctx.fillStyle = "#ffffff";
       ctx.fillRect(0, 0, W, H);
+      ctx.fillStyle = CARD_BG;
+      roundedRect(ctx, 0, 0, W, H, 34);
 
-      // ---- QR (converti depuis le SVG affiché) ---------------------------
+      // ---- Panneau blanc + dôme : UNE seule forme, avec un fin liseré ----
+      const cx = W / 2;
+      const r2 = 26; // rayon des coins du panneau
+      const x0 = PAD;
+      ctx.beginPath();
+      ctx.moveTo(x0 + r2, panelY);
+      ctx.lineTo(cx - DOME_R, panelY);
+      // Demi-cercle du dôme, de gauche à droite en passant par le sommet.
+      ctx.arc(cx, panelY, DOME_R, Math.PI, Math.PI * 2, false);
+      ctx.lineTo(x0 + panelW - r2, panelY);
+      ctx.arcTo(x0 + panelW, panelY, x0 + panelW, panelY + panelW, r2);
+      ctx.arcTo(x0 + panelW, panelY + panelW, x0, panelY + panelW, r2);
+      ctx.arcTo(x0, panelY + panelW, x0, panelY, r2);
+      ctx.arcTo(x0, panelY, x0 + r2, panelY, r2);
+      ctx.closePath();
+      ctx.fillStyle = "#ffffff";
+      ctx.fill();
+      ctx.strokeStyle = "#151515";
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+
+      // Encoche au sommet du dôme (petit demi-cercle jaune, cf. design).
+      ctx.beginPath();
+      ctx.arc(cx, panelY - DOME_R, 14, 0, Math.PI * 2);
+      ctx.fillStyle = CARD_BG;
+      ctx.fill();
+      ctx.strokeStyle = "#151515";
+      ctx.stroke();
+
+      // ---- Logo du restaurant DANS le dôme (sinon son nom) ---------------
+      const [resto, guesto] = await Promise.all([
+        loadImage(restaurantLogo),
+        loadImage(GUESTO_LOGO),
+      ]);
+      const domeBoxW = DOME_R * 1.3;
+      const domeBoxH = DOME_R - 34;
+      if (resto) {
+        drawContain(ctx, resto, cx - domeBoxW / 2, panelY - DOME_R + 24, domeBoxW, domeBoxH);
+      } else if (title) {
+        ctx.fillStyle = "#151515";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        let fontSize = 22;
+        do {
+          ctx.font = `700 ${fontSize}px Georgia, "Times New Roman", serif`;
+          if (ctx.measureText(title).width <= domeBoxW) break;
+          fontSize -= 1;
+        } while (fontSize > 11);
+        ctx.fillText(title, cx, panelY - DOME_R / 2 - 8);
+      }
+
+      // ---- QR --------------------------------------------------------------
       const qrUrl = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(
         new XMLSerializer().serializeToString(svg),
       )}`;
       const qrImage = await loadImage(qrUrl);
       if (!qrImage) throw new Error("Rendu du QR impossible");
-      ctx.drawImage(qrImage, PAD, PAD + HEADER, size, size);
+      ctx.drawImage(qrImage, PAD + QR_INSET, panelY + QR_INSET, size, size);
 
-      // ---- Logos partenaires : Guesto (gauche) + restaurant (droite) -----
-      // Dessinés SUR LE CANVAS, pas dans le SVG : un SVG rendu via <img> ne
-      // charge aucune image externe (restriction navigateur).
-      const [guesto, resto] = await Promise.all([
-        loadImage(GUESTO_LOGO),
-        loadImage(restaurantLogo),
-      ]);
-      const logoY = PAD - 6;
-      if (guesto) drawContain(ctx, guesto, PAD, logoY, LOGO);
-      if (resto) drawContain(ctx, resto, W - PAD - LOGO, logoY, LOGO);
-
-      // ---- Bulle « SCAN ME » — rangée dédiée, sous les logos -------------
-      const bubbleW = 138;
-      const bubbleX = (W - bubbleW) / 2;
-      const bubbleY = logoY + LOGO + 12;
-      ctx.fillStyle = "#111111";
-      roundedRect(ctx, bubbleX, bubbleY, bubbleW, BUBBLE_H, 14);
-      // Pointe de la bulle, vers le QR.
-      ctx.beginPath();
-      ctx.moveTo(W / 2 - 11, bubbleY + BUBBLE_H - 1);
-      ctx.lineTo(W / 2 + 11, bubbleY + BUBBLE_H - 1);
-      ctx.lineTo(W / 2, bubbleY + BUBBLE_H + 15);
-      ctx.closePath();
-      ctx.fill();
-
-      ctx.fillStyle = "#ffffff";
-      ctx.font = "700 25px Arial, sans-serif";
+      // ---- « Scan to order » ---------------------------------------------
+      ctx.fillStyle = "#151515";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.fillText("SCAN ME", W / 2, bubbleY + BUBBLE_H / 2 + 1);
+      ctx.font = '700 34px Georgia, "Times New Roman", serif';
+      const scanY = panelY + size + QR_INSET * 2 + SCAN_H / 2;
+      ctx.fillText("Scan to order", W / 2, scanY);
 
-      // Sans logo de restaurant, on retombe sur son NOM (l'étiquette doit
-      // rester identifiable). Largeur bornée : un nom long ne doit pas
-      // recouvrir le logo Guesto à gauche.
-      if (!resto && title) {
-        ctx.fillStyle = "#1A1520";
-        ctx.font = "700 15px Arial, sans-serif";
+      // ---- Pastille basse : logo Guesto + numéro de table ----------------
+      const pillY = panelY + size + QR_INSET * 2 + SCAN_H;
+      ctx.fillStyle = "#ffffff";
+      roundedRect(ctx, PAD, pillY, W - PAD * 2, PILL_H, 22);
+      if (guesto) {
+        // Le fichier du logo a de LARGES marges : dessiné tel quel il sort
+        // minuscule. On recadre la zone du mot-marque (~74 % × 36 % au centre)
+        // pour qu'il occupe vraiment la pastille.
+        const sx = guesto.width * 0.13;
+        const sy = guesto.height * 0.28;
+        const sw = guesto.width * 0.74;
+        const sh = guesto.height * 0.36;
+        const boxW = 150;
+        const boxH = PILL_H - 18;
+        const ratio = Math.min(boxW / sw, boxH / sh);
+        const dw = sw * ratio;
+        const dh = sh * ratio;
+        ctx.drawImage(guesto, sx, sy, sw, sh, PAD + 18, pillY + (PILL_H - dh) / 2, dw, dh);
+      }
+      if (tableTag) {
+        ctx.fillStyle = "#111111";
+        ctx.font = "700 26px Arial, sans-serif";
         ctx.textAlign = "right";
         ctx.textBaseline = "middle";
-        ctx.fillText(title, W - PAD, logoY + LOGO / 2, W - PAD * 2 - LOGO - 14);
-      }
-
-      // ---- Libellé de table ---------------------------------------------
-      // Taille ajustée à la largeur : « T 03 » sort en 54 px, mais un libellé
-      // long (« Menu en ligne ») descend jusqu'à tenir dans l'étiquette.
-      if (tableTag) {
-        const maxWidth = W - PAD * 2;
-        let fontSize = 54;
-        ctx.textAlign = "center";
-        ctx.textBaseline = "middle";
-        do {
-          ctx.font = `800 ${fontSize}px Arial, sans-serif`;
-          if (ctx.measureText(tableTag).width <= maxWidth) break;
-          fontSize -= 2;
-        } while (fontSize > 18);
-        ctx.fillStyle = "#111111";
-        ctx.fillText(tableTag, W / 2, PAD + HEADER + size + FOOTER / 2 + 4);
+        ctx.fillText(tableTag, W - PAD - 18, pillY + PILL_H / 2 + 1, W - PAD * 2 - 140);
       }
 
       const blob = await new Promise<Blob | null>((resolve) =>
@@ -221,30 +261,32 @@ export default function QrCode({
   return (
     <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 14 }}>
       {/* Aperçu à l'écran — même composition que le fichier imprimé :
-          logos sur une rangée, bulle « SCAN ME » en dessous. */}
-      <div style={{ width: "100%", display: "flex", flexDirection: "column", alignItems: "center", gap: 10 }}>
-        <div style={{ width: "100%", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={GUESTO_LOGO} alt="Guesto" style={{ width: 46, height: 40, objectFit: "contain" }} />
+          dôme blanc (logo restaurant) fusionné avec le panneau du QR. */}
+      <div style={{ width: "100%", background: CARD_BG, borderRadius: 22, padding: "14px 16px", display: "flex", flexDirection: "column", alignItems: "center", gap: 0 }}>
+        <div style={{ width: 150, height: 75, borderRadius: "150px 150px 0 0", background: "#fff", display: "flex", alignItems: "flex-end", justifyContent: "center", overflow: "hidden", padding: "12px 14px 4px", marginBottom: -1 }}>
           {restaurantLogo ? (
             /* eslint-disable-next-line @next/next/no-img-element */
-            <img src={restaurantLogo} alt={title ?? "Restaurant"} style={{ width: 46, height: 40, objectFit: "contain" }} />
+            <img src={restaurantLogo} alt={title ?? "Restaurant"} style={{ maxHeight: 46, maxWidth: "100%", objectFit: "contain" }} />
           ) : (
-            <span style={{ font: "700 12px var(--font)", color: colors.ink, maxWidth: 120, textAlign: "right" }}>{title}</span>
+            <span style={{ font: '700 13px Georgia, "Times New Roman", serif', color: "#151515", textAlign: "center" }}>{title}</span>
           )}
         </div>
-        <span style={{ position: "relative", background: "#111", color: "#fff", font: "700 12px var(--font)", padding: "8px 16px", borderRadius: 11, letterSpacing: ".04em" }}>
-          SCAN ME
-        </span>
-      </div>
 
-      <div ref={wrapRef} style={{ lineHeight: 0 }}>
-        <QRCodeSVG value={value} size={size} marginSize={2} bgColor="#FFFFFF" fgColor="#111111" level="M" />
-      </div>
+        <div ref={wrapRef} style={{ lineHeight: 0, background: "#fff", borderRadius: 16, padding: 12, marginBottom: 12 }}>
+          <QRCodeSVG value={value} size={size} marginSize={1} bgColor="#FFFFFF" fgColor="#111111" level="M" />
+        </div>
 
-      {tableTag && (
-        <div style={{ font: "800 30px var(--font)", color: "#111", letterSpacing: ".06em" }}>{tableTag}</div>
-      )}
+        <span style={{ font: '700 20px Georgia, "Times New Roman", serif', color: "#151515", marginBottom: 12 }}>Scan to order</span>
+
+        <div style={{ width: "100%", background: "#fff", borderRadius: 14, padding: "8px 14px", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
+          {/* Recadrage du mot-marque (le fichier a de larges marges). */}
+          <span style={{ display: "block", width: 92, height: 30, overflow: "hidden", position: "relative", flex: "none" }}>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={GUESTO_LOGO} alt="Guesto" style={{ position: "absolute", width: 124, height: 124, left: -16, top: -41, objectFit: "contain" }} />
+          </span>
+          {tableTag && <span style={{ font: "700 16px var(--font)", color: "#111" }}>{tableTag}</span>}
+        </div>
+      </div>
 
       {downloadName && (
         <button

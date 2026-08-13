@@ -32,6 +32,12 @@ export default function AddToCartButton({
     start(async () => {
       const res = await addToCart(productId, 1);
       if (res.error) toast(res.error);
+      else if (res.pendingValidation)
+        // Commande déjà confirmée : l'ajout doit être validé par le serveur.
+        toast(`${productName} envoyé au serveur pour validation`, {
+          href: "/panier",
+          actionLabel: "Voir le panier",
+        });
       else
         toast(`${res.qty ?? 1}× ${productName} dans le panier`, {
           href: "/panier",

@@ -86,6 +86,12 @@ class OrderItem {
   final String? note;
   final String dinerName;
 
+  /// État d'un ajout fait par le client APRÈS la confirmation
+  /// (patch supabase/ajouts-a-valider.sql) :
+  ///   accepted = article normal · pending = attend la décision du serveur ·
+  ///   rejected = refusé (le client a reçu la cause par notification).
+  final String itemStatus;
+
   const OrderItem({
     required this.name,
     required this.qty,
@@ -93,7 +99,11 @@ class OrderItem {
     required this.image,
     required this.dinerName,
     this.note,
+    this.itemStatus = 'accepted',
   });
+
+  bool get isPending => itemStatus == 'pending';
+  bool get isRejected => itemStatus == 'rejected';
 
   double get total => price * qty;
 }
@@ -137,8 +147,16 @@ class Order {
     this.hot = false,
   });
 
-  double get subtotal => items.fold(0, (s, i) => s + i.total);
-  int get itemCount => items.fold(0, (s, i) => s + i.qty);
+  /// Les articles REFUSÉS ne comptent ni dans l'addition ni dans le compteur
+  /// (le trigger SQL les exclut aussi de orders.total_amount).
+  double get subtotal =>
+      items.where((i) => !i.isRejected).fold(0, (s, i) => s + i.total);
+  int get itemCount =>
+      items.where((i) => !i.isRejected).fold(0, (s, i) => s + i.qty);
+
+  /// Ajouts du client en attente de validation par le serveur.
+  int get pendingCount =>
+      items.where((i) => i.isPending).fold(0, (s, i) => s + i.qty);
 
   /// Items grouped by diner name, preserving participant order.
   Map<String, List<OrderItem>> get byDiner {

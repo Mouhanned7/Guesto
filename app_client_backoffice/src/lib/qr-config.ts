@@ -24,7 +24,12 @@ export const SITE_FALLBACK = "https://www.guesto-service.com";
  * se corrige pas après coup. Vérifiez cette valeur avant toute impression.
  */
 export function qrBaseUrl(): string {
-  return process.env.NEXT_PUBLIC_SITE_URL ?? SITE_FALLBACK;
+  const base = process.env.NEXT_PUBLIC_SITE_URL ?? SITE_FALLBACK;
+  // FORCE https sur tout domaine public : un QR en http déclenche des
+  // avertissements navigateur et casse le push web. Seuls localhost et les IP
+  // LAN (démo hors ligne) restent en http — pas de certificat valide là-bas.
+  const isLocal = /^https?:\/\/(localhost|127\.|192\.168\.|10\.|172\.)/i.test(base);
+  return isLocal ? base : base.replace(/^http:\/\//i, "https://");
 }
 
 /** URL complète encodée dans le QR d'une table (jeton unique par table). */

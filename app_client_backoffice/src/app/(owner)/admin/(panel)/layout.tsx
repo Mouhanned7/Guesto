@@ -5,6 +5,7 @@ import AdminSearch from "@/components/admin/AdminSearch";
 import AdminNotifications from "@/components/admin/AdminNotifications";
 import RestaurantMark from "@/components/admin/RestaurantMark";
 import OneSignalProvider, { PushOptIn } from "@/components/push/OneSignalProvider";
+import OrderSounds from "@/components/admin/OrderSounds";
 import { getOwner } from "@/data/admin";
 import { getNotificationsInit } from "@/data/admin-notifications";
 import { getSession } from "@/lib/session";
@@ -40,6 +41,9 @@ export default async function PanelLayout({ children }: { children: React.ReactN
       sidebar={<AdminSidebar owner={{ name: owner.name, role: owner.role, logo: owner.restaurantLogo }} />}
       headerRight={
         <>
+          {/* Sons du cycle de commande (confirmation demandée, cuisine,
+              servie) — actifs sur TOUTES les pages du panel. */}
+          <OrderSounds restaurantId={notif.restaurantId} />
           {/* Push : l'owner est alerté même onglet fermé (commande confirmée…). */}
           <OneSignalProvider />
           <span className="admin-hide-sm">

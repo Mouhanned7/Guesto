@@ -26,12 +26,6 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
   /// collègue, paiement du client) pendant que cet écran est ouvert.
   StreamSubscription<Order?>? _sub;
 
-  static const _avatarColors = [
-    AppColors.brand,
-    AppColors.info,
-    Color(0xFF8A4FBE),
-  ];
-
   @override
   void initState() {
     super.initState();
@@ -297,7 +291,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                 Text(
                   o == null
                       ? 'Commande'
-                      : 'Table ${o.tableLabel.replaceFirst('T', '')} · ${o.seatCount} convives',
+                      : 'Table ${o.tableLabel.replaceFirst('T', '')}',
                   style: const TextStyle(
                     fontSize: 20,
                     fontWeight: FontWeight.w700,
@@ -331,22 +325,206 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
     );
   }
 
+  /// Bandeau « ajouts à valider » : le client a commandé depuis son téléphone
+  /// alors que la commande était déjà partie en salle/cuisine.
+  Widget _pendingBanner(Order o) {
+    final n = o.pendingCount;
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: AppColors.tint(AppColors.amber, 0.12),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppColors.amber, width: 1.2),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            '$n ajout${n > 1 ? 's' : ''} du client à valider',
+            style: const TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w700,
+              color: AppColors.textPrimary,
+            ),
+          ),
+          const SizedBox(height: 4),
+          const Text(
+            'Accepter les envoie en cuisine sur la même commande. '
+            'Refuser prévient le client avec le motif.',
+            style: TextStyle(
+              fontSize: 12,
+              height: 1.4,
+              fontWeight: FontWeight.w500,
+              color: AppColors.textMuted,
+            ),
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: PrimaryButton(
+                  label: 'Accepter',
+                  icon: Icons.check,
+                  onPressed: _acting ? null : () => _decideAdditions(true),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Material(
+                  color: AppColors.surface,
+                  borderRadius: BorderRadius.circular(15),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(15),
+                    onTap: _acting ? null : _askRejectReason,
+                    child: const SizedBox(
+                      height: 50,
+                      child: Center(
+                        child: Text(
+                          'Refuser…',
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.danger,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Motif de refus — obligatoire : c'est lui que le client reçoit.
+  Future<void> _askRejectReason() async {
+    const reasons = [
+      'Produit épuisé',
+      'Cuisine fermée',
+      'Commande déjà en préparation',
+      'Autre raison',
+    ];
+    final reason = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: AppColors.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(24, 18, 24, 18),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Text(
+                'Refuser les ajouts',
+                style: TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w800,
+                  color: AppColors.textPrimary,
+                ),
+              ),
+              const SizedBox(height: 6),
+              const Text(
+                'Le client sera prévenu immédiatement, avec ce motif.',
+                style: TextStyle(
+                  fontSize: 13,
+                  height: 1.5,
+                  color: AppColors.textMuted,
+                ),
+              ),
+              const SizedBox(height: 14),
+              for (final r in reasons) ...[
+                Material(
+                  color: AppColors.bg,
+                  borderRadius: BorderRadius.circular(13),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(13),
+                    onTap: () => Navigator.pop(ctx, r),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 13,
+                      ),
+                      child: Text(
+                        r,
+                        style: const TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.textPrimary,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 8),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+    if (reason != null) await _decideAdditions(false, reason: reason);
+  }
+
+  Future<void> _decideAdditions(bool accept, {String? reason}) async {
+    if (_acting) return;
+    setState(() => _acting = true);
+    try {
+      await _repo.decidePendingAdditions(
+        widget.orderId,
+        accept: accept,
+        reason: reason,
+      );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            accept
+                ? 'Ajouts acceptés — ils rejoignent la commande.'
+                : 'Ajouts refusés — le client est prévenu.',
+          ),
+          backgroundColor: accept ? AppColors.success : AppColors.danger,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+      await _load();
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Action impossible : $e'),
+          backgroundColor: AppColors.danger,
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _acting = false);
+    }
+  }
+
   Widget _body(Order o) {
-    final diners = o.byDiner;
     return ListView(
       // Toujours scrollable, même quand le contenu tient à l'écran : sans
       // cela le geste tirer-pour-rafraîchir ne se déclenche pas.
       physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.fromLTRB(24, 16, 24, 16),
       children: [
-        for (final (i, p) in o.participants.indexed) ...[
-          _dinerHeader(p, i),
+        // Ajouts du client APRÈS confirmation : le serveur tranche ici.
+        // Accepter → même commande, même addition. Refuser → motif obligatoire,
+        // transmis au client par notification (trigger SQL).
+        if (o.pendingCount > 0) ...[
+          _pendingBanner(o),
+          const SizedBox(height: 12),
+        ],
+        // Liste À PLAT : le regroupement par convive a été retiré (le concept
+        // de « personnes » n'apparaît plus dans les apps).
+        for (final item in o.items) ...[
+          _itemCard(item),
           const SizedBox(height: 9),
-          for (final item in diners[p.name] ?? <OrderItem>[]) ...[
-            _itemCard(item, dashed: p.isGuest),
-            const SizedBox(height: 9),
-          ],
-          const SizedBox(height: 7),
         ],
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 4),
@@ -473,76 +651,24 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
     );
   }
 
-  Widget _dinerHeader(Participant p, int index) {
-    return Row(
-      children: [
-        Container(
-          width: 26,
-          height: 26,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: p.isGuest
-                ? const Color(0xFF2A3038)
-                : _avatarColors[index % _avatarColors.length],
-          ),
-          child: p.isGuest
-              ? const Icon(
-                  Icons.person_outline,
-                  size: 14,
-                  color: AppColors.textMuted,
-                )
-              : Text(
-                  p.name.characters.first.toUpperCase(),
-                  style: const TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                    color: Colors.white,
-                  ),
-                ),
-        ),
-        const SizedBox(width: 9),
-        Text(
-          p.name,
-          style: const TextStyle(
-            fontSize: 13,
-            fontWeight: FontWeight.w700,
-            color: AppColors.textPrimary,
-          ),
-        ),
-        const SizedBox(width: 9),
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-          decoration: BoxDecoration(
-            color: p.isGuest
-                ? AppColors.tint(AppColors.textMuted, 0.14)
-                : AppColors.tint(AppColors.success, 0.15),
-            borderRadius: BorderRadius.circular(10),
-          ),
-          child: Text(
-            p.isGuest ? 'Sans compte' : 'Compte',
-            style: TextStyle(
-              fontSize: 10,
-              fontWeight: FontWeight.w600,
-              color: p.isGuest ? AppColors.textMuted : AppColors.success,
-            ),
-          ),
-        ),
-      ],
-    );
-  }
 
-  Widget _itemCard(OrderItem item, {bool dashed = false}) {
+  Widget _itemCard(OrderItem item) {
     return Container(
       padding: const EdgeInsets.all(11),
       decoration: BoxDecoration(
         color: AppColors.surface,
         borderRadius: BorderRadius.circular(18),
-        border: dashed ? Border.all(color: AppColors.surfaceHi) : null,
+        // Ajout en attente : cadre ambre pour le repérer d'un coup d'œil.
+        border: item.isPending
+            ? Border.all(color: AppColors.amber, width: 1.4)
+            : null,
       ),
       child: Row(
         children: [
-          AppImage(item.image, width: 54, height: 54, radius: 13),
+          Opacity(
+            opacity: item.isRejected ? 0.45 : 1,
+            child: AppImage(item.image, width: 54, height: 54, radius: 13),
+          ),
           const SizedBox(width: 13),
           Expanded(
             child: Column(
@@ -550,10 +676,15 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
               children: [
                 Text(
                   item.name,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 14,
                     fontWeight: FontWeight.w600,
-                    color: AppColors.textPrimary,
+                    color: item.isRejected
+                        ? AppColors.textMuted
+                        : AppColors.textPrimary,
+                    decoration: item.isRejected
+                        ? TextDecoration.lineThrough
+                        : null,
                   ),
                 ),
                 if (item.note != null)
@@ -563,6 +694,35 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                       fontSize: 12,
                       fontWeight: FontWeight.w500,
                       color: AppColors.textMuted,
+                    ),
+                  ),
+                if (item.isPending || item.isRejected)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AppColors.tint(
+                          item.isPending
+                              ? AppColors.amber
+                              : AppColors.textMuted,
+                          0.15,
+                        ),
+                        borderRadius: BorderRadius.circular(9),
+                      ),
+                      child: Text(
+                        item.isPending ? 'Ajout à valider' : 'Refusé',
+                        style: TextStyle(
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w700,
+                          color: item.isPending
+                              ? AppColors.amber
+                              : AppColors.textMuted,
+                        ),
+                      ),
                     ),
                   ),
               ],

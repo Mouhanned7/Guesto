@@ -19,7 +19,13 @@ import { scannedRestaurantSlug, scannedTableLabel } from "@/lib/scan-context";
 
 export type ActionResult = { error?: string };
 /** Résultat d'ajout : quantité totale de CE produit désormais dans le panier. */
-export type AddResult = { error?: string; qty?: number };
+export type AddResult = {
+  error?: string;
+  qty?: number;
+  /** La commande était déjà confirmée : l'ajout attend la validation du
+   *  serveur (item_status 'pending', patch supabase/ajouts-a-valider.sql). */
+  pendingValidation?: boolean;
+};
 
 const ANON_DISABLED_MSG =
   "Connexion impossible : activez « Anonymous sign-ins » dans Supabase " +
@@ -246,7 +252,9 @@ export async function addToCart(productId: string, qty = 1): Promise<AddResult> 
   }
 
   revalidatePath("/panier");
-  return { qty: newQty };
+  // Commande déjà confirmée : l'article inséré est marqué `pending` par le
+  // trigger SQL — le serveur doit le valider avant qu'il rejoigne l'addition.
+  return { qty: newQty, pendingValidation: alreadySent };
 }
 
 /**
