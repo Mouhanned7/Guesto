@@ -6,6 +6,7 @@ import AdminNotifications from "@/components/admin/AdminNotifications";
 import RestaurantMark from "@/components/admin/RestaurantMark";
 import OneSignalProvider, { PushOptIn } from "@/components/push/OneSignalProvider";
 import OrderSounds from "@/components/admin/OrderSounds";
+import ActionProgress from "@/components/admin/ActionProgress";
 import { getOwner } from "@/data/admin";
 import { getNotificationsInit } from "@/data/admin-notifications";
 import { getSession } from "@/lib/session";
@@ -18,16 +19,21 @@ export default async function PanelLayout({ children }: { children: React.ReactN
   // Session non-owner (ex. client Google) → /admin/acces-refuse et non
   // /admin/login : le proxy renvoie toute session connectée de /admin/login
   // vers /admin, ce qui bouclerait à l'infini.
-  const [session, owner] = await Promise.all([
+  // Les trois lectures partent ENSEMBLE. Enchaînées, elles ajoutaient un
+  // aller-retour Supabase (250-400 ms depuis la salle) à chaque rendu du
+  // panel — c'est-à-dire à chaque navigation ET après chaque action, puisque
+  // `revalidatePath` refait rendre le layout.
+  //
+  // `getOwner()` est mémoïsé par requête : `getNotificationsInit()`, qui
+  // l'appelle aussi, ne le refait pas.
+  const [session, owner, notif] = await Promise.all([
     getSession(),
     getOwner().catch(() => null),
+    getNotificationsInit().catch(() => null),
   ]);
   if (!session) redirect("/admin/login");
-  if (session.role !== "owner" || !owner) redirect("/admin/acces-refuse");
+  if (session.role !== "owner" || !owner || !notif) redirect("/admin/acces-refuse");
 
-  // Données initiales de la cloche (notifications de l'owner + tables pour
-  // libeller les événements Realtime). getOwner() est mémoïsé → pas de re-fetch.
-  const notif = await getNotificationsInit();
   const today = new Date().toLocaleDateString("fr-FR", {
     weekday: "long",
     day: "numeric",
@@ -41,6 +47,10 @@ export default async function PanelLayout({ children }: { children: React.ReactN
       sidebar={<AdminSidebar owner={{ name: owner.name, role: owner.role, logo: owner.restaurantLogo }} />}
       headerRight={
         <>
+          {/* Fil de progression : chaque clic qui déclenche un aller-retour
+              serveur s'annonce tout de suite (posé une fois pour tout le
+              panel — aucun bouton à modifier). */}
+          <ActionProgress />
           {/* Sons du cycle de commande (confirmation demandée, cuisine,
               servie) — actifs sur TOUTES les pages du panel. */}
           <OrderSounds restaurantId={notif.restaurantId} />

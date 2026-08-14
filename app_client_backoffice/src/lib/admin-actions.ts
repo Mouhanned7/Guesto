@@ -3,7 +3,7 @@
 import { revalidatePath, updateTag } from "next/cache";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { getOwner } from "@/data/admin";
+import { getOwner, getOwnerScope } from "@/data/admin";
 import { menuTag } from "@/data/categories";
 import { restaurantTag } from "@/data/restaurant";
 import { REMOTE_TABLE_LABEL } from "@/lib/qr-config";
@@ -37,7 +37,7 @@ export async function advanceOrder(formData: FormData): Promise<void> {
   if (!id || !["preparing", "served"].includes(next)) return;
 
   const supabase = await createClient();
-  const owner = await getOwner();
+  const owner = await getOwnerScope();
   const { error } = await supabase
     .from("orders")
     .update({ status: next })
@@ -58,7 +58,7 @@ export async function cancelOrder(formData: FormData): Promise<void> {
   if (!id) return;
 
   const supabase = await createClient();
-  const owner = await getOwner();
+  const owner = await getOwnerScope();
   const { error } = await supabase
     .from("orders")
     .update({ status: "cancelled" })
@@ -80,7 +80,7 @@ export async function settleCashOrder(formData: FormData): Promise<void> {
   if (!id) return;
 
   const supabase = await createClient();
-  const owner = await getOwner();
+  const owner = await getOwnerScope();
 
   const { data: order } = await supabase
     .from("orders")
@@ -130,7 +130,7 @@ export async function createTable(_prev: ActionState, formData: FormData): Promi
   if (!label) return { error: "Le nom de la table est requis (ex. T7)." };
 
   const supabase = await createClient();
-  const owner = await getOwner();
+  const owner = await getOwnerScope();
   const { error } = await supabase
     .from("tables")
     .insert({ restaurant_id: owner.restaurantId, label });
@@ -158,7 +158,7 @@ export async function createTableSeries(_prev: ActionState, formData: FormData):
   if (to - from + 1 > 50) return { error: "Maximum 50 tables par série." };
 
   const supabase = await createClient();
-  const owner = await getOwner();
+  const owner = await getOwnerScope();
 
   const rows = [];
   for (let n = from; n <= to; n++)
@@ -181,7 +181,7 @@ export async function createTableSeries(_prev: ActionState, formData: FormData):
  */
 export async function createRemoteTable(): Promise<void> {
   const supabase = await createClient();
-  const owner = await getOwner();
+  const owner = await getOwnerScope();
   // Migration douce : une table créée sous l'ancien nom « Distant » est
   // renommée plutôt que doublée.
   await supabase
@@ -208,7 +208,7 @@ export async function toggleTableReserved(formData: FormData): Promise<void> {
   if (!id) return;
 
   const supabase = await createClient();
-  const owner = await getOwner();
+  const owner = await getOwnerScope();
   await supabase
     .from("tables")
     .update({ is_reserved: reserved })
@@ -224,7 +224,7 @@ export async function regenerateQr(formData: FormData): Promise<void> {
   if (!id) return;
 
   const supabase = await createClient();
-  const owner = await getOwner();
+  const owner = await getOwnerScope();
   const { error } = await supabase
     .from("tables")
     .update({ qr_token: crypto.randomUUID() })
@@ -241,7 +241,7 @@ export async function removeTable(formData: FormData): Promise<void> {
   if (!id) return;
 
   const supabase = await createClient();
-  const owner = await getOwner();
+  const owner = await getOwnerScope();
   const { error } = await supabase
     .from("tables")
     .delete()
@@ -293,7 +293,7 @@ export async function createCategory(_prev: ActionState, formData: FormData): Pr
   if (!name) return { error: "Le nom de la catégorie est requis." };
 
   const supabase = await createClient();
-  const owner = await getOwner();
+  const owner = await getOwnerScope();
 
   const image = await resolveCategoryImage(supabase, owner.restaurantId, name, formData);
   if (image.error) return { error: image.error };
@@ -336,7 +336,7 @@ export async function updateCategory(_prev: ActionState, formData: FormData): Pr
   if (!name) return { error: "Le nom de la catégorie est requis." };
 
   const supabase = await createClient();
-  const owner = await getOwner();
+  const owner = await getOwnerScope();
 
   const image = await resolveCategoryImage(supabase, owner.restaurantId, name, formData);
   if (image.error) return { error: image.error };
@@ -373,7 +373,7 @@ export async function moveCategory(formData: FormData): Promise<void> {
   if (!id || (direction !== "up" && direction !== "down")) return;
 
   const supabase = await createClient();
-  const owner = await getOwner();
+  const owner = await getOwnerScope();
 
   const { data: rows } = await supabase
     .from("categories")
@@ -416,7 +416,7 @@ export async function deleteCategory(formData: FormData): Promise<void> {
   if (!id) return;
 
   const supabase = await createClient();
-  const owner = await getOwner();
+  const owner = await getOwnerScope();
   await supabase.from("categories").delete().eq("id", id).eq("restaurant_id", owner.restaurantId);
 
   revalidatePath("/admin/menu");
@@ -530,7 +530,7 @@ export async function saveProduct(_prev: ActionState, formData: FormData): Promi
     badge = `-${Math.round((1 - promoPrice / price) * 100)}%`;
 
   const supabase = await createClient();
-  const owner = await getOwner();
+  const owner = await getOwnerScope();
   const slugBase = slugify(name) || "produit";
 
   // 1. Couverture — upload si un fichier est fourni (remplace l'URL saisie).
@@ -627,7 +627,7 @@ export async function setFeaturedProduct(formData: FormData): Promise<void> {
   if (!id) return;
 
   const supabase = await createClient();
-  const owner = await getOwner();
+  const owner = await getOwnerScope();
 
   const { error: clearError } = await supabase
     .from("products")
@@ -659,7 +659,7 @@ export async function toggleProductAvailability(formData: FormData): Promise<voi
   if (!id) return;
 
   const supabase = await createClient();
-  const owner = await getOwner();
+  const owner = await getOwnerScope();
   await supabase
     .from("products")
     .update({ is_available: available })
@@ -684,7 +684,7 @@ export async function deleteProduct(formData: FormData): Promise<void> {
   if (!id) return;
 
   const supabase = await createClient();
-  const owner = await getOwner();
+  const owner = await getOwnerScope();
   const { error } = await supabase
     .from("products")
     .delete()
@@ -724,7 +724,7 @@ export async function saveRestaurantGallery(
   if (keep.length + files.length > 12) return { error: "12 photos maximum." };
 
   const supabase = await createClient();
-  const owner = await getOwner();
+  const owner = await getOwnerScope();
 
   const uploaded: string[] = [];
   for (const f of files) {
@@ -783,7 +783,7 @@ export async function lookupServer(_prev: LookupState, formData: FormData): Prom
   if (!code) return { error: "Saisissez un code serveur (ex. SRV-1003)." };
 
   const supabase = await createClient();
-  const owner = await getOwner();
+  const owner = await getOwnerScope();
 
   const { data: server } = await supabase
     .from("servers")
@@ -837,6 +837,8 @@ export async function inviteServer(_prev: ActionState, formData: FormData): Prom
   if (!serverId) return { error: "Serveur manquant." };
 
   const supabase = await createClient();
+  // Seule action qui a besoin du NOM du restaurant (titre de la notification
+  // envoyée au serveur) : elle garde la lecture complète.
   const owner = await getOwner();
 
   const { error } = await supabase.from("server_restaurant_links").insert({
@@ -878,7 +880,7 @@ export async function removeServerLink(formData: FormData): Promise<void> {
   if (!linkId) return;
 
   const supabase = await createClient();
-  const owner = await getOwner();
+  const owner = await getOwnerScope();
 
   const { data: link } = await supabase
     .from("server_restaurant_links")
@@ -909,7 +911,7 @@ export async function assignTables(formData: FormData): Promise<void> {
   const tableIds = formData.getAll("tables").map(String);
 
   const supabase = await createClient();
-  const owner = await getOwner();
+  const owner = await getOwnerScope();
   const { error } = await supabase
     .from("server_restaurant_links")
     .update({ assigned_tables: tableIds })
@@ -938,7 +940,7 @@ export async function saveTheme(_prev: ActionState, formData: FormData): Promise
     return { error: "Couleur invalide." };
 
   const supabase = await createClient();
-  const owner = await getOwner();
+  const owner = await getOwnerScope();
 
   // IDENTITÉ VERROUILLÉE APRÈS LA 1re PUBLICATION.
   //

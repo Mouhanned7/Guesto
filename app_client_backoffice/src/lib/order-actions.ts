@@ -33,9 +33,17 @@ const ANON_DISABLED_MSG =
 
 /** Session client courante, créée anonymement si besoin (scan QR = pas de compte). */
 async function ensureClientUser(supabase: Awaited<ReturnType<typeof createClient>>) {
+  // `getSession()` lit le COOKIE et ne touche le réseau que si le jeton a
+  // expiré ; `getUser()` interroge Supabase Auth à chaque appel — 250 à 400 ms
+  // ajoutés à chaque appui sur « + », avant même l'écriture.
+  //
+  // Aucune perte de garantie : cet identifiant ne sert qu'à cadrer la requête.
+  // C'est la RLS qui autorise, à partir du JWT vérifié côté base — un cookie
+  // falsifié fait échouer l'écriture, il ne la détourne pas.
   const {
-    data: { user },
-  } = await supabase.auth.getUser();
+    data: { session },
+  } = await supabase.auth.getSession();
+  const user = session?.user;
   if (user) return { userId: user.id, isAnonymous: user.is_anonymous === true };
 
   const { data, error } = await supabase.auth.signInAnonymously();

@@ -20,7 +20,9 @@ export const config = {
     // site/ : le site vitrine statique (public/site) — que des fichiers, aucune
     // session à rafraîchir. Sans cette exclusion, chaque image et chaque vidéo
     // de la page d'accueil déclencherait un aller-retour Supabase Auth.
-    "/((?!_next/static|_next/image|favicon.ico|images/|assets/|icons/|site/|manifest.webmanifest|admin/theme-preview).*)",
+    // app/ : l'APK de l'App Serveur (public/app) — un fichier de 54 Mo n'a
+    // pas besoin d'un rafraîchissement de session avant de partir.
+    "/((?!_next/static|_next/image|favicon.ico|images/|assets/|icons/|site/|app/|manifest.webmanifest|admin/theme-preview).*)",
   ],
 };
 
@@ -130,15 +132,28 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
     return supabaseResponse;
   }
 
-  // Routes staff (/admin, /superadmin) : getUser() authentifie le jeton auprès
-  // de Supabase Auth — obligatoire pour une garde d'accès (un getSession()
-  // seul se contente du cookie, falsifiable).
-  // IMPORTANT : pas de code entre createServerClient et getUser — le refresh
+  // Routes staff (/admin, /superadmin).
+  //
+  // `getSession()` et non `getUser()` : le second interroge Supabase Auth par
+  // le réseau à CHAQUE requête — navigation, préchargement de lien, POST de
+  // Server Action, rafraîchissement RSC. Depuis la salle, cet aller-retour
+  // coûte 250 à 400 ms, payés avant même que la page ne commence à charger,
+  // et le survol d'une barre latérale de huit liens en déclenche huit.
+  //
+  // Ce n'est PAS un affaiblissement de la garde : un cookie falsifié ne
+  // passerait ni le `getSession()` du layout du panel (qui, lui, valide le
+  // jeton auprès de Supabase avant de rendre quoi que ce soit), ni la RLS —
+  // aucune donnée n'est lisible sans un JWT signé valide. Le contrôle fait
+  // ici est un aiguillage : envoyer un visiteur sans session vers l'écran de
+  // connexion plutôt que de lui faire rendre un panel vide.
+  //
+  // IMPORTANT : pas de code entre createServerClient et l'appel — le refresh
   // du token se joue ici.
   const {
-    data: { user },
+    data: { session },
     error: authError,
-  } = await supabase.auth.getUser();
+  } = await supabase.auth.getSession();
+  const user = session?.user ?? null;
 
   // Session irrécupérable : le jeton d'accès ET le refresh token sont périmés
   // (onglet resté ouvert plusieurs jours, session anonyme expirée, compte

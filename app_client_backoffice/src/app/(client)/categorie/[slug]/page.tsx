@@ -12,17 +12,22 @@ export default async function CategoryPage({
   params: Promise<{ slug: string }>;
 }) {
   const { slug } = await params;
-  const category = await getCategory(slug);
-  if (!category) notFound();
 
-  // UNIQUEMENT les plats de cette catégorie.
+  // Les trois lectures partent ENSEMBLE : enchaînées, elles ajoutaient deux
+  // allers-retours Supabase (250-400 ms chacun) à l'ouverture d'une catégorie
+  // — le geste le plus fréquent de toute l'app client.
   //
-  // Auparavant, une catégorie de moins de 4 plats était « complétée » avec des
-  // produits pris ailleurs : les mêmes plats apparaissaient alors dans TOUTES
-  // les catégories, et le client pouvait commander une boisson depuis
-  // « Desserts ». Une catégorie peu fournie doit rester peu fournie.
-  const dishes = await getProductsByCategory(slug);
-  const favoriteIds = await getFavoriteIds();
+  // `dishes` : UNIQUEMENT les plats de cette catégorie. Auparavant, une
+  // catégorie de moins de 4 plats était « complétée » avec des produits pris
+  // ailleurs : les mêmes plats apparaissaient dans TOUTES les catégories, et
+  // le client pouvait commander une boisson depuis « Desserts ». Une
+  // catégorie peu fournie doit rester peu fournie.
+  const [category, dishes, favoriteIds] = await Promise.all([
+    getCategory(slug),
+    getProductsByCategory(slug),
+    getFavoriteIds(),
+  ]);
+  if (!category) notFound();
 
   return (
     <div

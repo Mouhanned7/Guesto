@@ -1,6 +1,10 @@
 import type { Product } from "@/lib/types";
+import { cache } from "react";
+import { unstable_cache } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
+import { publicClient } from "@/lib/supabase/public";
 import { getRestaurant } from "./restaurant";
+import { menuTag } from "./categories";
 import { IMG, toWebp } from "./images";
 
 /**
@@ -57,23 +61,45 @@ const toProduct = (row: MenuProductRow): Product => ({
   tagline: row.tagline ?? undefined,
 });
 
-async function query() {
-  const supabase = await createClient();
-  const restaurant = await getRestaurant();
-  return supabase
-    .from("menu_products")
-    .select(SELECT)
-    .eq("restaurant_id", restaurant.id)
-    .eq("is_available", true)
-    .order("sort_order");
-}
+/**
+ * Le menu, servi depuis le cache de données de Next.
+ *
+ * Il ne change que depuis le back-office, qui révoque `menuTag` à chaque
+ * modification — inutile de le redemander à Supabase à chaque ouverture d'une
+ * catégorie ou d'une fiche produit (250 à 400 ms l'aller-retour). Repli de
+ * 5 minutes pour les changements faits hors back-office (SQL direct).
+ *
+ * `publicClient` et non le client à cookies : `unstable_cache` interdit la
+ * lecture des cookies, et le menu est public de toute façon (la RLS l'ouvre à
+ * `anon`). Même choix que pour les catégories.
+ */
+const fetchProducts = (restaurantId: string) =>
+  unstable_cache(
+    async () => {
+      const { data, error } = await publicClient
+        .from("menu_products")
+        .select(SELECT)
+        .eq("restaurant_id", restaurantId)
+        .eq("is_available", true)
+        .order("sort_order");
+      if (error) throw new Error(`Chargement des produits impossible : ${error.message}`);
+      return (data ?? []) as MenuProductRow[];
+    },
+    ["menu-products", restaurantId],
+    { tags: [menuTag(restaurantId)], revalidate: 300 },
+  )();
 
-/** Tous les produits disponibles du restaurant. */
-export async function getProducts(): Promise<Product[]> {
-  const { data, error } = await query();
-  if (error) throw new Error(`Chargement des produits impossible : ${error.message}`);
-  return (data ?? []).map(toProduct);
-}
+/**
+ * Tous les produits disponibles du restaurant.
+ *
+ * `cache()` : l'accueil client appelle `getPopularProducts()` ET
+ * `getOfferProducts()`, qui reposent tous deux là-dessus — sans dédoublonnage
+ * par rendu, la même liste était demandée deux fois.
+ */
+export const getProducts = cache(async (): Promise<Product[]> => {
+  const restaurant = await getRestaurant();
+  return (await fetchProducts(restaurant.id)).map(toProduct);
+});
 
 export async function getProduct(slug: string): Promise<ProductWithMedia | undefined> {
   const supabase = await createClient();

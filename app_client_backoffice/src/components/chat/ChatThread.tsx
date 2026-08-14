@@ -5,6 +5,7 @@ import { createClient } from "@/lib/supabase/client";
 import { sendMessage, type SendResult } from "@/lib/chat-actions";
 import { colors } from "@/lib/theme";
 import type { ChatMessage } from "@/data/messages";
+import { uid } from "@/lib/uid";
 
 const now = () => new Date().toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
 const fmt = (iso: string) => new Date(iso).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
@@ -77,7 +78,9 @@ export default function ChatThread({
     const text = input.trim();
     if (!text || pending) return;
 
-    const tempId = crypto.randomUUID();
+    // `crypto.randomUUID` n'existe pas hors contexte sécurisé (l'app
+    // ouverte sur l'IP du réseau local, en http) — cf. lib/uid.
+    const tempId = uid();
     setMessages((prev) => [...prev, { id: tempId, mine: true, body: text, time: now() }]);
     setInput("");
     setError(null);

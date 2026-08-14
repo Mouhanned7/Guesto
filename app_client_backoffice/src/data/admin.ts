@@ -26,6 +26,35 @@ export interface OwnerInfo {
 
 // cache() : le layout et chaque section du panel appellent getOwner —
 // une seule résolution profil+restaurant par rendu.
+/**
+ * Restaurant du propriétaire connecté — le strict minimum pour ÉCRIRE.
+ *
+ * `getOwner()` ramène aussi le profil (nom, avatar) et le nom du restaurant :
+ * utile pour afficher un en-tête, inutile pour une mise à jour de commande.
+ * Or chaque aller-retour Supabase coûte 250 à 400 ms depuis la salle : sur une
+ * Server Action, deux requêtes évitées, c'est un demi-tour d'écran de moins
+ * entre l'appui et le rafraîchissement.
+ *
+ * La RLS reste l'arbitre : les policies owner filtrent déjà sur
+ * `restaurants.owner_id = auth.uid()`. Cet identifiant sert à cadrer la
+ * requête, pas à autoriser quoi que ce soit.
+ */
+export const getOwnerScope = cache(async (): Promise<{ userId: string; restaurantId: string }> => {
+  const supabase = await createClient();
+  const user = await getAuthUser();
+  if (!user) throw new Error("Aucune session propriétaire.");
+
+  const { data: restaurant } = await supabase
+    .from("restaurants")
+    .select("id")
+    .eq("owner_id", user.id)
+    .limit(1)
+    .single();
+  if (!restaurant) throw new Error("Aucun restaurant associé à ce compte.");
+
+  return { userId: user.id, restaurantId: restaurant.id as string };
+});
+
 export const getOwner = cache(async (): Promise<OwnerInfo> => {
   const supabase = await createClient();
   const user = await getAuthUser();

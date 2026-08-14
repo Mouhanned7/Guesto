@@ -480,6 +480,27 @@ img {
 }
 
 /* Loader plein écran pendant le chargement d'une page (loading.tsx). */
+
+/* ── Retour visuel des actions du back-office (ActionProgress) ────────────
+   Le fil de progression balaie la largeur de l'écran tant qu'un aller-retour
+   serveur est en cours. */
+@keyframes adminProgress {
+  0%   { transform: translateX(-100%); }
+  100% { transform: translateX(360%); }
+}
+
+/* Pendant l'attente : curseur occupé et commandes estompées. On ne les
+   DÉSACTIVE pas — un owner doit pouvoir changer d'avis et cliquer ailleurs —
+   mais l'écran cesse de faire semblant d'être disponible. */
+body[data-busy="1"] {
+  cursor: progress;
+}
+body[data-busy="1"] .admin-content button[type="submit"],
+body[data-busy="1"] .admin-content a {
+  opacity: 0.72;
+  transition: opacity 0.15s ease;
+}
+
 @keyframes loaderSpin {
   to { transform: rotate(360deg); }
 }
