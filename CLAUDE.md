@@ -1,81 +1,361 @@
-# CLAUDE.md — Projet Guesto
+# CLAUDE.md
 
-Ce fichier donne à Claude Code le contexte nécessaire pour travailler sur ce projet. Placez-le à la racine du dossier du projet.
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-## Vue d'ensemble
+Le produit, l'interface et les commentaires de code sont **en français**. Écrivez
+le code, les libellés et les commentaires dans cette langue.
 
-**Guesto** est une plateforme numérique mutualisée de digitalisation des menus de restaurant. Un client scanne le QR code posé sur sa table, consulte le menu, sélectionne ses produits ; le serveur reçoit une notification, confirme la commande en salle, puis la valide pour l'envoyer en cuisine. Le client peut ensuite créer un compte en un clic (OAuth Google) pour cumuler des points de fidélité et payer en ligne.
+---
 
-Une seule base de données Supabase est partagée par trois applications :
-1. **App Client** — PWA Next.js, accessible sans installation via le QR code.
-2. **App Serveur** — PWA Next.js installable, utilisée par les serveurs sur leur téléphone.
-3. **Back-office Owner** — application web Next.js, utilisée par le propriétaire du restaurant sur ordinateur/tablette.
+## 1. Ce qu'est Guesto
 
-## Acteurs
+Plateforme de commande à table (Tunisie, devise **TND**) : le convive scanne le QR
+de sa table, commande depuis son téléphone, **le serveur confirme en salle**, la
+cuisine reçoit, le client paie et cumule des points.
 
-| Acteur | Résumé du rôle |
+Quatre livrables, **une seule base Supabase** :
+
+| Livrable | Emplacement | Nature |
+|---|---|---|
+| App Client (PWA) | `app_client_backoffice/src/app/(client)` | Next.js 16, mobile-first, thème clair |
+| Back-office Owner | `app_client_backoffice/src/app/(owner)/admin` | Next.js 16, desktop, sidebar sombre `#17131C` |
+| Back-office Superadmin (équipe Guesto) | `app_client_backoffice/src/app/(superadmin)` | Next.js 16 |
+| App Serveur | `app_serveur/app_serveur` | Flutter (Android/iOS), thème sombre, accent `#F4682E` |
+| Site vitrine | `site-web-gesto-main/index.html` | HTML/CSS/JS statique, un seul fichier (~3000 lignes) |
+
+Les trois espaces web vivent dans **un seul projet Next.js** : même déploiement,
+mêmes Server Actions, mêmes cookies de session.
+
+---
+
+## 2. Commandes
+
+### Web (App Client + back-offices)
+
+```bash
+cd app_client_backoffice
+npm install
+npm run dev            # Turbopack, http://localhost:3000
+npm run dev:https      # HTTPS local — REQUIS pour tester le push web
+npm run build          # vérification de référence avant de livrer
+npx tsc --noEmit       # type-check seul, bien plus rapide que le build
+```
+
+Il n'y a **ni linter ni tests** configurés : `npx tsc --noEmit` puis `npm run build`
+sont la seule barrière. Lancez-les après toute modification.
+
+### App Serveur (Flutter)
+
+```bash
+cd app_serveur/app_serveur
+flutter pub get
+flutter analyze                 # doit finir sur « No issues found! »
+dart format lib/<fichiers>      # le dépôt est formaté, gardez-le ainsi
+flutter run                     # appareil/émulateur
+flutter build web --debug       # compilation COMPLÈTE (front-end Dart) en ~2 min
+```
+
+`flutter analyze` utilise l'analyseur ; **`flutter build web --debug` utilise le
+vrai compilateur**. Les deux ne trouvent pas les mêmes erreurs : après une
+modification structurelle (signature, modèle, nouvelle méthode de dépôt),
+compilez.
+
+Sur cette machine, `flutter`, `dart` et `vercel` ne sont pas dans le PATH :
+utilisez `C:/flutter/bin/flutter.bat`, `C:/flutter/bin/dart.bat` et `npx vercel`.
+
+### Site vitrine
+
+Aucun outillage : ouvrir `site-web-gesto-main/index.html` dans un navigateur.
+
+---
+
+## 3. Architecture web (Next.js 16)
+
+> ⚠️ `app_client_backoffice/AGENTS.md` : **cette version de Next.js n'est pas
+> celle de vos souvenirs.** Lisez `node_modules/next/dist/docs/` avant d'écrire
+> du code de framework.
+
+- **`src/proxy.ts`** remplace `middleware.ts` (Next 16). Il rafraîchit la session
+  Supabase, force l'hôte canonique `www.guesto-service.com`, rattrape les retours
+  OAuth égarés et garde `/admin/*`. Le layout du panel revérifie session **et**
+  rôle : défense en profondeur, le proxy ne suffit pas.
+- **`src/data/*.ts`** — lectures serveur (`getCart`, `getAdminTables`,
+  `getDashboardStats`…). Aucune écriture.
+- **`src/lib/*-actions.ts`** — Server Actions (`"use server"`), une par domaine :
+  `order-actions`, `admin-actions`, `auth-actions`, `chat-actions`,
+  `payment-actions`, `superadmin-actions`. Chaque écriture termine par
+  `revalidatePath(...)` sur **toutes** les pages concernées.
+- **`src/lib/supabase/server.ts`** — client RLS (cookies de l'appelant).
+  **`admin.ts`** — client `service_role`, réservé au superadmin.
+- **Coque de l'App Client** : `components/device/PhoneFrame` porte
+  `container: app / inline-size`. Les écrans client s'adaptent avec des
+  **`@container app (...)`** dans `globals.css`, **jamais** des `@media` : sur
+  ordinateur l'app tient dans un cadre de 420 px au milieu d'un écran de 1900 px,
+  une media query y verrait « très large ».
+- **Temps réel** : `components/admin/RealtimeRefresher` (back-office),
+  `components/cart/OrderLive` (client), `components/admin/OrderSounds` (jingles).
+  Tous suivent le même schéma : abonnement Supabase → `router.refresh()` groupé.
+- **Styles** : tout en styles inline + tokens de `src/lib/theme.ts`. Pas de
+  Tailwind. `globals.css` ne contient que le reset, les coques responsives et
+  quelques classes partagées.
+
+### Carte des routes
+
+| Espace | Routes |
 |---|---|
-| Client | Scanne le QR, sélectionne des produits, confirme avec le serveur, paie, cumule des points, note le restaurant/serveur |
-| Serveur | S'inscrit avec vérification de carte d'identité (ID unique généré), reçoit les invitations d'équipe des owners, reçoit les sélections de produits, confirme en salle, valide vers la cuisine, a un profil "CV" public (établissements, avis, notes) |
-| Propriétaire (Owner) | Gère le menu, le thème, les tables, l'équipe de serveurs (invitation par ID), reçoit les commandes confirmées, consulte les analytics, paie un abonnement |
-| Équipe Guesto | Opère la plateforme (déploiement, maintenance, relations partenaires, revenus via abonnements/commissions/sponsoring) |
+| Entrée QR | `/t/[token]` → résout le jeton, pose les cookies, redirige |
+| Client | `/bienvenue` `/menu` `/categorie/[slug]` `/produit/[slug]` `/panier` `/paiement` `/favoris` `/offres` `/historique` `/points` `/messages` `/notation` `/profil` `/serveur/[id]` `/connexion` `/inscription` |
+| Owner | `/admin` (dashboard) `/admin/commandes` `/admin/tables` `/admin/menu` `/admin/serveurs` `/admin/theme` `/admin/formation` `/admin/contact` `/admin/login` |
+| Superadmin | `/superadmin` `/superadmin/restaurants` `/superadmin/serveurs` `/superadmin/abonnements` `/superadmin/revenus` `/superadmin/messages` |
+| Racine `/` | réécrite vers le **site vitrine** (`public/site/index.html`) |
 
-## Workflow clé : cycle de vie d'une commande
+**Contexte de scan** (`src/lib/scan-context.ts`) : `/t/[token]` pose les cookies
+`guesto_restaurant` et `guesto_table` (8 h). Toutes les lectures client s'y
+réfèrent — c'est ce qui fait que deux téléphones sur deux tables produisent deux
+commandes distinctes. Sans cookie, repli sur `NEXT_PUBLIC_RESTAURANT_SLUG` /
+`NEXT_PUBLIC_TABLE_LABEL`, pratique en développement.
 
-1. **Sélection en cours** — le client ajoute des produits au panier (sans compte requis).
-2. **En attente de confirmation** — la sélection est envoyée en temps réel (Supabase Realtime) à l'App Serveur de la table concernée.
-3. **Confirmée** — le serveur se déplace à la table, vérifie la commande avec le client, puis appuie sur "Confirmer la commande".
-4. **En préparation** — la commande apparaît instantanément sur le back-office / l'écran cuisine. Aucune commande n'atteint la cuisine sans cette validation manuelle du serveur.
-5. **Servie** — le serveur marque la commande comme livrée.
-6. **Payée** — paiement en ligne (Flouci/Konnect/Click to Pay) ou en fin de repas ; statut mis à jour dans le back-office (payée / non payée / partiellement payée).
+Les panneaux latéraux (détail d'une commande, historique d'une table, QR) sont
+pilotés par des **query params** (`?commande=`, `?table=`, `?qr=`) et non par un
+état React : les pages restent des composants serveur.
 
-En parallèle, avant le paiement, un écran invite le client à se connecter avec Google pour créditer ses points de fidélité (compte créé en un clic via Supabase Auth, aucune saisie manuelle).
+### Pièges déjà rencontrés dans ce dépôt
 
-## Stack technique
+- **Requête créée dans le rendu** — `future:`/`stream:`/`select()` posé dans
+  `build()` ou dans le corps d'un composant : chaque re-rendu relance un
+  chargement complet, l'écran clignote et les abonnements Realtime se succèdent.
+  Hissez la promesse dans un champ (`late final`, ou hors du `FutureBuilder`).
+- **`setState(() => _future = x)`** en Dart : la forme fléchée **renvoie** la
+  valeur assignée ; `setState` refuse une `Future` et lève. Corps en bloc.
+- **`showModalBottomSheet` sans `isScrollControlled`** : plafonné à ~56 % de la
+  hauteur d'écran → « BOTTOM OVERFLOWED BY … » dès qu'il y a quelques lignes.
+- **Chaîne `select()` PostgREST concaténée** : elle n'est plus une littérale,
+  l'inférence de types de supabase-js décroche et tout devient
+  `GenericStringError`. Écrivez-la d'un seul tenant.
+- **`redirect()` dans un `try/catch`** : son signal (`NEXT_REDIRECT`) est avalé.
+  Toujours après le bloc. Et appelez une Server Action qui redirige depuis un
+  `<form action={...}>`, pas depuis un `onClick`.
+- **`supabase.auth.signOut()` lève** quand le jeton est déjà expiré côté serveur.
+  Passez par `src/lib/sign-out.ts`, qui purge les cookies quoi qu'il arrive.
 
-- **Frontend** : Next.js (React), les trois interfaces sont développées avec Next.js ; App Client et App Serveur sont des PWA installables (manifest + service worker).
-- **Backend (BaaS)** : Supabase — PostgreSQL, API REST auto-générée, Auth (OAuth Google/Facebook/Apple), Realtime (websockets), Storage (photos/vidéos produits, cartes d'identité serveurs).
-- **Paiement** : Flouci / Konnect / Click to Pay (Tunisie), intégrés côté Next.js.
-- **QR codes** : génération dynamique par table, une par table.
-- **Sécurité** : policies RLS Supabase filtrant les données par `restaurant_id` pour le back-office, et par `server_id` pour l'App Serveur.
+---
 
-## Modèle de données (tables Supabase suggérées)
+## 4. Architecture App Serveur (Flutter)
 
-`restaurants`, `tables`, `categories`, `products`, `servers`, `server_restaurant_links` (invitation/statut du lien équipe), `orders`, `order_items`, `payments`, `ratings`, `subscriptions`.
+- **`lib/data/server_repository.dart`** — singleton `ServerRepo`, **tout** l'accès
+  Supabase (commandes, tables, chat, profil, stats). Cache du `restaurant_id` et
+  des `assigned_tables`. `_liveStream(fetch)` transforme n'importe quelle lecture
+  en flux temps réel (abonnement `orders`/`order_items` + rechargement).
+- **`lib/data/session.dart`** — session Supabase applicative ;
+  **`verification_gate.dart`** décide de la route d'entrée selon l'état du dossier
+  d'identité (`/login`, `/verify`, `/verify-pending`, `/home`).
+- **`lib/navigation/main_shell.dart`** — les 5 onglets, l'écoute des
+  notifications et la pop-up « nouvelle commande ».
+- **`lib/data/notification_sounds.dart`** — un son par événement, choisi d'après
+  **le titre de la notification émis par la base**. Si vous changez un titre côté
+  SQL, mettez ce filtre à jour, sinon le son retombe silencieusement sur la note
+  neutre (c'est arrivé pour « Demande d'encaissement » et « Commande servie »).
+- Les écrans sont dans `lib/screens/<domaine>/` : `tables` (plan de salle, écran
+  d'accueil), `orders` (commandes d'une table, détail, menu de saisie,
+  historique), `messages`, `notifications`, `points`, `stats`, `profile`,
+  `invitations`, `verification`, `auth`, `splash`. Modèles dans `lib/models/`,
+  couleurs dans `lib/theme/app_colors.dart`.
 
-Champs clés :
-- `servers` : `id_number_hash` (unique, dérivé de la carte d'identité, pour empêcher les doublons de compte), `unique_server_id` (identifiant communiqué aux owners pour l'invitation).
-- `server_restaurant_links` : `server_id`, `restaurant_id`, `status` (en attente / actif), `assigned_tables[]`.
-- `orders` : `table_id`, `server_id`, `status` (sélection / en attente de confirmation / confirmée / en préparation / servie / payée), `payment_status`, `total_amount`, `created_at`, `confirmed_at`.
+### Sons de notification
 
-## Modèle économique
+Mêmes fichiers dans les deux applications : une salle où la caisse et les
+téléphones disent la même chose s'apprend en un service.
 
-- Commission de 8 % sur chaque vente : 50 % cagnotte de points client, 25 % serveur, 25 % Guesto. 1 point = 0,01 TND.
-- Abonnements owner : Starter (79 TND/mois), Pro (149 TND/mois), Premium (299 TND/mois).
-- Revenus additionnels : marge sur packs de points, commission de 10 % sur conversion des tips, sponsoring (à partir de 100+ restaurants partenaires).
-- Ces chiffres sont des hypothèses de départ à valider en phase pilote — ne pas les considérer comme figés.
+| Événement | Fichier | Serveur | Back-office |
+|---|---|---|---|
+| Commande à confirmer / ajout à valider | `commande_a_confirmer.mp3` | ✅ | ✅ |
+| Commande prête | `pret.mp3` | ✅ | ✅ |
+| Demande de règlement / addition | `appel_paiement.mp3` | ✅ | ✅ |
+| Message du client | `message.mp3` | ✅ | — |
+| Passage en cuisine, autres avancements | jingle court (`.wav`) | ✅ | ✅ |
 
-## Écrans à développer
+Sources : `app_serveur/app_serveur/assets/sounds/` (référence) et
+`app_client_backoffice/public/sounds/` (copie servie par le web). **Les deux
+dossiers doivent rester synchronisés.** Les noms de fichiers restent en ASCII
+sans espace : accents et apostrophes cassent les chemins d'assets Flutter comme
+les URL.
 
-**App Client** : scan QR → menu multimédia → sélection produits → invitation compte Google → notation restaurant/serveur → historique points → chat réservation.
+---
 
-**App Serveur** : inscription (formulaire + upload carte d'identité + génération ID unique) → invitations d'équipe reçues (accepter/refuser) → réception des commandes en temps réel → confirmation en salle → bouton de validation vers cuisine → profil "CV" (établissements, avis, notes, statistiques).
+## 5. Base de données (Supabase)
 
-**Back-office Owner** : connexion → dashboard (KPIs, ventes) → commandes (liste temps réel + détail : produits, serveur, table, statut de paiement) → tables (vue d'ensemble, QR codes) → menu/produits (CRUD) → serveurs (liste équipe, invitation par ID, assignation tables) → personnalisation du thème → abonnement/facturation.
+**Ordre d'exécution initial** (SQL Editor Supabase) :
 
-Description détaillée de chaque écran disponible dans `Description_Ecrans_Backoffice_Guesto.md` (à copier dans le dossier du projet si besoin).
+1. `supabase/schema.sql` — tables, triggers, RLS, realtime
+2. `supabase/seed.sql` — données de démo
+3. `supabase/prod-fixes.sql`
+4. `supabase/backoffice.sql` — helper `is_admin()`, policies owner/admin
+5. les autres patchs, selon les fonctionnalités activées
 
-## Conventions de développement
+> ### ⚠️ Dette SQL — à connaître avant de toucher au schéma
+>
+> Le dossier contient **50 fichiers** appliqués À LA MAIN, dans un ordre qui
+> n'est écrit nulle part, et **qui se redéfinissent entre eux** :
+> `refresh_order_total`, `notify_order_lifecycle`, `enforce_order_transition`,
+> la policy « orders : client maj » existent en plusieurs versions.
+> `rollback-confirm-items.sql` défait `client-adds-to-open-order.sql`.
+>
+> **Conséquence pratique** : on ne peut pas déduire l'état de la production en
+> lisant le dépôt. Avant de vous appuyer sur une fonction ou une policy,
+> vérifiez-la en base. Quand vous écrivez un patch, rendez-le **idempotent**
+> (`create or replace`, `drop policy if exists`) et terminez-le par une section
+> « Vérification » avec les requêtes qui prouvent qu'il a pris.
 
-- Interface utilisateur et contenus en **français**.
-- Un produit ne peut être créé sans au moins une photo (vidéo recommandée).
-- Toute commande doit passer par le statut "confirmée" (validation serveur) avant d'apparaître en cuisine — ne jamais court-circuiter cette étape dans le code.
-- L'installation de la PWA n'est jamais une condition pour cumuler des points ou commander — elle reste optionnelle.
-- Toute nouvelle fonctionnalité touchant les commandes doit respecter les 6 statuts du cycle de vie ci-dessus.
+Les lectures applicatives doivent rester **tolérantes aux colonnes absentes**
+quand le patch correspondant peut ne pas avoir été joué (voir `item_status` dans
+`data/cart.ts`) : requête séparée ou repli, jamais un `select` qui casse toute la
+page.
 
-## À faire au démarrage du projet
+### Modèle de données
 
-- Initialiser le projet Next.js et le projet Supabase.
-- Créer le schéma SQL (tables ci-dessus + policies RLS).
-- Configurer Supabase Auth (Google OAuth) et Supabase Realtime sur la table `orders`.
-- Mettre en place la génération de QR code par table.
+`profiles` (miroir de `auth.users`, porte le **rôle** : client / server / owner /
+admin) · `restaurants` · `tables` (`qr_token` unique, cible du QR) · `categories`
+· `products` · `servers` (`id_number_hash`, `unique_server_id`,
+`verification_status`) · `server_restaurant_links` (`status` pending/active,
+`assigned_tables[]`) · `orders` · `order_participants` (**instantané du nom des
+convives**, lisible par le personnel — les profils clients, eux, ne le sont pas)
+· `order_items` · `payments` · `points_transactions` · `platform_revenues` ·
+`rewards` · `ratings` · `product_reviews` · `subscriptions` · `chat_threads` ·
+`chat_messages` · `notifications`.
+
+`orders` horodate **chaque étape** : `submitted_at`, `confirmed_at`,
+`preparing_at`, `served_at`, `paid_at`, `cancelled_at` — c'est la source des
+temps moyens du dashboard.
+
+### Helpers RLS (à réutiliser dans tout nouveau patch)
+
+`is_owner_of(restaurant)` · `is_active_server_of(restaurant)` ·
+`is_order_member(order)` · `is_admin()` (équipe Guesto, `backoffice.sql`) ·
+`is_server_of_table(table)` (`assigned-tables.sql`) ·
+`assigned_server(table)` et `can_serve_thread(...)` (chat).
+
+`assigned_tables` **vide = aucune restriction** (le serveur couvre toute la
+salle) : c'est le cas le plus fréquent, et l'oublier fait échouer silencieusement
+les requêtes qui exigent une appartenance explicite.
+
+### Notifications et push
+
+Chaîne unique pour les trois apps :
+
+```
+trigger SQL  →  table notifications  →  webhook  →  Edge Function
+                (profile_id, kind,      (INSERT)     push-notification
+                 title, body, meta)                  → OneSignal (external_id)
+```
+
+Le ciblage se fait sur `external_id` = l'uuid Supabase du profil, posé par
+`OneSignal.login(...)` côté web et Flutter. La clé REST reste dans les secrets
+Supabase. Déploiement et branchement du webhook : en tête de
+`supabase/functions/push-notification/index.ts`.
+
+**Le titre inséré par le trigger est un contrat** : l'app serveur en déduit le
+son, et c'est lui que voit l'utilisateur dans la bannière.
+
+### Storage
+
+Quatre buckets : `product-media` (photos/vidéos produits), `restaurant-media`
+(logo, couverture, galerie), `avatars` (photos de profil), `id-cards` (**privé** :
+CIN recto/verso et selfie, chaque serveur ne lit que son propre dossier).
+
+### Patchs récents — vérifiez qu'ils sont appliqués
+
+`order-cancellation.sql` (annulation à toutes les étapes) ·
+`restaurant-social-links.sql` (Maps/Instagram après paiement) ·
+`server-starts-chat.sql` (le serveur ouvre un fil) · `server-avatar.sql`
+(selfie → photo de profil) · `chat-unassigned-threads.sql` puis
+`chat-server-visibility.sql` (**le serveur voit les messages du client** —
+sans eux, la notification arrive mais le message reste invisible) ·
+`table-release.sql` (libération manuelle des tables ; le code applicatif
+correspondant n'est **pas** encore dans le dépôt).
+
+---
+
+## 6. Invariants métier — à ne jamais court-circuiter
+
+- **Cycle de commande** : `selection → pending_confirmation → confirmed →
+  preparing → served → paid` (+ `cancelled`). Le trigger
+  `enforce_order_transition` refuse tout saut d'étape ; l'interface ne propose
+  jamais que la transition légale suivante.
+- **Rien n'atteint la cuisine sans la confirmation manuelle du serveur.**
+- Le statut `served` s'affiche « **Prête** » partout (client, back-office,
+  app serveur). La valeur en base reste `served` — c'est un libellé, pas une
+  migration.
+- Un produit ne peut être publié sans **au moins une photo**.
+- L'installation de la PWA n'est **jamais** une condition pour commander ou
+  cumuler des points.
+- Le client commande **sans compte** (auth anonyme Supabase) ; le compte Google
+  n'est proposé qu'avant le paiement, pour les points.
+- Le convive sans compte s'affiche **`client_anonyme`**, jamais un nom deviné.
+- Commission 8 % (50 % client / 25 % serveur / 25 % Guesto), 1 point = 0,01 TND,
+  abonnements 79 / 149 / 299 TND : **hypothèses configurables**, jamais en dur.
+
+---
+
+## 7. Site vitrine — deux copies à synchroniser
+
+- **Source** : `site-web-gesto-main/index.html`
+- **Copie servie** : `app_client_backoffice/public/site/index.html`, affichée à la
+  racine du domaine via une **réécriture** `beforeFiles` dans `next.config.ts`
+  (l'URL reste propre, sans `/site/`).
+
+Après chaque modification de la source, recopiez **et réécrivez les chemins** :
+
+```bash
+sed -i -e 's|"assets/|"/site/assets/|g' -e "s|'assets/|'/site/assets/|g" \
+ -e 's|"g\.png"|"/site/g.png"|g' -e 's|"GUESTO\.png"|"/site/GUESTO.png"|g' \
+ -e 's|href="https://www\.guesto-service\.com/admin/login"|href="/admin/login"|g' \
+ -e 's|href="https://www\.guesto-service\.com"|href="/bienvenue"|g' \
+ app_client_backoffice/public/site/index.html
+```
+
+Conventions internes du site : les blocs apparaissent au défilement via la classe
+`.rv` à laquelle un IntersectionObserver ajoute **`.in`** (et non `.show` — erreur
+déjà commise, elle laisse la section vide). Sur un carrousel, posez `.rv` sur la
+piste, pas sur les diapositives : celles qui sont hors cadre ne croisent jamais
+l'observateur et resteraient invisibles.
+
+---
+
+## 8. Environnement et déploiement
+
+- `app_client_backoffice/.env` — **valeurs publiques uniquement**, commité.
+- `app_client_backoffice/.env.local` — secrets, ignoré par Git, prioritaire.
+  `SUPABASE_SERVICE_ROLE_KEY` (CRUD des comptes par le superadmin) y va.
+- Les clés Supabase de ce projet sont de **nouvelle génération** :
+  `sb_publishable_…` / `sb_secret_…`. Une clé JWT `eyJ…` est une clé *legacy*,
+  désactivée — `lib/supabase/admin.ts` refuse explicitement ce mélange.
+- Production : Vercel, *Root Directory* `app_client_backoffice`, domaine
+  `www.guesto-service.com`. Détails et check-list dans `DEPLOIEMENT.md`,
+  OAuth Google dans `AUTH-GOOGLE.md`.
+- **Le push web exige HTTPS** : en local, `npm run dev:https` ou pas de push.
+
+Comptes de démo (mot de passe `guesto123`) : `owner1@guesto.tn` (`/admin/login`),
+`admin@guesto.tn` (`/superadmin/login`), `client1@guesto.tn` (`/connexion`).
+Le site vitrine publie un accès de démonstration au back-office : ce compte ne
+doit jamais servir à un vrai restaurant.
+
+**Un mot de passe existant ne se relit pas.** Supabase n'en conserve qu'un
+haché bcrypt : aucune requête, aucune clé ne permet de l'afficher. Le superadmin
+peut seulement en **attribuer un nouveau** (`components/superadmin/AccountCredentials`).
+
+### État du dépôt
+
+La branche de travail est en avance sur `main`, et **Vercel déploie `main`** :
+tant que la fusion n'est pas faite, rien de ce qui est développé ici n'est en
+ligne. Vérifiez `git rev-list --left-right --count origin/main...HEAD` avant de
+conclure qu'un correctif est « en production ».
+
+---
+
+## 9. Autres documents
+
+- `README.md` — démarrage rapide et ordre des fichiers SQL
+- `plan.md` — feuille de route d'origine et décisions verrouillées
+- `DEPLOIEMENT.md` — mise en production pas à pas
+- `AUTH-GOOGLE.md` — configuration OAuth
+- `app_serveur/app_serveur/NOTIFICATIONS_ET_OAUTH.md` — push et auth côté Flutter

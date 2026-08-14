@@ -51,7 +51,7 @@ begin
       v_title := 'En préparation 👨‍🍳';
       v_body  := 'Table ' || v_label || ' · #' || v_num || ' en cuisine';
     when 'served' then
-      v_title := 'Commande servie';
+      v_title := 'Commande prête';
       v_body  := 'Table ' || v_label || ' · #' || v_num || ' — encaissement à prévoir';
     when 'paid' then
       v_title := 'Commande payée';

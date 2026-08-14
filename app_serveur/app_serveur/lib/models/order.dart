@@ -19,7 +19,7 @@ extension OrderStatusX on OrderStatus {
     OrderStatus.pendingConfirmation => 'À confirmer',
     OrderStatus.confirmed => 'Confirmée',
     OrderStatus.preparing => 'En préparation',
-    OrderStatus.served => 'Servie',
+    OrderStatus.served => 'Prête',
     OrderStatus.paid => 'Payée',
     OrderStatus.cancelled => 'Annulée',
   };
@@ -56,7 +56,7 @@ extension OrderStatusX on OrderStatus {
   String get actionLabel => switch (this) {
     OrderStatus.pendingConfirmation => 'Confirmer la commande',
     OrderStatus.confirmed => 'Envoyer en cuisine',
-    OrderStatus.preparing => 'Marquer comme servie',
+    OrderStatus.preparing => 'Marquer comme prête',
     OrderStatus.served => 'Confirmer le paiement',
     _ => '',
   };
@@ -79,6 +79,13 @@ extension PaymentStatusX on PaymentStatus {
 
 /// A single line in an order, attributed to a diner (participant).
 class OrderItem {
+  /// Produit du menu à l'origine de la ligne.
+  ///
+  /// Nécessaire pour relier une ligne de commande à la fiche produit affichée
+  /// dans le menu du serveur : le nom seul ne suffit pas (deux produits
+  /// peuvent porter le même libellé dans deux catégories).
+  final String productId;
+
   final String name;
   final int qty;
   final double price;
@@ -93,6 +100,7 @@ class OrderItem {
   final String itemStatus;
 
   const OrderItem({
+    this.productId = '',
     required this.name,
     required this.qty,
     required this.price,
@@ -147,6 +155,24 @@ class Order {
     this.hot = false,
   });
 
+  /// Même commande, avec une autre liste d'articles.
+  ///
+  /// Sert à refléter localement un ajout ou un retrait sans relire la commande
+  /// depuis le réseau : à chaque appui sur + ou −, une relecture complète
+  /// faisait clignoter l'écran de saisie.
+  Order copyWithItems(List<OrderItem> items) => Order(
+    id: id,
+    number: number,
+    tableLabel: tableLabel,
+    seatCount: seatCount,
+    status: status,
+    paymentStatus: paymentStatus,
+    items: items,
+    participants: participants,
+    placedAt: placedAt,
+    hot: hot,
+  );
+
   /// Les articles REFUSÉS ne comptent ni dans l'addition ni dans le compteur
   /// (le trigger SQL les exclut aussi de orders.total_amount).
   double get subtotal =>
@@ -166,4 +192,30 @@ class Order {
     }
     return map;
   }
+}
+
+/// Une table déjà servie et encaissée, agrégée sur ses commandes réglées.
+///
+/// Alimente « Historique des tables » (profil serveur) : l'écran d'une table du
+/// plan de salle ne montre plus que le service en cours.
+class TableHistoryEntry {
+  final String tableId;
+  final String label;
+
+  /// Nombre de commandes réglées sur cette table.
+  final int orders;
+
+  /// Somme encaissée, articles refusés exclus.
+  final double total;
+
+  /// Date de la commande réglée la plus récente.
+  final DateTime lastAt;
+
+  const TableHistoryEntry({
+    required this.tableId,
+    required this.label,
+    required this.orders,
+    required this.total,
+    required this.lastAt,
+  });
 }

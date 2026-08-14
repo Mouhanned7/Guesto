@@ -52,11 +52,18 @@ export async function sendMessage(body: string): Promise<SendResult> {
 
   // Thread existant, sinon on le crée (id généré côté serveur : la policy SELECT
   // ne verrait pas la ligne juste insérée via RETURNING — cf. addToCart).
-  const { data: existing } = await supabase
+  //
+  // Le fil est cherché SUR LA TABLE COURANTE. Sans ce filtre, un client revenu
+  // dans le restaurant écrivait dans le fil d'une visite précédente, attribué
+  // au serveur d'une AUTRE table : le message partait bien, mais il arrivait
+  // chez quelqu'un qui n'était pas en salle.
+  let query = supabase
     .from("chat_threads")
     .select("id")
     .eq("client_id", user.id)
-    .eq("restaurant_id", restaurant.id)
+    .eq("restaurant_id", restaurant.id);
+  query = table?.id ? query.eq("table_id", table.id) : query.is("table_id", null);
+  const { data: existing } = await query
     .order("created_at", { ascending: false })
     .limit(1)
     .maybeSingle();

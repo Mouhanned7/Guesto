@@ -148,14 +148,8 @@ export default async function MenuHomePage() {
 
           {/* categories */}
           <SectionHeader title="Mes catégories" action={`${categories.length} catégories`} muted />
-          <div
-            style={{
-              display: "grid",
-              gridTemplateColumns: "1fr 1fr 1fr",
-              gap: 14,
-              padding: "16px 24px 0",
-            }}
-          >
+          {/* 3 tuiles par ligne sur téléphone, davantage dès la tablette. */}
+          <div className="category-grid" style={{ padding: "16px 24px 0" }}>
             {categories.map((c) => (
               <CategoryTile
                 key={c.slug}

@@ -68,7 +68,9 @@ class _StatsScreenState extends State<StatsScreen> {
   Future<void> _refresh() async {
     ServerRepo.instance.clearCache();
     final next = _load();
-    setState(() => _future = next);
+    setState(() {
+      _future = next;
+    });
     await next;
   }
 
@@ -373,7 +375,7 @@ class _StatsScreenState extends State<StatsScreen> {
                     const SizedBox(width: 9),
                     Expanded(
                       child: Text(
-                        '${stats.served} servies · ${stats.inProgress} en cours',
+                        '${stats.served} prêtes · ${stats.inProgress} en cours',
                         style: const TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w600,

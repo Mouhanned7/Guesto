@@ -4,6 +4,7 @@ import { reviewServerIdentity } from "@/lib/superadmin-actions";
 import { colors } from "@/lib/theme";
 import CreateServerAccount from "@/components/superadmin/CreateServerAccount";
 import AccountCredentials from "@/components/superadmin/AccountCredentials";
+import ServerAvatar from "@/components/superadmin/ServerAvatar";
 
 const ACCENT = "#8A4FBE";
 
@@ -60,8 +61,9 @@ export default async function SuperServersPage({
           return (
             <div key={s.id} style={{ background: "#fff", borderRadius: 18, padding: 22, boxShadow: "0 8px 24px rgba(23,19,28,.05)" }}>
               <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img loading="lazy" decoding="async" src={s.avatar} alt={s.name} style={{ width: 54, height: 54, borderRadius: 15, objectFit: "cover" }} />
+                {/* Photo cliquable : par défaut le selfie de vérification,
+                    remplaçable par l'équipe Guesto si le cadrage ne convient pas. */}
+                <ServerAvatar userId={s.id} avatar={s.avatar} name={s.name} />
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ font: "700 15px var(--font)", color: "#1A1520" }}>{s.name}</div>
                   <div style={{ font: "500 12px var(--font)", color: "#9A9299", marginTop: 2 }}>

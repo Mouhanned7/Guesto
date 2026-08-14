@@ -114,7 +114,7 @@ export default async function TablesPage({
         <Legend color={colors.success} label="Libre" />
         <Legend color={colors.violet} label="Réservée" />
         <Legend color={colors.brand} label="Occupée" />
-        <Legend color={colors.amber} label="Servie · à encaisser" />
+        <Legend color={colors.amber} label="Prête · à encaisser" />
       </div>
 
       <div style={{ display: "grid", gridTemplateColumns: "repeat(4,1fr)", gap: 18 }}>

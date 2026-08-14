@@ -21,6 +21,8 @@ export default async function CartPage() {
       paymentStatus={cart?.paymentStatus ?? "unpaid"}
       hasPendingPayment={cart?.hasPendingPayment ?? false}
       items={cart?.lines ?? []}
+      tableLabel={cart?.tableLabel ?? ""}
+      server={cart?.server ?? null}
       logo={restaurant.logo}
       avatar={currentUser.avatar}
       googleMapsUrl={restaurant.googleMapsUrl}

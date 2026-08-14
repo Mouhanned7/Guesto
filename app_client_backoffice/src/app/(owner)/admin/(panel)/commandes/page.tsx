@@ -1,19 +1,28 @@
 import Link from "next/link";
 import RealtimeRefresher from "@/components/admin/RealtimeRefresher";
-import { getAdminServers, getOrdersJournal } from "@/data/admin";
-import { ORDER_STATUS_COLORS, PAYMENT_COLORS } from "@/components/admin/OrderPanel";
+import { getAdminServers, getOrderDetail, getOrdersJournal } from "@/data/admin";
+import OrderPanel, { ORDER_STATUS_COLORS, PAYMENT_COLORS } from "@/components/admin/OrderPanel";
 import { advanceOrder, cancelOrder, settleCashOrder } from "@/lib/admin-actions";
+import SubmitButton from "@/components/ui/SubmitButton";
 import { colors } from "@/lib/theme";
 import { price } from "@/lib/format";
 
-/** Gabarit commun des boutons d'action d'une commande. */
+/**
+ * Gabarit commun des boutons d'action d'une commande.
+ *
+ * 46 px de haut : c'est un écran de service, manipulé debout, souvent sur une
+ * tablette et parfois avec les mains occupées. 34 px se ratait une fois sur
+ * trois — la cible tactile recommandée est de 44 px minimum.
+ */
 const actionBtn: React.CSSProperties = {
   display: "inline-flex",
   alignItems: "center",
-  height: 34,
-  padding: "0 14px",
-  borderRadius: 10,
-  font: "600 12.5px var(--font)",
+  justifyContent: "center",
+  gap: 8,
+  minHeight: 46,
+  padding: "0 20px",
+  borderRadius: 13,
+  font: "700 14px var(--font)",
   whiteSpace: "nowrap",
 };
 
@@ -27,7 +36,7 @@ const actionBtn: React.CSSProperties = {
 const STATUS_FILTERS: [string, string][] = [
   ["confirmed", "Confirmées"],
   ["preparing", "En préparation"],
-  ["served", "Servies"],
+  ["served", "Prêtes"],
   ["paid", "Payées"],
   ["cancelled", "Annulées"],
 ];
@@ -42,7 +51,7 @@ const STATUS_FILTERS: [string, string][] = [
  */
 const NEXT_STEP: Record<string, { to: string; label: string } | null> = {
   confirmed: { to: "preparing", label: "Mettre en préparation" },
-  preparing: { to: "served", label: "Marquer servie" },
+  preparing: { to: "served", label: "Marquer prête" },
   served: null, // l'encaissement a son propre bouton (paiement enregistré)
   paid: null,
   cancelled: null,
@@ -65,12 +74,15 @@ export default async function OrdersJournalPage({
   const date = typeof params.date === "string" ? params.date : "";
   // Période : "jour" (aujourd'hui), "7" ou "30" (jours glissants).
   const periode = date ? "" : typeof params.periode === "string" ? params.periode : "";
+  // Détail ouvert par-dessus la liste, SANS quitter la page : les filtres
+  // restent posés, et fermer le panneau rend la liste telle qu'on l'a laissée.
+  const detailId = typeof params.commande === "string" ? params.commande : "";
 
   const todayIso = new Date().toLocaleDateString("sv-SE"); // AAAA-MM-JJ local
   const day = date || (periode === "jour" ? todayIso : "");
   const days = periode === "7" ? 7 : periode === "30" ? 30 : undefined;
 
-  const [orders, servers] = await Promise.all([
+  const [orders, servers, detail] = await Promise.all([
     getOrdersJournal({
       serverId: serverId || undefined,
       status: status || undefined,
@@ -78,19 +90,43 @@ export default async function OrdersJournalPage({
       days,
     }),
     getAdminServers(),
+    detailId ? getOrderDetail(detailId) : Promise.resolve(null),
   ]);
   const team = servers.filter((s) => s.status === "actif");
 
-  const href = (patch: { serveur?: string; statut?: string; periode?: string; date?: string }) => {
-    const next = { serveur: serverId, statut: status, periode, date, ...patch };
+  /**
+   * Une commande « à traiter » = il reste un geste à poser dessus : la faire
+   * avancer d'une étape, ou l'encaisser. Payées et annulées n'attendent plus
+   * rien de personne.
+   */
+  const toDo = (o: (typeof orders)[number]) =>
+    Boolean(NEXT_STEP[o.statusRaw]) || (o.statusRaw === "served" && o.payment !== "payée");
+
+  // Ce qui attend une action remonte TOUJOURS en tête : sans ce tri, une
+  // commande à mettre en préparation se retrouve enterrée sous les commandes
+  // payées de la soirée, et personne ne la voit. `sort` est stable — à égalité,
+  // l'ordre chronologique renvoyé par la base est conservé.
+  const journal = [...orders].sort((a, b) => Number(toDo(b)) - Number(toDo(a)));
+  const pendingCount = orders.filter(toDo).length;
+
+  const href = (patch: { serveur?: string; statut?: string; periode?: string; date?: string; commande?: string }) => {
+    // `commande` n'est PAS repris de l'état courant : changer un filtre ferme
+    // le détail, seul un patch explicite l'ouvre.
+    const next = { serveur: serverId, statut: status, periode, date, commande: "", ...patch };
     const q = new URLSearchParams();
     if (next.serveur) q.set("serveur", next.serveur);
     if (next.statut) q.set("statut", next.statut);
     if (next.date) q.set("date", next.date);
     else if (next.periode) q.set("periode", next.periode);
+    if (next.commande) q.set("commande", next.commande);
     const s = q.toString();
     return `/admin/commandes${s ? `?${s}` : ""}`;
   };
+
+  // Combien de filtres sont posés — sert au compteur du bouton et décide si le
+  // panneau s'ouvre d'office.
+  const activeCount = [serverId, status, date || periode].filter(Boolean).length;
+  const hasFilter = activeCount > 0;
 
   const pill = (active: boolean): React.CSSProperties => ({
     display: "inline-flex",
@@ -111,11 +147,58 @@ export default async function OrdersJournalPage({
       <RealtimeRefresher tables={["orders", "order_items", "payments"]} />
       <div style={{ font: "700 24px var(--font)", color: "#1A1520" }}>Commandes</div>
       <div style={{ font: "500 13px var(--font)", color: "#9A9299", marginTop: 3 }}>
-        {orders.length} commande{orders.length > 1 ? "s" : ""} · filtrez par serveur et par statut
+        {orders.length} commande{orders.length > 1 ? "s" : ""}
+        {pendingCount > 0 && (
+          <>
+            {" · "}
+            <b style={{ color: colors.brand }}>
+              {pendingCount} à traiter, en tête de liste
+            </b>
+          </>
+        )}
+        {" · filtrez par serveur et par statut"}
       </div>
 
+      {/* ---- Filtres, repliés par défaut ----------------------------------
+          Trois rangées de pastilles poussaient les commandes sous la ligne de
+          flottaison : on ouvrait la page pour voir des filtres, pas le travail
+          à faire. `<details>` plutôt qu'un état React — la page reste un
+          composant serveur, aucun JavaScript n'est nécessaire.
+
+          Ouvert d'office SI un filtre est actif : sinon on verrait une liste
+          incomplète sans comprendre pourquoi. */}
+      <details open={hasFilter} style={{ marginTop: 18 }}>
+        <summary
+          style={{
+            display: "inline-flex",
+            alignItems: "center",
+            gap: 9,
+            height: 42,
+            padding: "0 16px",
+            borderRadius: 12,
+            border: "1px solid #E4DFDA",
+            background: hasFilter ? "#FCEAE2" : "#fff",
+            color: hasFilter ? colors.brand : "#5C5560",
+            font: "600 13px var(--font)",
+            cursor: "pointer",
+            listStyle: "none",
+            userSelect: "none",
+          }}
+        >
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+            <path d="M3 5h18M6 12h12M10 19h4" />
+          </svg>
+          Filtres
+          {activeCount > 0 && (
+            <span style={{ display: "inline-grid", placeItems: "center", minWidth: 20, height: 20, padding: "0 6px", borderRadius: 10, background: colors.brand, color: "#fff", font: "700 11px var(--font)" }}>
+              {activeCount}
+            </span>
+          )}
+          <span aria-hidden="true" style={{ font: "700 11px var(--font)", opacity: 0.6 }}>▾</span>
+        </summary>
+
       {/* ---- Filtre par SERVEUR ------------------------------------------- */}
-      <div className="admin-scroll-x" style={{ display: "flex", gap: 9, marginTop: 18, flexWrap: "wrap" }}>
+      <div className="admin-scroll-x" style={{ display: "flex", gap: 9, marginTop: 14, flexWrap: "wrap" }}>
         <Link href={href({ serveur: "" })} style={pill(!serverId)}>Tous les serveurs</Link>
         {team.map((s) => (
           <Link key={s.id} href={href({ serveur: s.id })} style={pill(serverId === s.id)}>
@@ -160,7 +243,19 @@ export default async function OrdersJournalPage({
             <Link href={href({ date: "" })} title="Effacer la date" style={pill(false)}>✕</Link>
           )}
         </form>
+
+        {/* Sortie rapide : sans ce bouton, revenir à la liste complète
+            demandait de remettre trois filtres à « Tous » un par un. */}
+        {hasFilter && (
+          <Link
+            href="/admin/commandes"
+            style={{ ...pill(false), color: colors.danger, border: `1px solid ${colors.danger}33` }}
+          >
+            Effacer les filtres
+          </Link>
+        )}
       </div>
+      </details>
 
       {/* ---- Liste -------------------------------------------------------- */}
       {orders.length === 0 ? (
@@ -169,13 +264,15 @@ export default async function OrdersJournalPage({
         </div>
       ) : (
         <div style={{ display: "flex", flexDirection: "column", gap: 12, marginTop: 20 }}>
-          {orders.map((o) => {
+          {journal.map((o) => {
             const st = ORDER_STATUS_COLORS[o.status as keyof typeof ORDER_STATUS_COLORS];
             const pay = PAYMENT_COLORS[o.payment as keyof typeof PAYMENT_COLORS];
             const next = NEXT_STEP[o.statusRaw];
-            const detailHref = o.tableId
-              ? `/admin/tables?table=${o.tableId}&commande=${o.id}`
-              : "/admin/tables";
+            // Encaissement : uniquement une commande SERVIE et non réglée.
+            const canCash = o.statusRaw === "served" && o.payment !== "payée";
+            // Le détail s'ouvre ICI. Il renvoyait vers le plan de salle, ce qui
+            // faisait perdre la place dans le journal et les filtres posés.
+            const detailHref = href({ commande: o.id });
             return (
               // La carte n'est PLUS un lien : un <form> imbriqué dans un <a>
               // est invalide, et le moindre clic sur un bouton d'action aurait
@@ -224,39 +321,69 @@ export default async function OrdersJournalPage({
                 {/* ---- Actions : la cuisine fait avancer la commande d'ici,
                         sans passer par le plan de salle. Une seule transition
                         est proposée — celle qu'autorise la base. ---- */}
-                <div style={{ display: "flex", alignItems: "center", gap: 9, flexWrap: "wrap", marginTop: 13, paddingTop: 12, borderTop: "1px solid #F0ECE8" }}>
+                <div style={{ marginTop: 14, paddingTop: 14, borderTop: "1px solid #F0ECE8", display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+                  {/* ── À GAUCHE : les recours, groupés et en retrait ──────
+                      Fond blanc, jamais d'aplat : on les trouve toujours à la
+                      même place sans jamais les viser par erreur. */}
                   <Link href={detailHref} style={{ ...actionBtn, background: "#fff", border: "1px solid #E4DFDA", color: "#5C5560" }}>
-                    Voir le détail
+                    Détail
                   </Link>
 
+                  {o.statusRaw !== "paid" && o.statusRaw !== "cancelled" && (
+                    <form action={cancelOrder} style={{ display: "flex" }}>
+                      <input type="hidden" name="id" value={o.id} />
+                      {/* Annuler est IRRÉVERSIBLE — la base refuse de revenir en
+                          arrière — et le bouton voisine avec celui qui fait
+                          avancer la commande. D'où la confirmation. */}
+                      <SubmitButton
+                        danger
+                        pendingLabel="Annulation…"
+                        confirmTitle={`Annuler la commande #${o.number || "—"} ?`}
+                        confirmLabel="Oui, annuler"
+                        abortLabel="Retour"
+                        confirm={`Table ${o.table.replace(/^T/, "")} · ${price(o.total)}. La commande sera annulée pour le client comme pour le serveur, et cette action est IRRÉVERSIBLE.`}
+                        style={{ ...actionBtn, background: "#fff", border: "1px solid #D6454544", color: colors.danger }}
+                      >
+                        Annuler
+                      </SubmitButton>
+                    </form>
+                  )}
+
+                  {/* ── À DROITE : L'ACTION DE L'ÉTAPE, seule et colorée ──── */}
                   {next && (
-                    <form action={advanceOrder}>
+                    <form action={advanceOrder} style={{ display: "flex", marginLeft: "auto" }}>
                       <input type="hidden" name="id" value={o.id} />
                       <input type="hidden" name="next" value={next.to} />
-                      <button type="submit" style={{ ...actionBtn, background: colors.brand, color: "#fff", border: "none", cursor: "pointer" }}>
+                      {/* `SubmitButton` : anneau de chargement et second clic
+                          refusé pendant l'aller-retour. En salle la connexion
+                          est parfois lente — sans retour visuel, on appuie deux
+                          fois et on saute une étape. */}
+                      <SubmitButton
+                        pendingLabel="Envoi…"
+                        style={{ ...actionBtn, background: colors.brand, color: "#fff", border: "none", boxShadow: "0 8px 20px rgba(244,104,46,.32)" }}
+                      >
+                        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+                          <path d="M5 12.5l4.5 4.5L19 7" />
+                        </svg>
                         {next.label}
-                      </button>
+                      </SubmitButton>
                     </form>
                   )}
 
-                  {/* Encaissement : uniquement une commande SERVIE et non réglée.
-                      L'action enregistre le paiement espèces puis clôt la table. */}
-                  {o.statusRaw === "served" && o.payment !== "payée" && (
-                    <form action={settleCashOrder}>
+                  {/* Encaissement : commande SERVIE et non réglée.
+                      Enregistre le paiement espèces puis clôt la table. */}
+                  {canCash && (
+                    <form action={settleCashOrder} style={{ display: "flex", marginLeft: next ? undefined : "auto" }}>
                       <input type="hidden" name="id" value={o.id} />
-                      <button type="submit" style={{ ...actionBtn, background: "#1F9D5B", color: "#fff", border: "none", cursor: "pointer" }}>
+                      <SubmitButton
+                        pendingLabel="Encaissement…"
+                        style={{ ...actionBtn, background: "#1F9D5B", color: "#fff", border: "none", boxShadow: "0 8px 20px rgba(31,157,91,.3)" }}
+                      >
+                        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                          <path d="M12 1v22M17 5H9.5a3.5 3.5 0 000 7h5a3.5 3.5 0 010 7H6" />
+                        </svg>
                         Encaisser {price(o.total)}
-                      </button>
-                    </form>
-                  )}
-
-                  {/* Annulation possible tant que rien n'est encaissé. */}
-                  {o.statusRaw !== "paid" && o.statusRaw !== "cancelled" && (
-                    <form action={cancelOrder} style={{ marginLeft: "auto" }}>
-                      <input type="hidden" name="id" value={o.id} />
-                      <button type="submit" style={{ ...actionBtn, background: "#fff", border: "1px solid #D6454544", color: colors.danger, cursor: "pointer" }}>
-                        Annuler
-                      </button>
+                      </SubmitButton>
                     </form>
                   )}
                 </div>
@@ -265,6 +392,11 @@ export default async function OrdersJournalPage({
           })}
         </div>
       )}
+
+      {/* Détail en panneau latéral, PAR-DESSUS le journal. `closeHref` reprend
+          les filtres courants : on retrouve la liste exactement comme on l'a
+          quittée. */}
+      {detail && <OrderPanel detail={detail} closeHref={href({})} />}
     </div>
   );
 }

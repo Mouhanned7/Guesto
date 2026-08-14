@@ -43,7 +43,10 @@ class Invitation {
   });
 }
 
-enum TableStatus { free, seated, ordering, awaitingPayment }
+/// `toRelease` : tout est réglé, mais la table n'a PAS encore été rendue.
+/// Les clients sont encore assis — c'est le serveur (ou la caisse) qui décide
+/// quand la table redevient disponible.
+enum TableStatus { free, seated, ordering, awaitingPayment, toRelease }
 
 extension TableStatusX on TableStatus {
   String get label => switch (this) {
@@ -51,6 +54,7 @@ extension TableStatusX on TableStatus {
     TableStatus.seated => 'Occupée',
     TableStatus.ordering => 'Commande',
     TableStatus.awaitingPayment => 'À encaisser',
+    TableStatus.toRelease => 'À libérer',
   };
 }
 
@@ -60,11 +64,21 @@ class TableModel {
   final int guests;
   final TableStatus status;
   final String? activeOrderId;
+
+  /// Reste-t-il des commandes non réglées sur cette table ?
+  ///
+  /// Tant que c'est vrai, la table ne peut pas être rendue : l'addition n'est
+  /// pas soldée.
+  final bool hasUnpaid;
+
   const TableModel({
     required this.id,
     required this.label,
     required this.guests,
     required this.status,
     this.activeOrderId,
+    this.hasUnpaid = false,
   });
+
+  bool get canRelease => status != TableStatus.free && !hasUnpaid;
 }

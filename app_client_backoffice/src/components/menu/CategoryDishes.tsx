@@ -164,9 +164,17 @@ export default function CategoryDishes({
             Aucun plat ne correspond à votre recherche.
           </div>
         ) : (
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14 }}>
+          /* 2 colonnes sur téléphone, 3 dès la tablette, 4 au-delà — et des
+             cartes d'autant plus hautes qu'elles sont larges (globals.css). */
+          <div className="dish-grid">
             {visible.map((p) => (
-              <DishCard key={p.slug} product={p} height={158} radius={20} favorite={favSet.has(p.id)} />
+              <DishCard
+                key={p.slug}
+                product={p}
+                height="var(--dish-h, 158px)"
+                radius={20}
+                favorite={favSet.has(p.id)}
+              />
             ))}
           </div>
         )}

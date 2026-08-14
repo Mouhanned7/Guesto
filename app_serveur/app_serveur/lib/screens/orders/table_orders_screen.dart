@@ -7,11 +7,13 @@ import 'package:app_serveur/widgets/widgets.dart';
 import 'order_detail_screen.dart';
 import 'server_menu_screen.dart';
 
-/// Toutes les commandes d'UNE table, filtrables par statut.
+/// Les commandes EN COURS d'UNE table, filtrables par statut.
 ///
-/// Ouvert en appuyant sur une table du plan de salle : le serveur voit
-/// l'historique complet de la table (en cours ET passées) au lieu d'être
-/// envoyé directement sur la seule commande active. Mise à jour en temps réel.
+/// Ouvert en appuyant sur une table du plan de salle. On n'y voit que le
+/// service en cours — ni payé, ni annulé : devant la table, seul compte ce
+/// qu'il reste à faire, et les services précédents repoussaient l'addition en
+/// cours hors de l'écran. L'historique se consulte depuis le profil.
+/// Mise à jour en temps réel.
 class TableOrdersScreen extends StatefulWidget {
   final String tableId;
   final String tableLabel;
@@ -26,16 +28,18 @@ class TableOrdersScreen extends StatefulWidget {
   State<TableOrdersScreen> createState() => _TableOrdersScreenState();
 }
 
-/// Filtres proposés au serveur. `null` = tous les statuts.
-enum _Filter { all, toDo, inProgress, served, paid }
+/// Filtres proposés au serveur.
+///
+/// Plus de chip « Payées » : l'écran ne charge plus que les commandes
+/// ouvertes, elle serait toujours vide.
+enum _Filter { all, toDo, inProgress, served }
 
 extension _FilterX on _Filter {
   String get label => switch (this) {
     _Filter.all => 'Toutes',
     _Filter.toDo => 'À confirmer',
     _Filter.inProgress => 'En cours',
-    _Filter.served => 'Servies',
-    _Filter.paid => 'Payées',
+    _Filter.served => 'Prêtes',
   };
 
   bool matches(Order o) => switch (this) {
@@ -44,7 +48,6 @@ extension _FilterX on _Filter {
     _Filter.inProgress =>
       o.status == OrderStatus.confirmed || o.status == OrderStatus.preparing,
     _Filter.served => o.status == OrderStatus.served,
-    _Filter.paid => o.status == OrderStatus.paid,
   };
 }
 
@@ -56,13 +59,10 @@ class _TableOrdersScreenState extends State<TableOrdersScreen> {
 
   /// Ouvre une commande à la place du client (commande de vive voix, client
   /// sans téléphone…), enchaîne sur le menu pour saisir les produits, puis
-  /// CONFIRME AUTOMATIQUEMENT au retour.
+  /// RÉCAPITULE la saisie au retour pour que le serveur tranche.
   ///
-  /// La confirmation automatique se justifie ici : c'est le serveur lui-même
-  /// qui prend la commande, à la table — l'étape « validation en salle » est
-  /// donc réalisée au moment de la saisie. La commande passe malgré tout par
-  /// `pending_confirmation` puis `confirmed` : le cycle et l'horodatage
-  /// restent intacts, rien n'est court-circuité en base.
+  /// La commande passe par `pending_confirmation` puis `confirmed` : le cycle
+  /// et l'horodatage restent intacts, rien n'est court-circuité en base.
   ///
   /// Le passage à `confirmed` intervient APRÈS la saisie : confirmer à la
   /// création enverrait une commande vide en cuisine.
@@ -95,18 +95,10 @@ class _TableOrdersScreenState extends State<TableOrdersScreen> {
         return;
       }
 
+      // Rien ne part en cuisine sans un geste explicite : on récapitule la
+      // saisie et le serveur tranche.
       if (order.status == OrderStatus.pendingConfirmation) {
-        await repo.advanceOrder(orderId, OrderStatus.confirmed);
-        messenger.showSnackBar(
-          SnackBar(
-            content: Text(
-              'Commande confirmée · ${order.itemCount} article'
-              '${order.itemCount > 1 ? 's' : ''} — envoyée en cuisine',
-            ),
-            backgroundColor: AppColors.success,
-            behavior: SnackBarBehavior.floating,
-          ),
-        );
+        await _reviewOrder(order);
       }
     } catch (e) {
       if (!mounted) return;
@@ -119,6 +111,216 @@ class _TableOrdersScreenState extends State<TableOrdersScreen> {
         ),
       );
     }
+  }
+
+  /// Récapitulatif de fin de saisie : les produits, puis « Rejeter » ou
+  /// « Confirmer ».
+  ///
+  /// Remplace l'ancienne confirmation automatique au retour du menu. Une
+  /// commande partait en cuisine sans que personne ne l'ait relue — une erreur
+  /// de saisie ne se rattrapait qu'après coup, en annulant.
+  ///
+  /// Fermer la fenêtre sans choisir laisse la commande « à confirmer » : elle
+  /// reste dans la liste de la table, rien n'est perdu.
+  Future<void> _reviewOrder(Order o) async {
+    final repo = ServerRepo.instance;
+    final messenger = ScaffoldMessenger.of(context);
+    final items = o.items.where((i) => !i.isRejected).toList();
+
+    final choice = await showDialog<String>(
+      context: context,
+      builder: (dialog) => Dialog(
+        backgroundColor: AppColors.surface,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+        insetPadding: const EdgeInsets.symmetric(horizontal: 22, vertical: 40),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Commande #${o.number}',
+                style: const TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.textPrimary,
+                ),
+              ),
+              const SizedBox(height: 3),
+              Text(
+                'Table ${widget.tableLabel.replaceFirst('T', '')} · '
+                '${o.itemCount} article${o.itemCount > 1 ? 's' : ''}',
+                style: const TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w500,
+                  color: AppColors.textMuted,
+                ),
+              ),
+              const SizedBox(height: 16),
+              ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxHeight: MediaQuery.of(dialog).size.height * .4,
+                ),
+                child: ListView.separated(
+                  shrinkWrap: true,
+                  padding: EdgeInsets.zero,
+                  itemCount: items.length,
+                  separatorBuilder: (_, _) => const SizedBox(height: 10),
+                  itemBuilder: (_, i) => _reviewLine(items[i]),
+                ),
+              ),
+              const SizedBox(height: 14),
+              Row(
+                children: [
+                  const Text(
+                    'Total',
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.textMuted,
+                    ),
+                  ),
+                  const Spacer(),
+                  Text(
+                    '${o.subtotal.toStringAsFixed(2)} DT',
+                    style: const TextStyle(
+                      fontSize: 17,
+                      fontWeight: FontWeight.w800,
+                      color: AppColors.brand,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 18),
+              Row(
+                children: [
+                  // REJETER d'abord, sans aplat : c'est le geste qu'on ne doit
+                  // pas déclencher en visant son voisin.
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: () => Navigator.of(dialog).pop('reject'),
+                      style: OutlinedButton.styleFrom(
+                        minimumSize: const Size.fromHeight(50),
+                        side: const BorderSide(color: AppColors.danger),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                      ),
+                      child: const Text(
+                        'Rejeter',
+                        style: TextStyle(
+                          fontSize: 14.5,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.danger,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: FilledButton(
+                      onPressed: () => Navigator.of(dialog).pop('confirm'),
+                      style: FilledButton.styleFrom(
+                        backgroundColor: AppColors.success,
+                        minimumSize: const Size.fromHeight(50),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                      ),
+                      child: const Text(
+                        'Confirmer',
+                        style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    if (choice == null || !mounted) return;
+    try {
+      if (choice == 'confirm') {
+        await repo.advanceOrder(o.id, OrderStatus.confirmed);
+        messenger.showSnackBar(
+          SnackBar(
+            content: Text(
+              'Commande confirmée · ${o.itemCount} article'
+              '${o.itemCount > 1 ? 's' : ''} — envoyée en cuisine',
+            ),
+            backgroundColor: AppColors.success,
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      } else {
+        await repo.cancelOrder(o.id, 'Erreur de saisie');
+        messenger.showSnackBar(
+          const SnackBar(
+            content: Text('Commande rejetée — rien n\'est parti en cuisine'),
+            backgroundColor: AppColors.danger,
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      }
+    } catch (e) {
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text('Action impossible : $e'),
+          backgroundColor: AppColors.danger,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    }
+  }
+
+  Widget _reviewLine(OrderItem it) {
+    return Row(
+      children: [
+        AppImage(it.image, width: 42, height: 42, radius: 11),
+        const SizedBox(width: 11),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                it.name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.textPrimary,
+                ),
+              ),
+              Text(
+                '${it.qty} × ${it.price.toStringAsFixed(2)} DT',
+                style: const TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w500,
+                  color: AppColors.textMuted,
+                ),
+              ),
+            ],
+          ),
+        ),
+        Text(
+          '${it.total.toStringAsFixed(2)} DT',
+          style: const TextStyle(
+            fontSize: 13.5,
+            fontWeight: FontWeight.w700,
+            color: AppColors.textPrimary,
+          ),
+        ),
+      ],
+    );
   }
 
   @override
@@ -154,10 +356,11 @@ class _TableOrdersScreenState extends State<TableOrdersScreen> {
                   child: EmptyState(
                     icon: Icons.receipt_long_outlined,
                     title: _filter == _Filter.all
-                        ? 'Aucune commande'
+                        ? 'Aucune commande en cours'
                         : 'Aucune commande « ${_filter.label.toLowerCase()} »',
                     subtitle: _filter == _Filter.all
-                        ? "Cette table n'a pas encore commandé."
+                        ? 'Cette table est libre. Les commandes déjà réglées '
+                              'sont dans l\'historique, depuis votre profil.'
                         : 'Changez de filtre pour voir les autres commandes.',
                   ),
                 )
@@ -214,7 +417,7 @@ class _TableOrdersScreenState extends State<TableOrdersScreen> {
                   ),
                 ),
                 Text(
-                  '$count commande${count > 1 ? 's' : ''}'
+                  '$count commande${count > 1 ? 's' : ''} en cours'
                   '${unpaid > 0 ? ' · ${unpaid.toStringAsFixed(2)} DT à encaisser' : ''}',
                   style: const TextStyle(
                     fontSize: 12,

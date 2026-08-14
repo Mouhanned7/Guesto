@@ -5,7 +5,7 @@ const card: React.CSSProperties = { background: "#fff", borderRadius: 18, paddin
 
 /** Étapes du cycle de vie — la règle d'or Guesto : rien ne part en cuisine
  *  sans la confirmation manuelle du serveur en salle. */
-const LIFECYCLE = ["Sélection", "En attente", "Confirmée", "En préparation", "Servie", "Payée"];
+const LIFECYCLE = ["Sélection", "En attente", "Confirmée", "En préparation", "Prête", "Payée"];
 
 const MODULES: {
   emoji: string;
@@ -22,7 +22,7 @@ const MODULES: {
     href: "/admin/tables",
     cta: "Créer mes tables",
     steps: [
-      "Créez vos tables en série (T1 → T12) depuis Tables & commandes — chaque table reçoit son QR code unique.",
+      "Créez vos tables en série (T1 → T12) depuis Tables — chaque table reçoit son QR code unique.",
       "Imprimez les QR codes (bouton QR sur chaque table) et posez-les sur les tables.",
       "Ajoutez vos catégories puis vos produits dans Menu — une photo est obligatoire pour chaque produit.",
       "Le client scanne, choisit, et vous recevez la commande en temps réel.",
@@ -52,7 +52,7 @@ const MODULES: {
       "Le client envoie sa sélection depuis son téléphone → statut « En attente de confirmation ».",
       "Le serveur se déplace à la table, vérifie avec le client, puis confirme — aucune commande n'atteint la cuisine sans cette validation.",
       "Vous lancez « En préparation » depuis le détail de la commande ; la cuisine la voit instantanément.",
-      "« Servie » quand le plat arrive à table, puis « Payée » (en ligne ou encaissement espèces en fin de repas).",
+      "« Prête » quand le plat arrive à table, puis « Payée » (en ligne ou encaissement espèces en fin de repas).",
       "Cliquez une table pour consulter tout son historique de commandes.",
     ],
   },
@@ -111,7 +111,7 @@ const FAQ: { q: string; a: string }[] = [
   },
   {
     q: "Comment réimprimer le QR d'une table ?",
-    a: "Tables & commandes → bouton QR de la table → téléchargez ou imprimez. « Régénérer » crée un nouveau jeton et invalide immédiatement l'ancien QR imprimé (utile si un QR a été volé ou copié).",
+    a: "Tables → bouton QR de la table → téléchargez ou imprimez. « Régénérer » crée un nouveau jeton et invalide immédiatement l'ancien QR imprimé (utile si un QR a été volé ou copié).",
   },
   {
     q: "Le paiement en ligne est-il obligatoire ?",

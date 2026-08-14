@@ -1,14 +1,51 @@
 import 'package:flutter/material.dart';
 import 'package:app_serveur/data/server_repository.dart';
+import 'package:app_serveur/models/models.dart';
 import 'package:app_serveur/theme/app_colors.dart';
 import 'package:app_serveur/widgets/widgets.dart';
 
 /// Menu ouvert depuis la commande — catégories réelles du restaurant (base),
 /// puis produits d'une catégorie à ajouter à la commande de la table.
-class ServerMenuScreen extends StatelessWidget {
+///
+/// Quand l'écran est ouvert SUR UNE COMMANDE (« Prendre la commande »), une
+/// barre reste affichée en bas des catégories : le panier de la commande en
+/// cours, et le bouton qui la confirme. Sans elle, le serveur devait deviner ce
+/// qu'il avait déjà saisi et sortir par le bouton retour pour valider.
+class ServerMenuScreen extends StatefulWidget {
   final String? orderId;
   final String tableLabel;
   const ServerMenuScreen({super.key, this.orderId, this.tableLabel = ''});
+
+  @override
+  State<ServerMenuScreen> createState() => _ServerMenuScreenState();
+}
+
+class _ServerMenuScreenState extends State<ServerMenuScreen> {
+  final _repo = ServerRepo.instance;
+  late final Future<List<MenuCategory>> _cats = _repo.menuCategories();
+
+  /// La commande en cours de saisie — rechargée à chaque retour du menu.
+  Order? _order;
+  bool _confirming = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _reloadOrder();
+  }
+
+  Future<void> _reloadOrder() async {
+    final id = widget.orderId;
+    if (id == null) return;
+    try {
+      final o = await _repo.orderDetail(id);
+      if (!mounted) return;
+      setState(() => _order = o);
+    } catch (_) {
+      // Panier momentanément indisponible : la saisie n'est pas bloquée pour
+      // autant, le compteur se remettra à jour au prochain aller-retour.
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -17,14 +54,14 @@ class ServerMenuScreen extends StatelessWidget {
       body: Column(
         children: [
           DeepHeader(
-            title: tableLabel.isEmpty
+            title: widget.tableLabel.isEmpty
                 ? 'Menu'
-                : 'Menu · ${_tableTitle(tableLabel)}',
+                : 'Menu · ${_tableTitle(widget.tableLabel)}',
             subtitle: 'Choisissez une catégorie',
           ),
           Expanded(
             child: FutureBuilder<List<MenuCategory>>(
-              future: ServerRepo.instance.menuCategories(),
+              future: _cats,
               builder: (context, snap) {
                 if (snap.connectionState == ConnectionState.waiting) {
                   return const Center(
@@ -54,9 +91,81 @@ class ServerMenuScreen extends StatelessWidget {
               },
             ),
           ),
+          if (widget.orderId != null) _orderBar(),
         ],
       ),
     );
+  }
+
+  /// Barre permanente : panier (avec pastille) + confirmation.
+  Widget _orderBar() => OrderActionBar(
+    order: _order,
+    confirming: _confirming,
+    onCart: _showCart,
+    onConfirm: _confirm,
+  );
+
+  /// Pop-up du panier : ce qui est DÉJÀ enregistré sur la commande.
+  void _showCart() => showOrderCart(
+    context,
+    order: _order,
+    tableLabel: widget.tableLabel,
+    onConfirm: _confirm,
+  );
+
+  /// Confirme la commande, puis rend la main à l'écran de la table.
+  ///
+  /// Le passage `pending_confirmation → confirmed` n'est fait QUE s'il est
+  /// encore à faire : l'écran de la table déclenche la même confirmation au
+  /// retour, et la base refuserait la seconde.
+  Future<void> _confirm() async {
+    if (_confirming) return;
+    final id = widget.orderId;
+    final order = _order;
+    final messenger = ScaffoldMessenger.of(context);
+    final navigator = Navigator.of(context);
+
+    if (id == null) return;
+    if (order == null || order.itemCount == 0) {
+      messenger.showSnackBar(
+        const SnackBar(
+          content: Text('Ajoutez au moins un produit avant de confirmer'),
+          backgroundColor: AppColors.danger,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+      return;
+    }
+
+    setState(() => _confirming = true);
+    try {
+      if (order.status == OrderStatus.pendingConfirmation) {
+        await _repo.advanceOrder(id, OrderStatus.confirmed);
+      }
+      if (!mounted) return;
+      setState(() => _confirming = false);
+      navigator.maybePop();
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            'Commande confirmée · ${order.itemCount} article'
+            '${order.itemCount > 1 ? 's' : ''} — envoyée en cuisine',
+          ),
+          backgroundColor: AppColors.success,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _confirming = false);
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text('Confirmation impossible : $e'),
+          backgroundColor: AppColors.danger,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    }
   }
 
   String _tableTitle(String label) =>
@@ -65,16 +174,27 @@ class ServerMenuScreen extends StatelessWidget {
   Widget _categoryCard(BuildContext context, MenuCategory c) {
     return InkWell(
       borderRadius: BorderRadius.circular(22),
-      onTap: () => Navigator.push(
-        context,
-        MaterialPageRoute(
-          builder: (_) => MenuProductsScreen(
-            category: c,
-            orderId: orderId,
-            tableLabel: tableLabel,
+      onTap: () async {
+        final result = await Navigator.push<String>(
+          context,
+          MaterialPageRoute<String>(
+            builder: (_) => MenuProductsScreen(
+              category: c,
+              orderId: widget.orderId,
+              tableLabel: widget.tableLabel,
+            ),
           ),
-        ),
-      ),
+        );
+        if (!context.mounted) return;
+        // Confirmée depuis la liste des produits : on se referme à notre tour
+        // pour rendre la main à l'écran de la table.
+        if (result == 'confirmed') {
+          Navigator.of(context).maybePop();
+          return;
+        }
+        // Sinon le panier a pu changer : on le relit.
+        await _reloadOrder();
+      },
       child: Container(
         clipBehavior: Clip.antiAlias,
         decoration: BoxDecoration(borderRadius: BorderRadius.circular(22)),
@@ -131,49 +251,152 @@ class MenuProductsScreen extends StatefulWidget {
 }
 
 class _MenuProductsScreenState extends State<MenuProductsScreen> {
-  final Map<String, int> _qty = {}; // productId -> quantité choisie
+  final _repo = ServerRepo.instance;
+  bool _confirming = false;
+
+  /// Produits de la catégorie, chargés UNE fois.
+  ///
+  /// Cette requête vivait dans le `future:` du FutureBuilder : chaque appui
+  /// sur + relançait donc un chargement complet du menu, avec son tourniquet —
+  /// c'était l'origine du clignotement.
+  late final Future<List<MenuItem>> _productsFuture = _repo.menuProducts(
+    widget.category.id,
+  );
   List<MenuItem> _products = const [];
-  bool _adding = false;
 
-  int get _count => _qty.values.fold(0, (s, q) => s + q);
-  double get _total =>
-      _products.fold(0, (s, p) => s + p.price * (_qty[p.id] ?? 0));
+  /// La commande : c'est ELLE qui fait foi pour les quantités affichées.
+  ///
+  /// Elle est mise à jour LOCALEMENT à chaque appui (`copyWithItems`), sans
+  /// relire le réseau : l'écriture part en parallèle, l'écran, lui, répond au
+  /// doigt. Une relecture par appui ajoutait un aller-retour et un rebuild.
+  Order? _order;
 
-  Future<void> _submit() async {
-    if (_count == 0 || _adding) return;
-    // Sans commande cible (menu ouvert hors commande) : on retourne juste.
-    if (widget.orderId == null) {
-      Navigator.of(context).maybePop();
-      return;
+  @override
+  void initState() {
+    super.initState();
+    _reloadOrder();
+  }
+
+  Future<void> _reloadOrder() async {
+    final id = widget.orderId;
+    if (id == null) return;
+    try {
+      final o = await _repo.orderDetail(id);
+      if (!mounted) return;
+      setState(() => _order = o);
+    } catch (_) {
+      // Panier momentanément illisible : la saisie continue malgré tout.
     }
-    setState(() => _adding = true);
-    final lines = [
-      for (final p in _products)
-        if ((_qty[p.id] ?? 0) > 0)
-          (
-            productId: p.id,
-            name: p.name,
-            price: p.price,
-            image: p.imageUrl,
-            qty: _qty[p.id]!,
-          ),
-    ];
-    final err = await ServerRepo.instance.addItemsToOrder(
-      widget.orderId!,
-      lines,
+  }
+
+  /// Quantité affichée pour ce produit (articles refusés exclus).
+  int _qtyOf(String productId) =>
+      _order?.items
+          .where((i) => i.productId == productId && !i.isRejected)
+          .fold<int>(0, (s, i) => s + i.qty) ??
+      0;
+
+  /// Applique une quantité au produit : affichage immédiat, écriture derrière.
+  Future<void> _setQty(MenuItem p, int qty) async {
+    final id = widget.orderId;
+    final order = _order;
+    if (id == null || order == null) return;
+    final next = qty < 0 ? 0 : qty;
+
+    // 1. L'écran répond tout de suite.
+    final lines = order.items.where((i) => i.productId != p.id).toList();
+    if (next > 0) {
+      lines.add(
+        OrderItem(
+          productId: p.id,
+          name: p.name,
+          qty: next,
+          price: p.price,
+          image: p.imageUrl ?? '',
+          dinerName: 'client_anonyme',
+        ),
+      );
+    }
+    setState(() => _order = order.copyWithItems(lines));
+
+    // 2. L'écriture suit. La quantité envoyée est ABSOLUE : deux appuis
+    //    rapides ne peuvent ni se dédoubler ni s'inverser.
+    final err = await _repo.setOrderItemQty(
+      id,
+      productId: p.id,
+      qty: next,
+      name: p.name,
+      price: p.price,
+      image: p.imageUrl,
     );
-    if (!mounted) return;
-    setState(() => _adding = false);
+    if (!mounted || err == null) return;
+
+    // 3. Refusée : on revient à l'état réel plutôt que d'afficher un panier
+    //    qui n'existe pas.
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text(
-          err == null
-              ? '$_count produit(s) ajouté(s) à la commande'
-              : 'Ajout impossible : $err',
-        ),
+        content: Text('Modification impossible : $err'),
+        backgroundColor: AppColors.danger,
+        behavior: SnackBarBehavior.floating,
       ),
     );
-    if (err == null) Navigator.of(context).maybePop();
+    await _reloadOrder();
+  }
+
+  /// Confirme la commande depuis la liste des produits.
+  ///
+  /// Rien à enregistrer au préalable : chaque + et chaque − est déjà écrit en
+  /// base au moment de l'appui.
+  Future<void> _confirm() async {
+    if (_confirming) return;
+    final id = widget.orderId;
+    if (id == null) return;
+    final messenger = ScaffoldMessenger.of(context);
+    final navigator = Navigator.of(context);
+
+    final order = _order;
+    if (order == null || order.itemCount == 0) {
+      messenger.showSnackBar(
+        const SnackBar(
+          content: Text('Ajoutez au moins un produit avant de confirmer'),
+          backgroundColor: AppColors.danger,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+      return;
+    }
+
+    setState(() => _confirming = true);
+    try {
+      if (order.status == OrderStatus.pendingConfirmation) {
+        await _repo.advanceOrder(id, OrderStatus.confirmed);
+      }
+      if (!mounted) return;
+      setState(() => _confirming = false);
+      // `confirmed` remonte à l'écran des catégories, qui se referme à son
+      // tour : le serveur retrouve la table, pas le menu.
+      navigator.pop('confirmed');
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            'Commande confirmée · ${order.itemCount} article'
+            '${order.itemCount > 1 ? 's' : ''} — envoyée en cuisine',
+          ),
+          backgroundColor: AppColors.success,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _confirming = false);
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text('Confirmation impossible : $e'),
+          backgroundColor: AppColors.danger,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    }
   }
 
   @override
@@ -194,7 +417,7 @@ class _MenuProductsScreenState extends State<MenuProductsScreen> {
           ),
           Expanded(
             child: FutureBuilder<List<MenuItem>>(
-              future: ServerRepo.instance.menuProducts(widget.category.id),
+              future: _productsFuture,
               builder: (context, snap) {
                 if (snap.connectionState == ConnectionState.waiting) {
                   return const Center(
@@ -219,45 +442,19 @@ class _MenuProductsScreenState extends State<MenuProductsScreen> {
               },
             ),
           ),
-          if (_count > 0)
-            Padding(
-              padding: EdgeInsets.fromLTRB(
-                24,
-                0,
-                24,
-                MediaQuery.of(context).padding.bottom + 16,
+          // Barre basse : panier + confirmation, comme sur les catégories.
+          // Plus de bouton « Ajouter » : chaque + est déjà écrit au panier.
+          if (widget.orderId != null)
+            OrderActionBar(
+              order: _order,
+              confirming: _confirming,
+              onCart: () => showOrderCart(
+                context,
+                order: _order,
+                tableLabel: widget.tableLabel,
+                onConfirm: _confirm,
               ),
-              child: Material(
-                color: AppColors.brand,
-                borderRadius: BorderRadius.circular(18),
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(18),
-                  onTap: _submit,
-                  child: SizedBox(
-                    height: 56,
-                    width: double.infinity,
-                    child: Center(
-                      child: _adding
-                          ? const SizedBox(
-                              width: 22,
-                              height: 22,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2.4,
-                                color: Colors.white,
-                              ),
-                            )
-                          : Text(
-                              'Ajouter $_count produit${_count > 1 ? 's' : ''} · \$${_total.toStringAsFixed(2)}',
-                              style: const TextStyle(
-                                fontSize: 16,
-                                fontWeight: FontWeight.w700,
-                                color: Colors.white,
-                              ),
-                            ),
-                    ),
-                  ),
-                ),
-              ),
+              onConfirm: _confirm,
             ),
         ],
       ),
@@ -268,12 +465,17 @@ class _MenuProductsScreenState extends State<MenuProductsScreen> {
       label.startsWith('T') ? 'Table ${label.substring(1)}' : 'Table $label';
 
   Widget _productRow(MenuItem p) {
-    final qty = _qty[p.id] ?? 0;
+    final qty = _qtyOf(p.id);
     return Container(
       padding: const EdgeInsets.all(11),
       decoration: BoxDecoration(
         color: AppColors.surface,
         borderRadius: BorderRadius.circular(18),
+        // Liseré sur les produits retenus : d'un coup d'œil, le serveur voit
+        // ce qu'il a déjà pris dans la catégorie, sans relire les quantités.
+        border: qty == 0
+            ? null
+            : Border.all(color: AppColors.brand, width: 1.4),
       ),
       child: Row(
         children: [
@@ -310,17 +512,15 @@ class _MenuProductsScreenState extends State<MenuProductsScreen> {
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
               Text(
-                '\$${p.price.toStringAsFixed(2)}',
+                '${p.price.toStringAsFixed(2)} DT',
                 style: const TextStyle(
                   fontSize: 13,
                   fontWeight: FontWeight.w700,
                   color: AppColors.textPrimary,
                 ),
               ),
-              const SizedBox(height: 6),
-              qty == 0
-                  ? _plusButton(() => setState(() => _qty[p.id] = 1))
-                  : _stepper(p, qty),
+              const SizedBox(height: 8),
+              qty == 0 ? _plusButton(() => _setQty(p, 1)) : _stepper(p, qty),
             ],
           ),
         ],
@@ -328,58 +528,404 @@ class _MenuProductsScreenState extends State<MenuProductsScreen> {
     );
   }
 
-  Widget _plusButton(VoidCallback onTap) => InkWell(
-    borderRadius: BorderRadius.circular(9),
-    onTap: onTap,
-    child: Container(
-      width: 28,
-      height: 28,
-      decoration: BoxDecoration(
-        color: AppColors.brand,
-        borderRadius: BorderRadius.circular(9),
+  /// Premier appui : un gros carré « + ».
+  ///
+  /// 46 px, comme la cible tactile recommandée : le serveur saisit debout, le
+  /// téléphone dans une main, souvent en marchant. Les 28 px précédents se
+  /// rataient une fois sur trois — et rater ici, c'est saisir le mauvais plat.
+  Widget _plusButton(VoidCallback onTap) => Material(
+    color: AppColors.brand,
+    borderRadius: BorderRadius.circular(14),
+    child: InkWell(
+      borderRadius: BorderRadius.circular(14),
+      onTap: onTap,
+      child: const SizedBox(
+        width: 46,
+        height: 46,
+        child: Icon(Icons.add, size: 24, color: Colors.white),
       ),
-      child: const Icon(Icons.add, size: 15, color: Colors.white),
     ),
   );
 
-  Widget _stepper(MenuItem p, int qty) => Row(
-    children: [
-      _miniBtn(Icons.remove, () {
-        setState(() {
-          final n = qty - 1;
-          if (n <= 0) {
-            _qty.remove(p.id);
-          } else {
-            _qty[p.id] = n;
-          }
-        });
-      }),
-      Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 8),
-        child: Text(
-          '$qty',
-          style: const TextStyle(
-            fontSize: 14,
-            fontWeight: FontWeight.w700,
-            color: AppColors.textPrimary,
+  /// Sélection en cours : − quantité + dans une même pastille.
+  Widget _stepper(MenuItem p, int qty) => Container(
+    decoration: BoxDecoration(
+      color: AppColors.tint(AppColors.brand, 0.14),
+      borderRadius: BorderRadius.circular(14),
+    ),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        // À 1, le « − » porte une CORBEILLE : retirer le produit et
+        // descendre à zéro ne sont pas le même geste dans la tête du serveur.
+        _stepBtn(
+          qty == 1 ? Icons.delete_outline : Icons.remove,
+          () => _setQty(p, qty - 1),
+        ),
+        SizedBox(
+          width: 34,
+          child: Text(
+            '$qty',
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              fontSize: 17,
+              fontWeight: FontWeight.w800,
+              color: AppColors.textPrimary,
+            ),
           ),
         ),
-      ),
-      _miniBtn(Icons.add, () => setState(() => _qty[p.id] = qty + 1)),
-    ],
+        _stepBtn(Icons.add, () => _setQty(p, qty + 1)),
+      ],
+    ),
   );
 
-  Widget _miniBtn(IconData icon, VoidCallback onTap) => InkWell(
-    borderRadius: BorderRadius.circular(8),
-    onTap: onTap,
-    child: Container(
-      width: 26,
-      height: 26,
-      decoration: BoxDecoration(
-        color: AppColors.brand,
-        borderRadius: BorderRadius.circular(8),
+  Widget _stepBtn(IconData icon, VoidCallback onTap) => Material(
+    color: AppColors.brand,
+    borderRadius: BorderRadius.circular(14),
+    child: InkWell(
+      borderRadius: BorderRadius.circular(14),
+      onTap: onTap,
+      child: SizedBox(
+        width: 46,
+        height: 46,
+        child: Icon(icon, size: 21, color: Colors.white),
       ),
-      child: Icon(icon, size: 14, color: Colors.white),
     ),
+  );
+}
+
+String _tableTitleOf(String label) =>
+    label.startsWith('T') ? 'Table ${label.substring(1)}' : 'Table $label';
+
+/// Barre basse commune aux DEUX écrans de saisie (catégories et produits) :
+/// le panier de la commande en cours et le bouton qui la confirme.
+///
+/// Elle reste à l'écran en permanence. Le serveur est debout à la table : il
+/// doit voir ce qu'il a déjà saisi et pouvoir clore la commande sans chercher
+/// par quel écran ressortir.
+class OrderActionBar extends StatelessWidget {
+  /// Commande telle qu'enregistrée en base (`null` tant qu'elle n'est pas lue).
+  final Order? order;
+  final bool confirming;
+  final VoidCallback onCart;
+  final VoidCallback onConfirm;
+
+  /// Action propre à l'écran, posée AU-DESSUS (ex. « Ajouter 3 produits »).
+  final Widget? top;
+
+  const OrderActionBar({
+    super.key,
+    required this.order,
+    required this.confirming,
+    required this.onCart,
+    required this.onConfirm,
+    this.top,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final count = order?.itemCount ?? 0;
+    final total = order?.subtotal ?? 0;
+    return Container(
+      padding: EdgeInsets.fromLTRB(
+        20,
+        14,
+        20,
+        MediaQuery.of(context).padding.bottom + 14,
+      ),
+      decoration: const BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (top != null)
+            Padding(padding: const EdgeInsets.only(bottom: 10), child: top),
+          Row(
+            children: [
+              // PANIER — toujours visible, même vide : c'est le seul repère de
+              // ce qui a déjà été enregistré sur cette commande.
+              Material(
+                color: AppColors.tint(AppColors.brand, 0.14),
+                borderRadius: BorderRadius.circular(16),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(16),
+                  onTap: onCart,
+                  child: SizedBox(
+                    height: 56,
+                    width: 66,
+                    child: Stack(
+                      alignment: Alignment.center,
+                      children: [
+                        const Icon(
+                          Icons.shopping_basket_outlined,
+                          size: 22,
+                          color: AppColors.brand,
+                        ),
+                        if (count > 0)
+                          Positioned(
+                            top: 10,
+                            right: 12,
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 5,
+                                vertical: 1,
+                              ),
+                              decoration: BoxDecoration(
+                                color: AppColors.brand,
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: Text(
+                                '$count',
+                                style: const TextStyle(
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.w800,
+                                  color: Colors.white,
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Material(
+                  // Atténué tant que rien n'est saisi : confirmer une commande
+                  // vide enverrait un ticket sans article en cuisine.
+                  color: count == 0
+                      ? AppColors.tint(AppColors.success, 0.25)
+                      : AppColors.success,
+                  borderRadius: BorderRadius.circular(16),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(16),
+                    onTap: onConfirm,
+                    child: SizedBox(
+                      height: 56,
+                      child: Center(
+                        child: confirming
+                            ? const SizedBox(
+                                width: 22,
+                                height: 22,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2.4,
+                                  color: Colors.white,
+                                ),
+                              )
+                            : Text(
+                                count == 0
+                                    ? 'Confirmer la commande'
+                                    : 'Confirmer · ${total.toStringAsFixed(2)} DT',
+                                style: const TextStyle(
+                                  fontSize: 15.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: Colors.white,
+                                ),
+                              ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Pop-up du panier : les produits DÉJÀ enregistrés sur la commande.
+void showOrderCart(
+  BuildContext context, {
+  required Order? order,
+  required String tableLabel,
+
+  /// Confirmation proposée DEPUIS le panier : c'est là que le serveur relit
+  /// la commande, donc là qu'il décide de l'envoyer.
+  VoidCallback? onConfirm,
+}) {
+  showModalBottomSheet<void>(
+    context: context,
+    backgroundColor: AppColors.surface,
+    isScrollControlled: true,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
+    ),
+    builder: (sheet) {
+      final items = order?.items.where((i) => !i.isRejected).toList() ?? [];
+      final count = order?.itemCount ?? 0;
+      final total = order?.subtotal ?? 0;
+      return SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(22, 14, 22, 18),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Center(
+                child: Container(
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: AppColors.textMuted.withValues(alpha: .35),
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+              Text(
+                tableLabel.isEmpty
+                    ? 'Commande en cours'
+                    : 'Commande · ${_tableTitleOf(tableLabel)}',
+                style: const TextStyle(
+                  fontSize: 17,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.textPrimary,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                items.isEmpty
+                    ? 'Aucun produit pour le moment'
+                    : '$count article${count > 1 ? 's' : ''} '
+                          'enregistré${count > 1 ? 's' : ''}',
+                style: const TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w500,
+                  color: AppColors.textMuted,
+                ),
+              ),
+              const SizedBox(height: 14),
+              if (items.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 22),
+                  child: Text(
+                    'Ajoutez les produits demandés par le client : ils '
+                    'apparaîtront ici au fur et à mesure.',
+                    style: TextStyle(
+                      fontSize: 13,
+                      height: 1.5,
+                      color: AppColors.textMuted,
+                    ),
+                  ),
+                )
+              else
+                ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxHeight: MediaQuery.of(sheet).size.height * .45,
+                  ),
+                  child: ListView.separated(
+                    shrinkWrap: true,
+                    padding: EdgeInsets.zero,
+                    itemCount: items.length,
+                    separatorBuilder: (_, _) => const SizedBox(height: 10),
+                    itemBuilder: (_, i) => _cartLine(items[i]),
+                  ),
+                ),
+              if (items.isNotEmpty) ...[
+                const SizedBox(height: 14),
+                Row(
+                  children: [
+                    const Text(
+                      'Total',
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.textMuted,
+                      ),
+                    ),
+                    const Spacer(),
+                    Text(
+                      '${total.toStringAsFixed(2)} DT',
+                      style: const TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.brand,
+                      ),
+                    ),
+                  ],
+                ),
+                if (onConfirm != null) ...[
+                  const SizedBox(height: 16),
+                  Material(
+                    color: AppColors.success,
+                    borderRadius: BorderRadius.circular(16),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(16),
+                      onTap: () {
+                        // Le panier se referme AVANT de confirmer : sinon la
+                        // feuille resterait ouverte par-dessus l'écran suivant.
+                        Navigator.of(sheet).pop();
+                        onConfirm();
+                      },
+                      child: const SizedBox(
+                        height: 54,
+                        width: double.infinity,
+                        child: Center(
+                          child: Text(
+                            'Confirmer la commande',
+                            style: TextStyle(
+                              fontSize: 15.5,
+                              fontWeight: FontWeight.w700,
+                              color: Colors.white,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ],
+          ),
+        ),
+      );
+    },
+  );
+}
+
+Widget _cartLine(OrderItem it) {
+  return Row(
+    children: [
+      AppImage(it.image, width: 42, height: 42, radius: 11),
+      const SizedBox(width: 11),
+      Expanded(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              it.name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 13.5,
+                fontWeight: FontWeight.w600,
+                color: AppColors.textPrimary,
+              ),
+            ),
+            Text(
+              '${it.qty} × ${it.price.toStringAsFixed(2)} DT',
+              style: const TextStyle(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w500,
+                color: AppColors.textMuted,
+              ),
+            ),
+          ],
+        ),
+      ),
+      Text(
+        '${it.total.toStringAsFixed(2)} DT',
+        style: const TextStyle(
+          fontSize: 13.5,
+          fontWeight: FontWeight.w700,
+          color: AppColors.textPrimary,
+        ),
+      ),
+    ],
   );
 }

@@ -6,7 +6,7 @@ import Link from "next/link";
 import { colors } from "@/lib/theme";
 import { price } from "@/lib/format";
 import { setItemQty, removeItem, submitSelection, callServer, cancelOrder } from "@/lib/order-actions";
-import type { CartLine, CartStatus } from "@/data/cart";
+import type { CartLine, CartServer, CartStatus } from "@/data/cart";
 import StatusBar from "@/components/device/StatusBar";
 import BottomNav from "@/components/navigation/BottomNav";
 import Icon from "@/components/ui/Icon";
@@ -43,7 +43,7 @@ const STEP_STYLE: Record<
   served: {
     bg: "#E7F6EC",
     dot: "#1F8A5B",
-    title: "Servie — bon appétit !",
+    title: "Prête — bon appétit !",
     sub: "Réglez quand vous le souhaitez, depuis cette page.",
   },
 };
@@ -66,6 +66,8 @@ export default function CartView({
   paymentStatus = "unpaid",
   hasPendingPayment = false,
   items,
+  tableLabel = "",
+  server = null,
   logo,
   avatar,
   googleMapsUrl = null,
@@ -78,6 +80,10 @@ export default function CartView({
   paymentStatus?: string;
   hasPendingPayment?: boolean;
   items: CartLine[];
+  /** Numéro de table, sans le « T » — celui du chevalet posé devant le client. */
+  tableLabel?: string;
+  /** Serveur assigné à la commande, connu dès qu'il l'a confirmée. */
+  server?: CartServer | null;
   logo: string;
   avatar: string;
   /** Liens publics du restaurant — proposés dans le pop-up d'avis. */
@@ -271,6 +277,32 @@ export default function CartView({
                   ? "Le serveur confirme l'encaissement pour clôturer votre table."
                   : STEP_STYLE[status].sub}
               </div>
+              {/* QUI s'occupe de moi, et à QUELLE table je suis assis — les
+                  deux questions que se pose un client qui attend. Le serveur
+                  n'est connu qu'à partir de la confirmation ; avant, seule la
+                  table s'affiche. */}
+              {(tableLabel || server) && (
+                <div style={{ display: "flex", alignItems: "center", gap: 9, flexWrap: "wrap", marginTop: 10 }}>
+                  {tableLabel && (
+                    <span style={{ display: "inline-flex", alignItems: "center", gap: 6, height: 30, padding: "0 11px", borderRadius: 15, background: "rgba(255,255,255,.75)", font: "700 12px var(--font)", color: colors.ink }}>
+                      <Icon name="utensils" size={13} color={colors.inkMute} strokeWidth={2} />
+                      Table {tableLabel}
+                    </span>
+                  )}
+                  {server && (
+                    <span style={{ display: "inline-flex", alignItems: "center", gap: 7, height: 30, padding: "0 12px 0 3px", borderRadius: 15, background: "rgba(255,255,255,.75)" }}>
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={server.avatar}
+                        alt=""
+                        style={{ width: 24, height: 24, borderRadius: "50%", objectFit: "cover", flex: "none" }}
+                      />
+                      <span style={{ font: "600 12px var(--font)", color: colors.ink }}>{server.name}</span>
+                    </span>
+                  )}
+                </div>
+              )}
+
               {status === "pending_confirmation" && (
                 /* Le suivi d'état a de la valeur maintenant : on propose le
                    push ici, sur un geste du client. */
@@ -519,9 +551,13 @@ export default function CartView({
 }
 
 /**
- * Feuille de confirmation d'annulation. Le motif est obligatoire : c'est lui
- * qui rend l'annulation exploitable côté restaurant (et il fait réfléchir une
- * seconde avant de valider).
+ * Feuille de confirmation d'annulation.
+ *
+ * Le motif alimente `orders.cancel_reason`, exploité par le back-office — mais
+ * il n'est PAS bloquant : un client pressé, ou qui ne se reconnaît dans aucune
+ * des propositions, se retrouvait devant un bouton grisé sans comprendre ce
+ * qu'on attendait de lui. À défaut de choix, l'annulation est enregistrée en
+ * « Autre raison ».
  */
 function CancelSheet({
   late,
@@ -535,6 +571,8 @@ function CancelSheet({
   onConfirm: (reason: string) => void;
 }) {
   const [reason, setReason] = useState<string | null>(null);
+  // Motif par défaut : le dernier de la liste, volontairement générique.
+  const FALLBACK = CANCEL_REASONS[CANCEL_REASONS.length - 1];
 
   return (
     <div
@@ -577,18 +615,24 @@ function CancelSheet({
           ))}
         </div>
 
+        {!reason && (
+          <div style={{ font: "500 11.5px/1.5 var(--font)", color: colors.inkMute, marginTop: 10 }}>
+            Sans précision, l&apos;annulation sera enregistrée en «&nbsp;{FALLBACK}&nbsp;».
+          </div>
+        )}
+
         <div style={{ marginTop: 16, display: "flex", flexDirection: "column", gap: 10 }}>
           <button
             type="button"
-            onClick={() => reason && onConfirm(reason)}
-            disabled={!reason || pending}
+            onClick={() => onConfirm(reason ?? FALLBACK)}
+            disabled={pending}
             style={{
               height: 52,
               borderRadius: 26,
               background: "#C0453F",
               color: "#fff",
               font: "700 15px var(--font)",
-              opacity: !reason || pending ? 0.5 : 1,
+              opacity: pending ? 0.5 : 1,
             }}
           >
             {pending ? "Annulation…" : "Confirmer l'annulation"}

@@ -90,7 +90,7 @@ export async function settleCashOrder(formData: FormData): Promise<void> {
     .maybeSingle();
   if (!order) throw new Error("Commande introuvable.");
   if (order.status !== "served")
-    throw new Error("Seule une commande servie peut être encaissée.");
+    throw new Error("Seule une commande prête peut être encaissée.");
 
   const paid = ((order.payments ?? []) as { amount: number | string; state: string }[])
     .filter((p) => p.state === "succeeded")

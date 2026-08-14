@@ -37,10 +37,20 @@ export interface CartLine {
   itemStatus: "accepted" | "pending" | "rejected";
 }
 
+/** Le serveur en charge de la table, tel que présenté au client. */
+export interface CartServer {
+  name: string;
+  avatar: string;
+}
+
 export interface Cart {
   orderId: string;
   status: CartStatus;
   orderNumber: number | null;
+  /** Numéro de table (« T6 » → « 6 »), vide si la commande n'en a pas. */
+  tableLabel: string;
+  /** Serveur assigné — `null` tant que personne n'a confirmé la commande. */
+  server: CartServer | null;
   /** unpaid / partial / paid — `paid` = réglé, en attente de clôture serveur. */
   paymentStatus: string;
   /** Un règlement en espèces a été demandé : le serveur vient encaisser. */
@@ -65,7 +75,13 @@ export async function getCart(): Promise<Cart | null> {
 
   const { data: order } = await supabase
     .from("orders")
-    .select("id, status, order_number, payment_status")
+    // `tables` et `servers` en jointure : le client veut savoir À QUELLE TABLE
+    // il est assis et QUI s'occupe de lui — les deux questions qu'on se pose en
+    // attendant. Chaîne écrite d'un seul tenant : concaténée, elle ne serait
+    // plus une littérale et l'inférence de types de supabase-js décroche.
+    .select(
+      "id, status, order_number, payment_status, tables ( label ), servers ( profiles ( full_name, avatar_url ) )",
+    )
     .eq("created_by", user.id)
     .in("status", [
       "selection",
@@ -109,10 +125,25 @@ export async function getCart(): Promise<Cart | null> {
       }),
   ]);
 
+  // Les jointures PostgREST arrivent en `unknown` : on les relit une fois,
+  // proprement, plutôt que d'éparpiller des conversions dans le rendu.
+  const joined = order as unknown as {
+    tables: { label: string | null } | null;
+    servers: { profiles: { full_name: string | null; avatar_url: string | null } | null } | null;
+  };
+  const serverProfile = joined.servers?.profiles ?? null;
+
   return {
     orderId: order.id,
     status: order.status as CartStatus,
     orderNumber: order.order_number,
+    tableLabel: (joined.tables?.label ?? "").replace(/^T/i, ""),
+    server: serverProfile?.full_name
+      ? {
+          name: serverProfile.full_name,
+          avatar: toWebp(serverProfile.avatar_url ?? IMG.avatarMan),
+        }
+      : null,
     paymentStatus: (order.payment_status as string) ?? "unpaid",
     hasPendingPayment: !!pendingPayment,
     lines: ((items ?? []) as unknown as CartItemRow[]).map((row) => ({

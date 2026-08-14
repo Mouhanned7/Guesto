@@ -104,7 +104,7 @@ export default async function DashboardPage({
           <div style={{ display: "flex", flexDirection: "column", gap: 13, marginTop: 16 }}>
             {stats.perServer.length === 0 && (
               <div style={{ font: "500 13px var(--font)", color: "#9A9299", padding: "12px 0" }}>
-                Aucune commande servie aujourd&apos;hui.
+                Aucune commande prête aujourd&apos;hui.
               </div>
             )}
             {stats.perServer.map((s) => (

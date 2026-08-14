@@ -56,6 +56,20 @@ button {
   background: none;
 }
 
+/* `<details>` sert de panneau repliable sans JavaScript (filtres du journal des
+   commandes). Deux règles suffisent à retirer le triangle par défaut : Safari
+   ne connaît que `::-webkit-details-marker`, les autres `list-style`. */
+summary {
+  list-style: none;
+}
+summary::-webkit-details-marker {
+  display: none;
+}
+/* La flèche du bouton pivote à l'ouverture — elle indique l'état du panneau. */
+details[open] > summary [aria-hidden="true"] {
+  transform: rotate(180deg);
+}
+
 input,
 textarea {
   font-family: inherit;
@@ -77,6 +91,83 @@ img {
 }
 .noscroll {
   scrollbar-width: none;
+}
+
+/* =====================================================================
+   App Client sur GRAND ÉCRAN (tablette de salle, borne)
+   ---------------------------------------------------------------------
+   Les seuils sont des `@container`, pas des `@media` : la référence est la
+   largeur de la COQUE (`PhoneFrame`), pas celle de la fenêtre. Sur un
+   ordinateur, l'app est présentée dans un cadre de 420 px au milieu d'un
+   écran de 1900 px — une media query y verrait « très large » et étalerait
+   quatre colonnes dans une colonne de téléphone.
+
+   Sur tablette, la coque occupe tout l'écran : les seuils correspondent
+   alors bien à la taille réelle d'affichage.
+   ===================================================================== */
+
+/* Grille de plats d'une catégorie. `--dish-h` pilote la hauteur des cartes,
+   lue par DishCard — une carte plus large a besoin d'être plus haute, sinon
+   la photo se réduit à une bande. */
+.dish-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 14px;
+  --dish-h: 158px;
+}
+
+@container app (min-width: 560px) {
+  .dish-grid {
+    grid-template-columns: repeat(3, 1fr);
+    gap: 16px;
+    --dish-h: 210px;
+  }
+}
+
+@container app (min-width: 900px) {
+  .dish-grid {
+    grid-template-columns: repeat(4, 1fr);
+    gap: 18px;
+    --dish-h: 240px;
+  }
+}
+
+/* Tuiles de catégories de l'accueil. */
+.category-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 14px;
+}
+
+@container app (min-width: 560px) {
+  .category-grid {
+    grid-template-columns: repeat(4, 1fr);
+    gap: 16px;
+  }
+}
+
+@container app (min-width: 900px) {
+  .category-grid {
+    grid-template-columns: repeat(6, 1fr);
+  }
+}
+
+/* Héros de la fiche produit : la photo doit rester la première chose vue,
+   même quand l'écran est deux fois plus large. */
+.product-hero {
+  height: 430px;
+}
+
+@container app (min-width: 560px) {
+  .product-hero {
+    height: 520px;
+  }
+}
+
+@container app (min-width: 900px) {
+  .product-hero {
+    height: 600px;
+  }
 }
 
 /* =====================================================================

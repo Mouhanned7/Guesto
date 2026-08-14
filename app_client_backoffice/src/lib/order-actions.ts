@@ -354,7 +354,32 @@ export async function cancelOrder(orderId: string, reason?: string): Promise<Act
     return { error: "Annulation impossible — appelez votre serveur." };
   }
 
+  // ---- Purge des paniers résiduels ---------------------------------------
+  //
+  // `getCart()` renvoie la commande OUVERTE la plus récente du client, sans
+  // distinguer la table. Un client qui a laissé une sélection en cours lors
+  // d'un passage précédent (autre table, visite d'hier) la voyait ressurgir
+  // aussitôt son annulation confirmée : il annulait, et « sa » commande
+  // réapparaissait avec d'autres plats.
+  //
+  // On ne touche QUE les `selection` : ce sont des paniers que personne n'a
+  // encore vus. Une commande déjà envoyée ailleurs reste intacte — elle
+  // appartient au service en cours d'une autre table.
+  await supabase
+    .from("orders")
+    .update({
+      status: "cancelled",
+      cancelled_by: user.id,
+      cancel_reason: "Panier abandonné",
+    })
+    .eq("created_by", user.id)
+    .eq("status", "selection")
+    .neq("id", orderId);
+
   revalidatePath("/panier");
+  // Le menu porte le compteur du panier : sans ça, la pastille garde le
+  // nombre d'articles d'une commande qui n'existe plus.
+  revalidatePath("/menu");
   revalidatePath("/admin/tables");
   return {};
 }

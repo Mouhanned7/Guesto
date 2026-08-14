@@ -10,7 +10,7 @@ export const ORDER_STATUS_COLORS: Record<OrderStatus, { bg: string; fg: string; 
   "en attente": { bg: "#FDF0E3", fg: "#C7841E", dot: "#C7841E" },
   "confirmée": { bg: "#FCEAE2", fg: "#F4682E", dot: "#F4682E" },
   "en préparation": { bg: "#EAF1FE", fg: "#4285F4", dot: "#4285F4" },
-  "servie": { bg: "#E7F6EC", fg: "#1F9D5B", dot: "#1F9D5B" },
+  "prête": { bg: "#E7F6EC", fg: "#1F9D5B", dot: "#1F9D5B" },
   "payée": { bg: "#E7F6EC", fg: "#1F9D5B", dot: "#1F9D5B" },
   "annulée": { bg: "#FDECEC", fg: "#D64545", dot: "#D64545" },
 };
@@ -144,7 +144,7 @@ export default function OrderPanel({ detail, closeHref }: { detail: AdminOrderDe
             <form action={advanceOrder}>
               <input type="hidden" name="id" value={detail.id} />
               <input type="hidden" name="next" value="served" />
-              <SubmitButton pendingLabel="…" style={{ ...actionBtn, background: colors.success, color: "#fff" }}>Marquer servie</SubmitButton>
+              <SubmitButton pendingLabel="…" style={{ ...actionBtn, background: colors.success, color: "#fff" }}>Marquer prête</SubmitButton>
             </form>
           )}
           {detail.statusRaw === "served" && (
@@ -169,7 +169,8 @@ export default function OrderPanel({ detail, closeHref }: { detail: AdminOrderDe
                 pendingLabel="Annulation…"
                 confirmTitle="Annuler cette commande ?"
                 confirm="Le client et le serveur en sont informés. Si la cuisine a déjà commencé, prévenez-la également."
-                confirmLabel="Annuler la commande"
+                confirmLabel="Oui, annuler"
+                abortLabel="Retour"
                 style={{ ...actionBtn, background: "#fff", color: colors.danger, border: `1px solid ${colors.danger}44` }}
               >
                 Annuler la commande

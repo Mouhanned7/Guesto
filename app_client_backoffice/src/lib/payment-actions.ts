@@ -37,7 +37,7 @@ export async function recordPayment(provider: PaymentProvider, amount: number): 
       error:
         order.status === "paid"
           ? "Cette commande est déjà réglée."
-          : "Le paiement s'ouvre une fois votre commande servie.",
+          : "Le paiement s'ouvre une fois votre commande prête.",
     };
   }
 

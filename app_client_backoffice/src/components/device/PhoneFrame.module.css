@@ -24,6 +24,12 @@
   right: env(safe-area-inset-right, 0px);
   overflow: hidden;
   background: #fff;
+  /* Référence des @container des écrans client (globals.css) : ils réagissent
+     à la largeur de CETTE coque, pas à celle de la fenêtre. Sur ordinateur,
+     l'app tient dans un cadre de 420 px au milieu d'un écran de 1900 px —
+     une media query y verrait « très large » et étalerait quatre colonnes
+     dans une colonne de téléphone. */
+  container: app / inline-size;
 }
 
 /* ── Coque de présentation : ORDINATEUR uniquement ──────────────────────────

@@ -77,7 +77,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
                         children: [
                           _chip('Toutes', 0),
                           const SizedBox(width: 8),
-                          _chip('Servies', 1),
+                          _chip('Prêtes', 1),
                           const SizedBox(width: 8),
                           _chip('En cours', 2),
                           const SizedBox(width: 8),
@@ -124,7 +124,9 @@ class _HistoryScreenState extends State<HistoryScreen> {
                     : RefreshIndicator(
                         color: AppColors.brand,
                         onRefresh: () async {
-                          setState(() => _future = _repo.fetchOrders());
+                          setState(() {
+                            _future = _repo.fetchOrders();
+                          });
                           await _future;
                         },
                         child: ListView(
@@ -140,9 +142,11 @@ class _HistoryScreenState extends State<HistoryScreen> {
                               const SizedBox(height: 7),
                             ],
                             if (earlier.isNotEmpty) ...[
-                              _sectionLabel(_day == null
-                                  ? 'PLUS TÔT'
-                                  : _dateLabel(_day!).toUpperCase()),
+                              _sectionLabel(
+                                _day == null
+                                    ? 'PLUS TÔT'
+                                    : _dateLabel(_day!).toUpperCase(),
+                              ),
                               const SizedBox(height: 10),
                               for (final o in earlier) ...[
                                 _orderRow(o),
@@ -373,8 +377,18 @@ class _HistoryScreenState extends State<HistoryScreen> {
 
   static String _dateLabel(DateTime d) {
     const months = [
-      'janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin',
-      'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.',
+      'janv.',
+      'févr.',
+      'mars',
+      'avr.',
+      'mai',
+      'juin',
+      'juil.',
+      'août',
+      'sept.',
+      'oct.',
+      'nov.',
+      'déc.',
     ];
     return '${d.day} ${months[d.month - 1]}';
   }

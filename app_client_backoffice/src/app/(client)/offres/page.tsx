@@ -39,9 +39,15 @@ export default async function OffersPage() {
             <div style={{ font: "400 13px var(--font)", color: colors.inkMute, marginBottom: 16 }}>
               {offers.length} plat{offers.length > 1 ? "s" : ""} en promotion
             </div>
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14 }}>
+            <div className="dish-grid">
               {offers.map((p) => (
-                <DishCard key={p.slug} product={p} height={158} radius={20} favorite={favoriteIds.has(p.id)} />
+                <DishCard
+                  key={p.slug}
+                  product={p}
+                  height="var(--dish-h, 158px)"
+                  radius={20}
+                  favorite={favoriteIds.has(p.id)}
+                />
               ))}
             </div>
           </>

@@ -2,6 +2,7 @@
 
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { signOutEverywhereLocal } from "@/lib/sign-out";
 
 export type LoginState = { error?: string };
 
@@ -36,7 +37,6 @@ export async function login(_prev: LoginState, formData: FormData): Promise<Logi
 
 /** Déconnexion et retour à l'écran de connexion. */
 export async function logout(): Promise<void> {
-  const supabase = await createClient();
-  await supabase.auth.signOut();
+  await signOutEverywhereLocal();
   redirect("/admin/login");
 }

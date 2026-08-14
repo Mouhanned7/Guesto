@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' show PostgrestException;
 import 'package:app_serveur/data/server_repository.dart';
@@ -19,10 +21,37 @@ class _MessagesScreenState extends State<MessagesScreen> {
   late Future<List<ChatThread>> _future = _repo.chatThreads();
   int _filter = 0; // 0=toutes, 1=non lues, 2=tables
 
+  /// Temps réel : un message envoyé par un client pendant que le serveur a
+  /// l'écran ouvert doit apparaître seul. Sans cette écoute, la liste restait
+  /// celle du chargement initial jusqu'au prochain tirer-pour-rafraîchir.
+  StreamSubscription<List<Map<String, dynamic>>>? _feed;
+
+  @override
+  void initState() {
+    super.initState();
+    var first = true;
+    _feed = _repo.chatFeed().listen((_) {
+      // La première émission est l'état courant, déjà affiché.
+      if (first) {
+        first = false;
+        return;
+      }
+      if (mounted) _reload();
+    });
+  }
+
+  @override
+  void dispose() {
+    _feed?.cancel();
+    super.dispose();
+  }
+
   Future<void> _reload() async {
     _repo.clearCache();
     final next = _repo.chatThreads();
-    setState(() => _future = next);
+    setState(() {
+      _future = next;
+    });
     await next;
   }
 

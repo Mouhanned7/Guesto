@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:app_serveur/data/server_repository.dart';
 import 'package:app_serveur/data/session.dart';
@@ -8,6 +9,7 @@ import 'package:app_serveur/theme/app_colors.dart';
 import 'package:app_serveur/theme/app_theme.dart';
 import 'package:app_serveur/util/format.dart';
 import 'package:app_serveur/widgets/widgets.dart';
+import 'package:app_serveur/screens/orders/table_history_screen.dart';
 import 'cv_screen.dart';
 
 /// « Profil » — hub de compte du serveur connecté (données Supabase + logout).
@@ -20,7 +22,9 @@ class ProfileScreen extends StatefulWidget {
 
 class _ProfileScreenState extends State<ProfileScreen> {
   final _repo = ServerRepo.instance;
-  late final Future<(ServerProfile, List<Restaurant>)> _future = _load();
+  // Non `final` : changer la photo doit pouvoir relancer le chargement.
+  late Future<(ServerProfile, List<Restaurant>)> _future = _load();
+  bool _uploadingAvatar = false;
 
   Future<(ServerProfile, List<Restaurant>)> _load() async {
     final results = await Future.wait<dynamic>([
@@ -28,6 +32,52 @@ class _ProfileScreenState extends State<ProfileScreen> {
       _repo.linkedRestaurants(),
     ]);
     return (results[0] as ServerProfile, results[1] as List<Restaurant>);
+  }
+
+  /// Remplace la photo de profil.
+  ///
+  /// Par défaut, c'est le selfie de la vérification d'identité. Il prouve
+  /// l'identité, mais ne représente pas forcément bien le serveur auprès des
+  /// clients : il doit pouvoir le remplacer lui-même.
+  ///
+  /// `maxWidth`/`imageQuality` : la photo est redimensionnée AVANT l'envoi.
+  /// Un cliché brut de téléphone pèse plusieurs mégaoctets, pour un rendu
+  /// affiché à 78 px.
+  Future<void> _changeAvatar() async {
+    if (_uploadingAvatar) return;
+
+    final picked = await ImagePicker().pickImage(
+      source: ImageSource.gallery,
+      maxWidth: 800,
+      imageQuality: 85,
+    );
+    if (picked == null || !mounted) return;
+
+    setState(() => _uploadingAvatar = true);
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final bytes = await picked.readAsBytes();
+      final ext = picked.path.split('.').last.toLowerCase();
+      await _repo.updateMyAvatar(
+        bytes: bytes,
+        extension: ext == 'png' ? 'png' : 'jpg',
+      );
+      if (!mounted) return;
+      setState(() {
+        _uploadingAvatar = false;
+        _future = _load(); // recharge le profil avec la nouvelle URL
+      });
+      messenger.showSnackBar(const SnackBar(content: Text('Photo mise à jour')));
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _uploadingAvatar = false);
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text('Photo non enregistrée : $e'),
+          backgroundColor: AppColors.danger,
+        ),
+      );
+    }
   }
 
   Future<void> _logout() async {
@@ -119,6 +169,21 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         ),
                       ),
                       const SizedBox(height: 10),
+                      // L'écran d'une table ne montre que le service en cours :
+                      // c'est ici qu'on retrouve les tables déjà encaissées.
+                      _menuRow(
+                        context,
+                        Icons.history,
+                        'Historique des tables',
+                        AppColors.success,
+                        () => Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => const TableHistoryScreen(),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 10),
                       _menuRow(
                         context,
                         Icons.stars,
@@ -192,11 +257,59 @@ class _ProfileScreenState extends State<ProfileScreen> {
     return GradientHeader(
       child: Column(
         children: [
-          Avatar(
-            url: s.avatar,
-            name: s.name,
-            size: 78,
-            ringColor: Colors.white,
+          // Photo modifiable — la pastille appareil photo le signale, sinon
+          // rien n'indique qu'on peut la changer.
+          InkWell(
+            borderRadius: BorderRadius.circular(999),
+            onTap: _changeAvatar,
+            child: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                Avatar(
+                  url: s.avatar,
+                  name: s.name,
+                  size: 78,
+                  ringColor: Colors.white,
+                ),
+                if (_uploadingAvatar)
+                  const Positioned.fill(
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: Colors.black45,
+                      ),
+                      child: Center(
+                        child: SizedBox(
+                          width: 24,
+                          height: 24,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2.4,
+                            color: Colors.white,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                Positioned(
+                  right: -2,
+                  bottom: -2,
+                  child: Container(
+                    width: 26,
+                    height: 26,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: AppColors.brand,
+                      border: Border.all(color: Colors.white, width: 2),
+                    ),
+                    child: const Icon(
+                      Icons.photo_camera,
+                      size: 13,
+                      color: Colors.white,
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
           const SizedBox(height: 12),
           Text(s.name, style: AppText.h2.copyWith(color: Colors.white)),

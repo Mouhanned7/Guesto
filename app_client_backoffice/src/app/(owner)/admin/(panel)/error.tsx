@@ -31,13 +31,18 @@ export default function PanelError({
           >
             Réessayer
           </button>
-          <button
-            type="button"
-            onClick={() => logout()}
-            style={{ flex: 1, height: 48, border: "none", borderRadius: 14, background: colors.brand, color: "#fff", font: "600 15px var(--font)", cursor: "pointer" }}
-          >
-            Se déconnecter
-          </button>
+          {/* Un <form> et non un onClick : `logout()` se termine par une
+              redirection, dont le signal doit être remis au routeur. Appelée
+              depuis un gestionnaire de clic, elle finissait en promesse
+              rejetée — un « échec » de plus sur l'écran d'erreur. */}
+          <form action={logout} style={{ flex: 1, display: "flex" }}>
+            <button
+              type="submit"
+              style={{ flex: 1, height: 48, border: "none", borderRadius: 14, background: colors.brand, color: "#fff", font: "600 15px var(--font)", cursor: "pointer" }}
+            >
+              Se déconnecter
+            </button>
+          </form>
         </div>
       </div>
     </div>

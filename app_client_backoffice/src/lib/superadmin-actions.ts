@@ -3,6 +3,7 @@
 import { revalidatePath, updateTag } from "next/cache";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { signOutEverywhereLocal } from "@/lib/sign-out";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getAdminSession } from "@/lib/session";
 import { PLAN_PRICES } from "@/data/admin";
@@ -39,8 +40,7 @@ export async function superLogin(_prev: LoginState, formData: FormData): Promise
 }
 
 export async function superLogout(): Promise<void> {
-  const supabase = await createClient();
-  await supabase.auth.signOut();
+  await signOutEverywhereLocal();
   redirect("/superadmin/login");
 }
 
@@ -281,6 +281,53 @@ function humanizeAuthError(message: string): string {
     );
   }
   return `Opération refusée : ${message}`;
+}
+
+/**
+ * Change la photo de profil d'un serveur (équipe Guesto).
+ *
+ * Par défaut, la photo d'un serveur est le SELFIE de sa vérification
+ * d'identité (cf. supabase/server-avatar.sql). Cette action sert aux cas où ce
+ * selfie ne convient pas : cadrage raté, visage peu lisible, ou demande du
+ * serveur lui-même.
+ *
+ * Nécessite la policy « profils : admin met à jour » du même patch — sans
+ * elle, la RLS limite l'écriture de `profiles` à son propre compte.
+ */
+export async function updateServerAvatar(
+  _prev: AccountState,
+  formData: FormData,
+): Promise<AccountState> {
+  const supabase = await requireAdmin();
+
+  const userId = String(formData.get("userId") ?? "");
+  const file = formData.get("avatar");
+  if (!userId) return { error: "Compte introuvable." };
+  if (!(file instanceof File) || file.size === 0) return { error: "Choisissez une photo." };
+  if (file.size > 5 * 1024 * 1024) return { error: "Photo trop lourde (max 5 Mo)." };
+
+  const ext = (file.name.split(".").pop() || "jpg").toLowerCase();
+  // Horodaté : une URL stable serait servie depuis le cache du navigateur et
+  // l'ancienne photo resterait affichée après le remplacement.
+  const path = `${userId}/avatar-${Date.now()}.${ext}`;
+  const { error: upError } = await supabase.storage
+    .from("avatars")
+    .upload(path, file, { contentType: file.type || "image/jpeg", upsert: true });
+  if (upError) return { error: `Envoi de la photo impossible : ${upError.message}` };
+
+  const avatarUrl = supabase.storage.from("avatars").getPublicUrl(path).data.publicUrl;
+  const { error } = await supabase.from("profiles").update({ avatar_url: avatarUrl }).eq("id", userId);
+  if (error) {
+    return {
+      error: error.message.toLowerCase().includes("policy")
+        ? "Écriture refusée : exécutez supabase/server-avatar.sql (policy « profils : admin met à jour »)."
+        : `Enregistrement impossible : ${error.message}`,
+    };
+  }
+
+  revalidatePath("/superadmin/serveurs");
+  revalidatePath("/admin/serveurs");
+  return { ok: "Photo mise à jour." };
 }
 
 /** slug web à partir d'un nom (« Le Petit Tunis » → « le-petit-tunis »). */
@@ -564,7 +611,7 @@ const LOG_STATUS_FR: Record<string, string> = {
   pending_confirmation: "envoyée",
   confirmed: "confirmée",
   preparing: "en préparation",
-  served: "servie",
+  served: "prête",
   paid: "payée",
   cancelled: "annulée",
 };

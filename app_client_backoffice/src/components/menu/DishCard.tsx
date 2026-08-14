@@ -21,7 +21,9 @@ export default function DishCard({
 }: {
   product: Product;
   width?: number;
-  height?: number;
+  /** Nombre de pixels, ou toute valeur CSS (« var(--dish-h) ») pour une
+   *  hauteur pilotée par la grille selon la largeur de l'écran. */
+  height?: number | string;
   radius?: number;
   fixed?: boolean;
   /** État favori connu → cœur interactif persistant. Sinon cœur décoratif. */

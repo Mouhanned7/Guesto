@@ -58,7 +58,7 @@ export type OrderStatus =
   | "en attente"
   | "confirmée"
   | "en préparation"
-  | "servie"
+  | "prête"
   | "payée"
   | "annulée";
 export type PaymentStatus = "payée" | "partielle" | "non payée";
@@ -67,7 +67,7 @@ const STATUS_FR: Record<string, OrderStatus> = {
   pending_confirmation: "en attente",
   confirmed: "confirmée",
   preparing: "en préparation",
-  served: "servie",
+  served: "prête",
   paid: "payée",
   cancelled: "annulée",
 };
@@ -385,7 +385,7 @@ const TABLE_STEP: Record<string, string> = {
   pending_confirmation: "Commande envoyée",
   confirmed: "Confirmée",
   preparing: "En préparation",
-  served: "Servie · non payée",
+  served: "Prête · non payée",
 };
 
 export async function getAdminTables(): Promise<AdminTable[]> {
@@ -649,8 +649,8 @@ export async function getDashboardStats(days: 7 | 30 = 7): Promise<DashboardStat
   const stageTimings: StageTiming[] = [
     { label: "Envoyée → Confirmée", hint: "Le serveur rejoint la table", ...avgBetween("submitted_at", "confirmed_at") },
     { label: "Confirmée → En préparation", hint: "Passage en cuisine", ...avgBetween("confirmed_at", "preparing_at") },
-    { label: "En préparation → Servie", hint: "Temps de préparation", ...avgBetween("preparing_at", "served_at") },
-    { label: "Servie → Payée", hint: "Encaissement", ...avgBetween("served_at", "paid_at") },
+    { label: "En préparation → Prête", hint: "Temps de préparation", ...avgBetween("preparing_at", "served_at") },
+    { label: "Prête → Payée", hint: "Encaissement", ...avgBetween("served_at", "paid_at") },
     { label: "Envoyée → Payée", hint: "Durée totale du service", ...avgBetween("submitted_at", "paid_at") },
   ];
 
@@ -1110,7 +1110,7 @@ export async function getOrderDetail(orderId: string): Promise<AdminOrderDetail 
       { label: "Envoyée", at: row.submitted_at },
       { label: "Confirmée", at: row.confirmed_at },
       { label: "En préparation", at: row.preparing_at },
-      { label: "Servie", at: row.served_at },
+      { label: "Prête", at: row.served_at },
       { label: "Payée", at: row.paid_at },
       ...(row.cancelled_at ? [{ label: "Annulée", at: row.cancelled_at }] : []),
     ],

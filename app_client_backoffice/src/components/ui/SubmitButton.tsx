@@ -21,6 +21,7 @@ export default function SubmitButton({
   confirm,
   confirmTitle = "Confirmer",
   confirmLabel = "Supprimer",
+  abortLabel = "Annuler",
   danger = false,
   style,
   title,
@@ -33,6 +34,12 @@ export default function SubmitButton({
   confirm?: string;
   confirmTitle?: string;
   confirmLabel?: string;
+  /**
+   * Libellé du bouton qui REFUSE l'action. « Annuler » va de soi… sauf quand
+   * l'action elle-même est une annulation : « Annuler / Annuler la commande »
+   * serait indéchiffrable. Dans ce cas, passer « Retour ».
+   */
+  abortLabel?: string;
   danger?: boolean;
   style?: CSSProperties;
   title?: string;
@@ -116,7 +123,7 @@ export default function SubmitButton({
                 onClick={() => setAsking(false)}
                 style={{ flex: 1, height: 44, borderRadius: 12, border: "1px solid #E4DFDA", cursor: "pointer", background: "#fff", color: "#5C5560", font: "600 13px var(--font)" }}
               >
-                Annuler
+                {abortLabel}
               </button>
               <button
                 type="button"

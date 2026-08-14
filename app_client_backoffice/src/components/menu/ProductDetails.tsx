@@ -205,7 +205,7 @@ export default function ProductDetails({
             n'existaient que dans la visionneuse plein écran, derrière un bouton
             qu'il fallait deviner. Tout est désormais visible et balayable ici ;
             un appui ouvre toujours le plein écran, sur le média affiché. */}
-        <div style={{ position: "relative", height: 430, overflow: "hidden" }}>
+        <div className="product-hero" style={{ position: "relative", overflow: "hidden" }}>
           <div
             ref={heroRef}
             className="noscroll"

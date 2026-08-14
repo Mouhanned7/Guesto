@@ -55,7 +55,7 @@ const STATUS_FR: Record<string, string> = {
   pending_confirmation: "en attente",
   confirmed: "confirmée",
   preparing: "en préparation",
-  served: "servie",
+  served: "prête",
   paid: "payée",
   cancelled: "annulée",
 };

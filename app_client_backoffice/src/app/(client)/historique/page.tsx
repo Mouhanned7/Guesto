@@ -41,7 +41,7 @@ export default async function HistoryPage() {
                 {h.status === "paid" ? (
                   <div style={{ font: "600 12px var(--font)", color: "#1F8A5B", marginTop: 2 }}>Payée ✓</div>
                 ) : (
-                  <div style={{ font: "600 12px var(--font)", color: colors.brand, marginTop: 2 }}>Servie · à payer</div>
+                  <div style={{ font: "600 12px var(--font)", color: colors.brand, marginTop: 2 }}>Prête · à payer</div>
                 )}
               </div>
             </div>

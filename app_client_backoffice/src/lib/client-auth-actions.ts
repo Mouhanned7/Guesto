@@ -3,6 +3,7 @@
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
+import { signOutEverywhereLocal } from "@/lib/sign-out";
 
 /**
  * Authentification client (App Client) via Supabase Auth.
@@ -106,8 +107,7 @@ export async function updateClientProfile(formData: FormData): Promise<AuthState
 
 /** Déconnexion côté client → retour à l'écran de connexion. */
 export async function clientLogout(): Promise<void> {
-  const supabase = await createClient();
-  await supabase.auth.signOut();
+  await signOutEverywhereLocal();
   redirect("/connexion");
 }
 

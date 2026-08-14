@@ -25,7 +25,9 @@ const NAV: { href: string; label: string; icon: ReactNode; badge?: string }[] = 
   },
   {
     href: "/admin/tables",
-    label: "Tables & commandes",
+    // « Tables » tout court : le détail d'une commande s'ouvre désormais dans
+    // la page Commandes, cet écran n'est plus que le plan de salle.
+    label: "Tables",
     icon: (
       <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9">
         <rect x="3" y="3" width="7" height="7" rx="1.5" />
@@ -109,14 +111,17 @@ export default function AdminSidebar({ owner }: { owner: SidebarOwner }) {
 
   return (
     <div style={{ width: 248, background: "#17131C", display: "flex", flexDirection: "column", padding: "26px 16px", flex: "none" }}>
-      <div style={{ display: "flex", alignItems: "center", gap: 11, padding: "0 10px 8px" }}>
-        {/* Icône Guesto (monogramme « g ») — le nom est déjà écrit à côté :
-            le wordmark complet ferait doublon et serait illisible à 38 px. */}
-        <div style={{ width: 38, height: 38, borderRadius: 11, background: "#fff", overflow: "hidden", flex: "none" }}>
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/brand/guesto-icon.png" alt="Guesto" style={{ width: "100%", height: "100%", objectFit: "contain" }} />
-        </div>
-        <span style={{ font: "800 21px var(--font)", color: "#fff" }}>Guesto</span>
+      {/* Logo complet, version BLANCHE — la barre est sombre (#17131C), le
+          logotype d'origine est noir et y disparaîtrait. Il porte déjà le mot
+          « guesto » et sa signature : le monogramme et le texte qui
+          l'accompagnaient affichaient la marque trois fois. */}
+      <div style={{ padding: "0 10px 10px" }}>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src="/brand/guesto-logo-white.png"
+          alt="Guesto"
+          style={{ width: "100%", maxWidth: 190, height: "auto", display: "block" }}
+        />
       </div>
 
       <div style={{ font: "600 11px var(--font)", color: "#6b6570", letterSpacing: ".09em", padding: "22px 12px 10px" }}>PILOTAGE</div>

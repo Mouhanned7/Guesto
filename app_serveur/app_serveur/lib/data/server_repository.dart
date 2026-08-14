@@ -113,6 +113,64 @@ class ServerRepo {
         .toList();
   }
 
+  /// Fixe la quantité d'UN produit sur la commande. `qty <= 0` le retire.
+  ///
+  /// Le serveur saisit produit par produit, en appuyant sur + et − : il n'y a
+  /// plus d'étape « Ajouter la sélection », donc chaque appui doit être une
+  /// écriture complète et idempotente. La quantité est ABSOLUE (et non un
+  /// incrément) : deux appuis rapides ne peuvent pas se dédoubler.
+  ///
+  /// Les lignes en double pour un même produit (commande passée par le client,
+  /// puis complétée par le serveur) sont consolidées en une seule.
+  Future<String?> setOrderItemQty(
+    String orderId, {
+    required String productId,
+    required int qty,
+    required String name,
+    required double price,
+    String? image,
+  }) async {
+    try {
+      // Pas de filtre sur `item_status` : la colonne n'existe que si le patch
+      // ajouts-a-valider.sql a été appliqué.
+      final rows = await _db
+          .from('order_items')
+          .select('id, qty')
+          .eq('order_id', orderId)
+          .eq('product_id', productId);
+      final ids = rows.map<String>((r) => r['id'] as String).toList();
+
+      if (qty <= 0) {
+        if (ids.isNotEmpty) {
+          await _db.from('order_items').delete().inFilter('id', ids);
+        }
+        return null;
+      }
+
+      if (ids.isEmpty) {
+        await _db.from('order_items').insert({
+          'order_id': orderId,
+          'product_id': productId,
+          'product_name': name,
+          'unit_price': price,
+          'image_url': image,
+          'qty': qty,
+        });
+        return null;
+      }
+
+      await _db.from('order_items').update({'qty': qty}).eq('id', ids.first);
+      if (ids.length > 1) {
+        await _db.from('order_items').delete().inFilter('id', ids.sublist(1));
+      }
+      return null;
+    } on PostgrestException catch (e) {
+      return e.message;
+    } catch (e) {
+      return e.toString();
+    }
+  }
+
   /// Ajoute des produits (snapshots) à la commande d'une table.
   /// Nécessite une policy RLS autorisant le serveur actif à insérer des
   /// order_items du restaurant (cf. migration server-add-items.sql).
@@ -266,25 +324,84 @@ class ServerRepo {
         .eq('item_status', 'pending');
   }
 
-  /// TOUTES les commandes d'une table (hors panier client en cours), de la plus
-  /// récente à la plus ancienne. Alimente l'écran « commandes de la table »,
-  /// où le serveur filtre par statut.
-  Future<List<Order>> ordersForTable(String tableId) async {
-    final rows = await _db
+  /// Commandes EN COURS d'une table, de la plus récente à la plus ancienne.
+  /// Alimente l'écran « commandes de la table ».
+  ///
+  /// `onlyOpen` (défaut) écarte tout ce qui est clos — payé et annulé. Devant
+  /// la table, le serveur a besoin de ce qu'il lui reste à faire ; les
+  /// commandes des services précédents s'accumulaient au-dessus et repoussaient
+  /// l'addition en cours hors de l'écran. L'historique complet reste
+  /// consultable depuis le profil (`tableHistory`).
+  Future<List<Order>> ordersForTable(
+    String tableId, {
+    bool onlyOpen = true,
+  }) async {
+    var query = _db
         .from('orders')
         .select(_orderSelect)
         .eq('table_id', tableId)
         // Ni les paniers en cours du client, ni les commandes annulées
         // (sans article, elles s'affichaient à « 0.00 DT »).
         .neq('status', 'selection')
-        .neq('status', 'cancelled')
-        .order('created_at', ascending: false);
+        .neq('status', 'cancelled');
+    if (onlyOpen) query = query.neq('status', 'paid');
+    final rows = await query.order('created_at', ascending: false);
     return rows.map<Order>(_mapOrder).where((o) => o.itemCount > 0).toList();
   }
 
-  /// Flux temps réel des commandes d'une table.
+  /// Flux temps réel des commandes EN COURS d'une table.
   Stream<List<Order>> tableOrdersStream(String tableId) =>
       _liveStream(() => ordersForTable(tableId));
+
+  /// Historique des tables servies : une ligne par table, agrégée sur ses
+  /// commandes CLOSES (payées).
+  ///
+  /// C'est le pendant de l'écran table, qui ne montre plus que le service en
+  /// cours. Restreint aux tables assignées, comme le plan de salle.
+  ///
+  /// `since` borne la période. Le filtre est posé DANS la requête, pas sur le
+  /// résultat : sinon les totaux affichés (« 3 commandes · 96 DT ») resteraient
+  /// ceux de tout l'historique alors que l'écran annonce « 7 derniers jours ».
+  Future<List<TableHistoryEntry>> tableHistory({DateTime? since}) async {
+    final rid = await restaurantId();
+    if (rid == null) return [];
+    var query = _db
+        .from('orders')
+        .select(_orderSelect)
+        .eq('restaurant_id', rid)
+        .eq('status', 'paid');
+    if (since != null) {
+      query = query.gte('created_at', since.toUtc().toIso8601String());
+    }
+    if (_assignedTables.isNotEmpty) {
+      query = query.inFilter('table_id', _assignedTables);
+    }
+    // 300 : de quoi couvrir plusieurs semaines de service sans rapatrier
+    // l'intégralité de l'historique du restaurant sur un téléphone.
+    final rows = await query.order('created_at', ascending: false).limit(300);
+
+    final byTable = <String, TableHistoryEntry>{};
+    for (final row in rows) {
+      final o = _mapOrder(row);
+      if (o.itemCount == 0) continue;
+      final id = o._tableId ?? '';
+      if (id.isEmpty) continue;
+      final prev = byTable[id];
+      byTable[id] = TableHistoryEntry(
+        tableId: id,
+        label: o.tableLabel,
+        orders: (prev?.orders ?? 0) + 1,
+        total: (prev?.total ?? 0) + o.subtotal,
+        // Les lignes arrivent déjà de la plus récente à la plus ancienne : la
+        // première vue pour une table est sa dernière commande.
+        lastAt: prev?.lastAt ?? o.placedAt,
+      );
+    }
+
+    final list = byTable.values.toList()
+      ..sort((a, b) => b.lastAt.compareTo(a.lastAt));
+    return list;
+  }
 
   /// Ouvre une commande POUR une table, à l'initiative du serveur.
   ///
@@ -651,6 +768,43 @@ class ServerRepo {
     return path;
   }
 
+  /// Remplace la photo de profil du serveur.
+  ///
+  /// Par défaut, cette photo est le SELFIE de la vérification d'identité
+  /// (trigger `sync_server_avatar`, cf. supabase/server-avatar.sql). Le serveur
+  /// peut la changer ici : le selfie sert à prouver son identité, pas
+  /// forcément à le représenter auprès des clients.
+  ///
+  /// Bucket `avatars` (public) et non `id-cards` (privé) : cette photo
+  /// s'affiche dans le back-office, sur son CV public et sur les avis.
+  ///
+  /// Le nom de fichier est horodaté — un chemin fixe serait resservi depuis le
+  /// cache et l'ancienne photo resterait affichée après le changement.
+  Future<String> updateMyAvatar({
+    required Uint8List bytes,
+    String extension = 'jpg',
+  }) async {
+    final me = Session.serverId;
+    if (me == null) throw Exception('Session expirée — reconnectez-vous.');
+
+    final path =
+        '$me/avatar-${DateTime.now().millisecondsSinceEpoch}.$extension';
+    await _db.storage
+        .from('avatars')
+        .uploadBinary(
+          path,
+          bytes,
+          fileOptions: FileOptions(
+            upsert: true,
+            contentType: extension == 'png' ? 'image/png' : 'image/jpeg',
+          ),
+        );
+
+    final url = _db.storage.from('avatars').getPublicUrl(path);
+    await _db.from('profiles').update({'avatar_url': url}).eq('id', me);
+    return url;
+  }
+
   /// Enregistre les documents sur la fiche serveur et (re)met la demande en
   /// attente de contrôle par l'équipe Guesto. Le statut lui-même n'est
   /// modifiable que par l'admin (trigger guard_server_verification) — on ne le
@@ -976,6 +1130,16 @@ class ServerRepo {
     }).toList();
   }
 
+  /// Signal « quelque chose a bougé dans les messages ».
+  ///
+  /// La boîte de réception se contentait d'un `Future` chargé à l'ouverture de
+  /// l'onglet : un message envoyé par un client pendant que le serveur avait
+  /// l'écran sous les yeux n'apparaissait qu'après un tirer-pour-rafraîchir.
+  /// Ce flux émet à chaque écriture dans `chat_messages` visible par ce
+  /// serveur (la RLS filtre) — à charge de l'écran de recharger la liste.
+  Stream<List<Map<String, dynamic>>> chatFeed() =>
+      _db.from('chat_messages').stream(primaryKey: ['id']);
+
   /// Flux temps réel des messages d'un fil (Supabase Realtime sur chat_messages).
   Stream<List<ChatMessage>> messagesStream(String threadId) {
     final me = Session.serverId;
@@ -1093,6 +1257,7 @@ class ServerRepo {
     final mappedItems = items.map((i) {
       final pid = i['participant_id'] as String?;
       return OrderItem(
+        productId: (i['product_id'] ?? '') as String,
         name: (i['product_name'] ?? '') as String,
         qty: (i['qty'] ?? 1) as int,
         price: (i['unit_price'] as num?)?.toDouble() ?? 0,

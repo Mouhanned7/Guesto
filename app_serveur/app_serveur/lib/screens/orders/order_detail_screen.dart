@@ -29,18 +29,20 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
   @override
   void initState() {
     super.initState();
-    _sub = _repo.orderDetailStream(widget.orderId).listen(
-      (o) {
-        if (!mounted) return;
-        setState(() {
-          _order = o;
-          _loading = false;
-        });
-      },
-      onError: (_) {
-        if (mounted) setState(() => _loading = false);
-      },
-    );
+    _sub = _repo
+        .orderDetailStream(widget.orderId)
+        .listen(
+          (o) {
+            if (!mounted) return;
+            setState(() {
+              _order = o;
+              _loading = false;
+            });
+          },
+          onError: (_) {
+            if (mounted) setState(() => _loading = false);
+          },
+        );
   }
 
   @override
@@ -110,82 +112,88 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
     final reason = await showModalBottomSheet<String>(
       context: context,
       backgroundColor: AppColors.surface,
+      // Sans `isScrollControlled`, la feuille est plafonnée à ~56 % de la
+      // hauteur de l'écran : les motifs et le pied de page débordaient sur un
+      // téléphone court (« BOTTOM OVERFLOWED BY … »).
+      isScrollControlled: true,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
       ),
       builder: (ctx) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(24, 18, 24, 18),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Center(
-                child: Container(
-                  width: 42,
-                  height: 5,
-                  decoration: BoxDecoration(
-                    color: AppColors.surfaceHi,
-                    borderRadius: BorderRadius.circular(3),
+        child: SingleChildScrollView(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(24, 18, 24, 18),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Center(
+                  child: Container(
+                    width: 42,
+                    height: 5,
+                    decoration: BoxDecoration(
+                      color: AppColors.surfaceHi,
+                      borderRadius: BorderRadius.circular(3),
+                    ),
                   ),
                 ),
-              ),
-              const SizedBox(height: 18),
-              const Text(
-                'Annuler la commande',
-                style: TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.w800,
-                  color: AppColors.textPrimary,
+                const SizedBox(height: 18),
+                const Text(
+                  'Annuler la commande',
+                  style: TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.textPrimary,
+                  ),
                 ),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                o.status == OrderStatus.pendingConfirmation
-                    ? "La commande n'est pas encore partie en cuisine."
-                    : 'La cuisine a déjà commencé — prévenez-la après cette annulation.',
-                style: const TextStyle(
-                  fontSize: 13,
-                  height: 1.5,
-                  color: AppColors.textMuted,
+                const SizedBox(height: 6),
+                Text(
+                  o.status == OrderStatus.pendingConfirmation
+                      ? "La commande n'est pas encore partie en cuisine."
+                      : 'La cuisine a déjà commencé — prévenez-la après cette annulation.',
+                  style: const TextStyle(
+                    fontSize: 13,
+                    height: 1.5,
+                    color: AppColors.textMuted,
+                  ),
                 ),
-              ),
-              const SizedBox(height: 16),
-              for (final r in ServerRepo.cancelReasons)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: Material(
-                    color: AppColors.bg,
-                    borderRadius: BorderRadius.circular(14),
-                    child: InkWell(
+                const SizedBox(height: 16),
+                for (final r in ServerRepo.cancelReasons)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Material(
+                      color: AppColors.bg,
                       borderRadius: BorderRadius.circular(14),
-                      onTap: () => Navigator.of(ctx).pop(r),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 16,
-                          vertical: 14,
-                        ),
-                        child: Text(
-                          r,
-                          style: const TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w600,
-                            color: AppColors.textPrimary,
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(14),
+                        onTap: () => Navigator.of(ctx).pop(r),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 14,
+                          ),
+                          child: Text(
+                            r,
+                            style: const TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.textPrimary,
+                            ),
                           ),
                         ),
                       ),
                     ),
                   ),
+                const SizedBox(height: 4),
+                TextButton(
+                  onPressed: () => Navigator.of(ctx).pop(),
+                  child: const Text(
+                    'Garder la commande',
+                    style: TextStyle(color: AppColors.textMuted),
+                  ),
                 ),
-              const SizedBox(height: 4),
-              TextButton(
-                onPressed: () => Navigator.of(ctx).pop(),
-                child: const Text(
-                  'Garder la commande',
-                  style: TextStyle(color: AppColors.textMuted),
-                ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -215,7 +223,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
   String _confirmMessage(OrderStatus to) => switch (to) {
     OrderStatus.confirmed => 'Commande confirmée — envoyée en cuisine',
     OrderStatus.preparing => 'Commande envoyée en cuisine',
-    OrderStatus.served => 'Commande marquée comme servie',
+    OrderStatus.served => 'Commande marquée comme prête',
     OrderStatus.paid => 'Paiement confirmé — table libérée',
     _ => 'Commande mise à jour',
   };
@@ -410,60 +418,66 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
     final reason = await showModalBottomSheet<String>(
       context: context,
       backgroundColor: AppColors.surface,
+      // Sans `isScrollControlled`, la feuille est plafonnée à ~56 % de la
+      // hauteur de l'écran : les motifs et le pied de page débordaient sur un
+      // téléphone court (« BOTTOM OVERFLOWED BY … »).
+      isScrollControlled: true,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
       ),
       builder: (ctx) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(24, 18, 24, 18),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const Text(
-                'Refuser les ajouts',
-                style: TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.w800,
-                  color: AppColors.textPrimary,
+        child: SingleChildScrollView(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(24, 18, 24, 18),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Text(
+                  'Refuser les ajouts',
+                  style: TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.textPrimary,
+                  ),
                 ),
-              ),
-              const SizedBox(height: 6),
-              const Text(
-                'Le client sera prévenu immédiatement, avec ce motif.',
-                style: TextStyle(
-                  fontSize: 13,
-                  height: 1.5,
-                  color: AppColors.textMuted,
+                const SizedBox(height: 6),
+                const Text(
+                  'Le client sera prévenu immédiatement, avec ce motif.',
+                  style: TextStyle(
+                    fontSize: 13,
+                    height: 1.5,
+                    color: AppColors.textMuted,
+                  ),
                 ),
-              ),
-              const SizedBox(height: 14),
-              for (final r in reasons) ...[
-                Material(
-                  color: AppColors.bg,
-                  borderRadius: BorderRadius.circular(13),
-                  child: InkWell(
+                const SizedBox(height: 14),
+                for (final r in reasons) ...[
+                  Material(
+                    color: AppColors.bg,
                     borderRadius: BorderRadius.circular(13),
-                    onTap: () => Navigator.pop(ctx, r),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 13,
-                      ),
-                      child: Text(
-                        r,
-                        style: const TextStyle(
-                          fontSize: 13.5,
-                          fontWeight: FontWeight.w600,
-                          color: AppColors.textPrimary,
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(13),
+                      onTap: () => Navigator.pop(ctx, r),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 13,
+                        ),
+                        child: Text(
+                          r,
+                          style: const TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.textPrimary,
+                          ),
                         ),
                       ),
                     ),
                   ),
-                ),
-                const SizedBox(height: 8),
+                  const SizedBox(height: 8),
+                ],
               ],
-            ],
+            ),
           ),
         ),
       ),
@@ -650,7 +664,6 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
       ),
     );
   }
-
 
   Widget _itemCard(OrderItem item) {
     return Container(
