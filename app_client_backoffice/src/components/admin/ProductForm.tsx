@@ -428,6 +428,23 @@ export default function ProductForm({
             />
           </div>
 
+          {/* section types au choix */}
+          <div style={sectionCard}>
+            <div style={{ font: "700 12px var(--font)", color: "#1A1520", letterSpacing: ".04em" }}>TYPES AU CHOIX</div>
+            <label htmlFor="p-variants" style={{ ...label, margin: "10px 0 7px", color: "#5C5560", fontWeight: 500 }}>
+              Parfums ou déclinaisons au MÊME prix, séparés par des virgules — le client devra en
+              choisir un avant d&apos;ajouter au panier (ex. milkshake, glace, jus). Laissez vide
+              pour un produit sans déclinaison.
+            </label>
+            <input
+              id="p-variants"
+              name="variants"
+              defaultValue={product?.variants?.join(", ") ?? ""}
+              placeholder="Fraise, Chocolat, Oréo"
+              style={input}
+            />
+          </div>
+
           {/* ---------- section MÉDIAS ---------- */}
           <div style={{ ...sectionCard, background: "#FFF" }}>
             <div style={{ font: "700 12px var(--font)", color: "#1A1520", letterSpacing: ".04em" }}>MÉDIAS</div>

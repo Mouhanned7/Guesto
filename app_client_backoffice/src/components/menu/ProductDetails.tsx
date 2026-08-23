@@ -13,6 +13,7 @@ import AddToCartButton from "@/components/menu/AddToCartButton";
 import QtyStepper from "@/components/ui/QtyStepper";
 import HomeIndicator from "@/components/device/HomeIndicator";
 import { useToast } from "@/components/ui/Toast";
+import { thumb } from "@/data/images";
 
 type Similar = { id: string; slug: string; name: string; kitchen: string; price: number; image: string };
 
@@ -33,6 +34,12 @@ export default function ProductDetails({
   const toast = useToast();
   const [cartError, setCartError] = useState<string | null>(null);
   const [qty, setQty] = useState(1);
+  // Type choisi (parfum…) pour un produit à déclinaisons. Pas de présélection :
+  // « Milkshake aux choix » sans choix explicite, c'est le serveur qui repasse
+  // à la table demander lequel — exactement ce qu'on veut éviter.
+  const [variant, setVariant] = useState<string | null>(null);
+  const variants = product.variants ?? [];
+  const needsVariant = variants.length > 0 && !variant;
   const [adding, startAdding] = useTransition();
   const [descOpen, setDescOpen] = useState(false);
   // Les avis sont sous les « plats similaires » : les dérouler tous par défaut
@@ -42,8 +49,14 @@ export default function ProductDetails({
   // Ajout réel à la sélection de la table (Supabase) : on reste sur la page et
   // on affiche une notification avec un raccourci vers le panier.
   const handleAddToCart = () => {
+    if (needsVariant) {
+      // Le bouton est visuellement inactif, mais on explique aussi POURQUOI.
+      setCartError("Choisissez d'abord votre type ci-dessous.");
+      return;
+    }
+    setCartError(null);
     startAdding(async () => {
-      const res = await addToCart(product.id, qty);
+      const res = await addToCart(product.id, qty, variant ?? undefined);
       if (res.error) setCartError(res.error);
       else if (res.pendingValidation)
         // Commande déjà confirmée : l'ajout doit être validé par le serveur.
@@ -52,7 +65,7 @@ export default function ProductDetails({
           actionLabel: "Voir le panier",
         });
       else
-        toast(`${res.qty ?? qty}× ${product.name} dans le panier`, {
+        toast(`${res.qty ?? qty}× ${product.name}${variant ? ` (${variant})` : ""} dans le panier`, {
           href: "/panier",
           actionLabel: "Voir le panier",
         });
@@ -205,7 +218,7 @@ export default function ProductDetails({
             n'existaient que dans la visionneuse plein écran, derrière un bouton
             qu'il fallait deviner. Tout est désormais visible et balayable ici ;
             un appui ouvre toujours le plein écran, sur le média affiché. */}
-        <div className="product-hero" style={{ position: "relative", overflow: "hidden" }}>
+        <div className="product-hero" style={{ position: "relative", overflow: "hidden", background: "#EFEAE5" }}>
           <div
             ref={heroRef}
             className="noscroll"
@@ -396,6 +409,44 @@ export default function ProductDetails({
             </p>
           </div>
 
+          {/* ---- Types au choix (parfums…) --------------------------------
+              Obligatoire avant l'ajout : le choix part dans order_items.note,
+              c'est ce que liront la cuisine et le serveur. */}
+          {variants.length > 0 && (
+            <div style={{ padding: "18px 24px 0" }}>
+              <div style={{ font: "700 16px var(--font)", color: colors.ink, marginBottom: 4 }}>
+                Choisissez votre type <span style={{ color: colors.brand }}>*</span>
+              </div>
+              <div style={{ font: "500 12px var(--font)", color: colors.inkMute, marginBottom: 12 }}>
+                {variant ? `Sélection : ${variant}` : "Obligatoire avant d'ajouter au panier"}
+              </div>
+              <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+                {variants.map((v) => {
+                  const on = v === variant;
+                  return (
+                    <button
+                      key={v}
+                      type="button"
+                      onClick={() => { setVariant(on ? null : v); setCartError(null); }}
+                      style={{
+                        padding: "10px 16px",
+                        minHeight: 42,
+                        borderRadius: 21,
+                        border: `1.5px solid ${on ? colors.brand : "#EDEAE6"}`,
+                        background: on ? "#FFF1EA" : "#fff",
+                        color: on ? colors.brand : colors.ink,
+                        font: `${on ? 700 : 600} 13px var(--font)`,
+                        boxShadow: on ? "0 6px 14px color-mix(in srgb, var(--brand, #F4682E) 20%, transparent)" : "0 3px 8px rgba(0,0,0,.04)",
+                      }}
+                    >
+                      {on ? "✓ " : ""}{v}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
           {/* ingrédients — chips défilant horizontalement */}
           {product.ingredients.length > 0 && (
             <div style={{ padding: "22px 0 0" }}>
@@ -487,7 +538,7 @@ export default function ProductDetails({
                   >
                     <div style={{ width: "100%", height: 108, overflow: "hidden" }}>
                       {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img loading="lazy" decoding="async" src={s.image} alt={s.name} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+                      <img loading="lazy" decoding="async" src={thumb(s.image, 400, 300)} alt={s.name} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
                     </div>
                     <div style={{ padding: "11px 12px 12px" }}>
                       <div style={{ font: "600 14px var(--font)", color: colors.ink, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{s.name}</div>
@@ -526,9 +577,9 @@ export default function ProductDetails({
           <button
             onClick={handleAddToCart}
             disabled={adding}
-            style={{ flex: 1, minWidth: 0, height: 58, borderRadius: 30, border: "none", background: colors.brand, color: "#fff", font: "700 14px var(--font)", display: "flex", alignItems: "center", justifyContent: "center", gap: 7, boxShadow: "0 12px 26px color-mix(in srgb, var(--brand, #F4682E) 35%, transparent)", opacity: adding ? 0.6 : 1 }}
+            style={{ flex: 1, minWidth: 0, height: 58, borderRadius: 30, border: "none", background: colors.brand, color: "#fff", font: "700 14px var(--font)", display: "flex", alignItems: "center", justifyContent: "center", gap: 7, boxShadow: "0 12px 26px color-mix(in srgb, var(--brand, #F4682E) 35%, transparent)", opacity: adding || needsVariant ? 0.6 : 1 }}
           >
-            {adding ? "Ajout…" : "Ajouter au panier"}
+            {adding ? "Ajout…" : needsVariant ? "Choisissez un type" : "Ajouter au panier"}
           </button>
           <button
             onClick={() => router.push("/panier")}

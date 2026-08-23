@@ -72,3 +72,40 @@ export function toWebp(url: string): string {
   }
   return url;
 }
+
+/**
+ * Réduit une image de banque (Unsplash / Pexels) à sa taille d'AFFICHAGE.
+ *
+ * Les photos du menu sont stockées en 1080×1440 (plein écran de la fiche
+ * produit). Les servir telles quelles dans une carte de 200 px, c'est
+ * télécharger 5 à 10 fois trop d'octets — sur la 4G d'une salle, c'est toute
+ * la différence entre une grille qui apparaît et une grille qui se remplit.
+ *
+ * Les URLs hors banques d'images (Storage Supabase, /images locales) passent
+ * inchangées : on ne sait pas les redimensionner sans casser le lien.
+ */
+export function thumb(url: string, w: number, h: number): string {
+  try {
+    if (url.startsWith("https://images.unsplash.com/")) {
+      const u = new URL(url);
+      u.searchParams.set("w", String(w));
+      u.searchParams.set("h", String(h));
+      u.searchParams.set("fit", "crop");
+      u.searchParams.set("auto", "format");
+      if (!u.searchParams.has("q")) u.searchParams.set("q", "75");
+      return u.toString();
+    }
+    if (url.startsWith("https://images.pexels.com/")) {
+      const u = new URL(url);
+      u.searchParams.set("w", String(w));
+      u.searchParams.set("h", String(h));
+      u.searchParams.set("fit", "crop");
+      u.searchParams.set("auto", "compress");
+      u.searchParams.set("cs", "tinysrgb");
+      return u.toString();
+    }
+  } catch {
+    /* URL invalide → renvoyée telle quelle */
+  }
+  return url;
+}

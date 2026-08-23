@@ -201,6 +201,8 @@ export interface JournalOrder {
   status: string;
   statusRaw: string;
   payment: string;
+  /** Commentaire du client, transmis avec la commande (« sans oignons »…). */
+  note: string;
   serverId: string | null;
   server: string;
   serverAvatar: string;
@@ -226,7 +228,7 @@ export async function getOrdersJournal(filters: {
   let query = supabase
     .from("orders")
     .select(
-      `id, order_number, status, payment_status, total_amount, created_at, submitted_at,
+      `id, order_number, status, payment_status, total_amount, created_at, submitted_at, note,
        table_id, server_id,
        tables ( label ),
        servers ( profiles ( full_name, avatar_url ) ),
@@ -267,6 +269,7 @@ export async function getOrdersJournal(filters: {
     submitted_at: string | null;
     table_id: string | null;
     server_id: string | null;
+    note: string | null;
     tables: { label: string } | null;
     servers: { profiles: { full_name: string | null; avatar_url: string | null } | null } | null;
     order_items: { product_name: string; qty: number; image_url: string | null }[];
@@ -286,6 +289,7 @@ export async function getOrdersJournal(filters: {
       statusRaw: o.status,
       payment: PAYMENT_FR[o.payment_status] ?? "non payée",
       serverId: o.server_id,
+      note: o.note ?? "",
       server: o.servers?.profiles?.full_name ?? "Non assigné",
       serverAvatar: toWebp(o.servers?.profiles?.avatar_url ?? IMG.avatarMan),
       items: o.order_items.map((it) => ({
@@ -887,6 +891,8 @@ export interface AdminProduct {
   /** Toutes les vidéos (URLs brutes) → videos[]. Vide si le patch product-media.sql n'est pas appliqué. */
   videos: string[];
   ingredients: string[];
+  /** Types au choix (product-variants.sql) — absent si patch non joué. */
+  variants?: string[];
   /** Badge promo (ex. « -30% », « Nouveau ») → alimente l'offre « À la une ». */
   badge: string;
   /** Promo « À la une » PAR DÉFAUT de l'app client (une seule par restaurant).
@@ -937,6 +943,23 @@ export async function getAdminMenu(): Promise<{
     /* colonne `videos` absente (patch non appliqué) → dégradation gracieuse */
   }
 
+  // Lecture DÉFENSIVE de `variants` (patch supabase/product-variants.sql) —
+  // même schéma que `videos` : le formulaire produit doit se pré-remplir, mais
+  // jamais empêcher le menu de charger si le patch n'a pas été joué.
+  const variantsById = new Map<string, string[]>();
+  try {
+    const { data: vars, error: vErr } = await supabase
+      .from("products")
+      .select("id, variants")
+      .eq("restaurant_id", owner.restaurantId)
+      .not("variants", "is", null);
+    if (!vErr && vars)
+      for (const v of vars as { id: string; variants: string[] | null }[])
+        if (v.variants?.length) variantsById.set(v.id, v.variants);
+  } catch {
+    /* colonne `variants` absente → aucun produit à déclinaisons */
+  }
+
   // Lecture DÉFENSIVE de `featured` (patch supabase/offre-a-la-une.sql) : si
   // la colonne n'existe pas encore, aucun produit n'est étoilé — le menu se
   // charge normalement.
@@ -967,6 +990,7 @@ export async function getAdminMenu(): Promise<{
     description: p.description ?? "",
     videoUrl: p.video_url ?? "",
     videos: videosById.get(p.id) ?? [],
+    variants: variantsById.get(p.id),
     ingredients: (p.ingredients ?? []) as string[],
     badge: p.badge ?? "",
     featured: p.id === featuredId,

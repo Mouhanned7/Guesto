@@ -5,6 +5,7 @@ import { price } from "@/lib/format";
 import StarRating from "@/components/ui/StarRating";
 import FavoriteButton from "@/components/menu/FavoriteButton";
 import AddToCartButton from "@/components/menu/AddToCartButton";
+import { thumb } from "@/data/images";
 
 /**
  * Ligne d'un plat favori.
@@ -29,7 +30,7 @@ export default function FavoriteCard({
     >
       <div style={{ width: 76, height: 76, borderRadius: 16, overflow: "hidden", flex: "none" }}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img loading="lazy" decoding="async" src={product.image} alt={product.name} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+        <img loading="lazy" decoding="async" src={thumb(product.image, 200, 200)} alt={product.name} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
       </div>
       <div style={{ flex: 1, minWidth: 0 }}>
         <div style={{ font: "600 15px var(--font)", color: colors.ink, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{product.name}</div>
@@ -43,7 +44,7 @@ export default function FavoriteCard({
         {/* `initialFavorite` toujours vrai : cette liste ne contient que des
             favoris. Le retrait fait disparaître la ligne au prochain rendu. */}
         <FavoriteButton productId={product.id} initialFavorite variant="float" />
-        <AddToCartButton productId={product.id} productName={product.name} flat />
+        <AddToCartButton productId={product.id} productName={product.name} productSlug={product.slug} hasVariants={!!product.variants?.length} flat />
       </div>
     </Link>
   );

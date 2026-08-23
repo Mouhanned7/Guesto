@@ -55,6 +55,8 @@ export interface Cart {
   paymentStatus: string;
   /** Un règlement en espèces a été demandé : le serveur vient encaisser. */
   hasPendingPayment: boolean;
+  /** Commentaire libre du client pour la cuisine (« sans oignons »…). */
+  note: string;
   lines: CartLine[];
 }
 
@@ -80,7 +82,7 @@ export async function getCart(): Promise<Cart | null> {
     // attendant. Chaîne écrite d'un seul tenant : concaténée, elle ne serait
     // plus une littérale et l'inférence de types de supabase-js décroche.
     .select(
-      "id, status, order_number, payment_status, tables ( label ), servers ( profiles ( full_name, avatar_url ) )",
+      "id, status, order_number, payment_status, note, tables ( label ), servers ( profiles ( full_name, avatar_url ) )",
     )
     .eq("created_by", user.id)
     .in("status", [
@@ -146,6 +148,7 @@ export async function getCart(): Promise<Cart | null> {
       : null,
     paymentStatus: (order.payment_status as string) ?? "unpaid",
     hasPendingPayment: !!pendingPayment,
+    note: ((order as { note?: string | null }).note ?? "") as string,
     lines: ((items ?? []) as unknown as CartItemRow[]).map((row) => ({
       id: row.id,
       slug: row.product?.slug ?? null,

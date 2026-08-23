@@ -1,6 +1,7 @@
 "use client";
 
 import { useTransition } from "react";
+import { useRouter } from "next/navigation";
 import { colors } from "@/lib/theme";
 import Icon from "@/components/ui/Icon";
 import { addToCart } from "@/lib/order-actions";
@@ -15,20 +16,34 @@ import { useToast } from "@/components/ui/Toast";
 export default function AddToCartButton({
   productId,
   productName,
+  productSlug,
+  hasVariants = false,
   flat = false,
 }: {
   productId: string;
   productName: string;
+  /** Slug de la fiche produit — nécessaire quand `hasVariants` est vrai. */
+  productSlug?: string;
+  /** Produit à TYPES AU CHOIX (parfums…) : le « + » ne peut pas deviner le
+   *  type — il ouvre la fiche produit, où le client choisit. */
+  hasVariants?: boolean;
   /** Ombre neutre (liste des favoris) au lieu du halo couleur de marque. */
   flat?: boolean;
 }) {
   const [pending, start] = useTransition();
   const toast = useToast();
+  const router = useRouter();
 
   const handleClick = (e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
     if (pending) return;
+    if (hasVariants && productSlug) {
+      // Ajouter sans type enverrait « Milkshake » sans parfum en cuisine.
+      toast(`${productName} : choisissez d'abord votre type`);
+      router.push(`/produit/${productSlug}`);
+      return;
+    }
     start(async () => {
       const res = await addToCart(productId, 1);
       if (res.error) toast(res.error);

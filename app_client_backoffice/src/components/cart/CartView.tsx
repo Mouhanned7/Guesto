@@ -68,6 +68,7 @@ export default function CartView({
   items,
   tableLabel = "",
   server = null,
+  initialNote = "",
   logo,
   avatar,
   googleMapsUrl = null,
@@ -84,6 +85,8 @@ export default function CartView({
   tableLabel?: string;
   /** Serveur assigné à la commande, connu dès qu'il l'a confirmée. */
   server?: CartServer | null;
+  /** Commentaire déjà enregistré sur la commande (relu après envoi). */
+  initialNote?: string;
   logo: string;
   avatar: string;
   /** Liens publics du restaurant — proposés dans le pop-up d'avis. */
@@ -93,6 +96,8 @@ export default function CartView({
 }) {
   const router = useRouter();
   const [rows, setRows] = useState(items);
+  // Commentaire pour la cuisine — envoyé AVEC la commande, modifiable jusque-là.
+  const [note, setNote] = useState(initialNote);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
   // Avis proposé UNE fois, à l'encaissement confirmé (cf. plus bas).
@@ -179,7 +184,7 @@ export default function CartView({
   const submit = () => {
     if (!orderId) return;
     startTransition(async () => {
-      const res = await submitSelection(orderId);
+      const res = await submitSelection(orderId, note);
       if (res.error) setError(res.error);
       else router.refresh();
     });
@@ -386,6 +391,30 @@ export default function CartView({
                 )}
               </div>
             ))}
+
+            {/* ---- Commentaire pour la cuisine (optionnel) ---------------
+                Éditable tant que la commande n'est pas partie ; ensuite il
+                s'affiche tel qu'il a été transmis au serveur. */}
+            {status === "selection" ? (
+              <div style={{ background: "#fff", borderRadius: 20, boxShadow: "0 6px 18px rgba(0,0,0,.07)", padding: "14px 16px", marginBottom: 14 }}>
+                <label htmlFor="order-note" style={{ display: "block", font: "700 13px var(--font)", color: colors.ink, marginBottom: 8 }}>
+                  Un mot pour la cuisine&nbsp;? <span style={{ font: "500 11px var(--font)", color: colors.inkMute }}>(optionnel)</span>
+                </label>
+                <textarea
+                  id="order-note"
+                  value={note}
+                  onChange={(e) => setNote(e.target.value)}
+                  maxLength={500}
+                  placeholder="Ex. : sans oignons, allergie arachide, servir les plats ensemble…"
+                  style={{ width: "100%", minHeight: 64, resize: "vertical", border: "1.5px solid #EDEAE6", borderRadius: 14, padding: "10px 12px", font: "500 13px/1.5 var(--font)", color: colors.ink, outline: "none", background: "#FBFAF8" }}
+                />
+              </div>
+            ) : note.trim() ? (
+              <div style={{ background: "#FFF6EC", borderRadius: 16, padding: "12px 16px", marginBottom: 14 }}>
+                <div style={{ font: "700 11px var(--font)", color: colors.amber, letterSpacing: ".04em", marginBottom: 4 }}>VOTRE COMMENTAIRE</div>
+                <div style={{ font: "500 13px/1.5 var(--font)", color: colors.ink }}>{note}</div>
+              </div>
+            ) : null}
 
             {/* summary */}
             <div style={{ background: "#fff", borderRadius: 20, boxShadow: "0 6px 18px rgba(0,0,0,.07)", padding: 18, marginTop: 2 }}>

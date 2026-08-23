@@ -507,6 +507,12 @@ export async function saveProduct(_prev: ActionState, formData: FormData): Promi
     .split(",")
     .map((s) => s.trim())
     .filter(Boolean);
+  // Types au choix (« Fraise, Chocolat, Oréo ») : le client devra en choisir
+  // un avant d'ajouter au panier (patch supabase/product-variants.sql).
+  const variants = String(formData.get("variants") ?? "")
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
   // Badge promo : présent → le produit rejoint l'offre « À la une » côté client.
   let badge = String(formData.get("badge") ?? "").trim() || null;
 
@@ -567,6 +573,7 @@ export async function saveProduct(_prev: ActionState, formData: FormData): Promi
     image_url: imageUrl,
     gallery,
     ingredients,
+    variants: variants.length ? variants : null,
     badge,
   };
 
@@ -579,7 +586,7 @@ export async function saveProduct(_prev: ActionState, formData: FormData): Promi
     if (isUndefinedColumn(error)) {
       // Colonne `videos` absente → on enregistre sans elle (video_url conservé).
       patchMissing = true;
-      const { videos: _drop, ...legacy } = fields;
+      const { videos: _drop, variants: _drop2, ...legacy } = fields;
       ({ error } = await run(legacy));
     }
     if (error) return { error: error.message };
@@ -591,7 +598,7 @@ export async function saveProduct(_prev: ActionState, formData: FormData): Promi
     let { error } = await run();
     if (isUndefinedColumn(error)) {
       patchMissing = true;
-      const { videos: _drop, ...legacy } = payload as typeof fields;
+      const { videos: _drop, variants: _drop2, ...legacy } = payload as typeof fields;
       payload = legacy;
       ({ error } = await run());
     }

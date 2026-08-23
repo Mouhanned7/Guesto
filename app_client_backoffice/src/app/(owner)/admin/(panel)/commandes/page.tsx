@@ -318,6 +318,14 @@ export default async function OrdersJournalPage({
                   </div>
                 )}
 
+                {/* Commentaire du client : la cuisine doit le voir AVANT de
+                    lancer la préparation — c'est souvent une allergie. */}
+                {o.note && (
+                  <div style={{ marginTop: 10, padding: "9px 13px", borderRadius: 11, background: "#FFF6EC", font: "500 12.5px/1.5 var(--font)", color: "#8a5a1c" }}>
+                    💬 <b style={{ font: "700 12.5px var(--font)" }}>Client :</b> {o.note}
+                  </div>
+                )}
+
                 {/* ---- Actions : la cuisine fait avancer la commande d'ici,
                         sans passer par le plan de salle. Une seule transition
                         est proposée — celle qu'autorise la base. ---- */}

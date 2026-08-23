@@ -46,8 +46,39 @@ export default function RealtimeRefresher({
     }
     channel.subscribe();
 
+    // ---- Vérification périodique (3 s), EN PLUS du temps réel -------------
+    // Un websocket peut mourir sans événement d'erreur (veille de la tablette,
+    // wifi du restaurant) : la caisse resterait figée alors que des commandes
+    // arrivent. Toutes les 3 secondes, une requête LÉGÈRE relit l'empreinte
+    // des 30 dernières commandes (id + statut + paiement — la RLS les borne au
+    // restaurant de l'owner connecté) et ne rafraîchit QUE si elle a changé :
+    // nouvelle commande, changement d'étape, encaissement.
+    let fingerprint = "";
+    let checking = false;
+    const poll = setInterval(async () => {
+      if (document.visibilityState !== "visible" || checking) return;
+      checking = true;
+      try {
+        const { data } = await supabase
+          .from("orders")
+          .select("id, status, payment_status")
+          .order("created_at", { ascending: false })
+          .limit(30);
+        if (data) {
+          const next = data.map((o) => `${o.id}:${o.status}:${o.payment_status}`).join("|");
+          if (fingerprint && next !== fingerprint) refresh();
+          fingerprint = next;
+        }
+      } catch {
+        /* réseau momentanément absent : on retentera dans 3 s */
+      } finally {
+        checking = false;
+      }
+    }, 3000);
+
     return () => {
       if (timer) clearTimeout(timer);
+      clearInterval(poll);
       supabase.removeChannel(channel);
     };
   }, [router, key]);

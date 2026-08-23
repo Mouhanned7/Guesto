@@ -80,10 +80,11 @@ async function findOpenOrder(
   restaurantId: string,
   tableId: string,
   productId: string,
+  variant?: string,
 ) {
   const { data } = await supabase
     .from("orders")
-    .select("id, status, order_items(id, qty)")
+    .select("id, status, order_items(id, qty, note)")
     .eq("created_by", userId)
     .eq("restaurant_id", restaurantId)
     .eq("table_id", tableId)
@@ -93,10 +94,14 @@ async function findOpenOrder(
     .limit(1)
     .maybeSingle();
 
+  // Même produit, MÊME TYPE : un « Milkshake fraise » ne doit pas incrémenter
+  // la ligne du « Milkshake chocolat ». Le type vit dans order_items.note.
+  const lines = (data?.order_items as { id: string; qty: number; note: string | null }[] | null) ?? [];
+  const wanted = variant?.trim() || null;
   return {
     orderId: data?.id as string | undefined,
     status: data?.status as string | undefined,
-    line: (data?.order_items as { id: string; qty: number }[] | null)?.[0],
+    line: lines.find((l) => (l.note?.trim() || null) === wanted),
   };
 }
 
@@ -192,7 +197,7 @@ async function resolveRestaurantAndTable(supabase: Awaited<ReturnType<typeof cre
 }
 
 /** Ajoute un produit à la sélection de la table (crée session + commande si besoin). */
-export async function addToCart(productId: string, qty = 1): Promise<AddResult> {
+export async function addToCart(productId: string, qty = 1, variant?: string): Promise<AddResult> {
   const supabase = await createClient();
 
   // Ces trois lectures sont indépendantes → en parallèle (1 aller-retour au
@@ -212,7 +217,7 @@ export async function addToCart(productId: string, qty = 1): Promise<AddResult> 
 
   if (productError || !product) return { error: "Produit introuvable." };
 
-  let { orderId, status, line: existing } = await findOpenOrder(supabase, userId, restaurantId, tableId, productId);
+  let { orderId, status, line: existing } = await findOpenOrder(supabase, userId, restaurantId, tableId, productId, variant);
 
   // Commande déjà partie en cuisine : on N'INCRÉMENTE PAS une ligne existante
   // (elle a déjà été préparée / servie). Le nouvel article est ajouté à part,
@@ -255,6 +260,9 @@ export async function addToCart(productId: string, qty = 1): Promise<AddResult> 
       unit_price: product.price,
       image_url: product.image_url,
       qty,
+      // Type choisi par le client (« Fraise »…) — c'est ce que liront la
+      // cuisine, l'app serveur et le back-office.
+      note: variant?.trim() || null,
     });
     if (error) return { error: error.message };
   }
@@ -414,11 +422,20 @@ export async function removeItem(itemId: string): Promise<ActionResult> {
  * Le numéro de commande est attribué par trigger ; l'App Serveur la reçoit en
  * temps réel. Aucun envoi en cuisine sans confirmation manuelle du serveur.
  */
-export async function submitSelection(orderId: string): Promise<ActionResult> {
+export async function submitSelection(orderId: string, note?: string): Promise<ActionResult> {
   const supabase = await createClient();
+  // Le commentaire du client (« sans oignons », « allergie arachide »…) part
+  // AVEC l'envoi : une seule écriture, et il est déjà là quand la notification
+  // atteint le serveur. 500 caractères — de quoi expliquer, pas de quoi coller
+  // un roman dans le ticket de cuisine.
+  const trimmed = note?.trim().slice(0, 500);
   const { error } = await supabase
     .from("orders")
-    .update({ status: "pending_confirmation", submitted_at: new Date().toISOString() })
+    .update({
+      status: "pending_confirmation",
+      submitted_at: new Date().toISOString(),
+      ...(trimmed !== undefined ? { note: trimmed || null } : {}),
+    })
     .eq("id", orderId)
     .eq("status", "selection");
   if (error) return { error: error.message };

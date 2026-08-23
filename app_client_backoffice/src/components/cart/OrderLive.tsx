@@ -56,8 +56,38 @@ export default function OrderLive({ orderId }: { orderId: string | null }) {
     };
     document.addEventListener("visibilitychange", onVisible);
 
+    // ---- Vérification périodique (3 s), EN PLUS du temps réel ------------
+    // Le websocket Realtime peut mourir sans événement d'erreur (réseau de
+    // salle, téléphone en veille prolongée). Toutes les 3 secondes, une
+    // requête LÉGÈRE relit l'empreinte de la commande (statut, paiement,
+    // nombre d'articles) et ne déclenche le re-rendu QUE si elle a changé —
+    // pas de rechargement aveugle en boucle.
+    let fingerprint = "";
+    let checking = false;
+    const poll = setInterval(async () => {
+      if (document.visibilityState !== "visible" || checking) return;
+      checking = true;
+      try {
+        const { data } = await supabase
+          .from("orders")
+          .select("status, payment_status, order_items(id)")
+          .eq("id", orderId)
+          .maybeSingle();
+        if (data) {
+          const next = `${data.status}|${data.payment_status}|${(data.order_items as { id: string }[] | null)?.length ?? 0}`;
+          if (fingerprint && next !== fingerprint) refresh();
+          fingerprint = next;
+        }
+      } catch {
+        /* réseau momentanément absent : on retentera dans 3 s */
+      } finally {
+        checking = false;
+      }
+    }, 3000);
+
     return () => {
       if (timer) clearTimeout(timer);
+      clearInterval(poll);
       document.removeEventListener("visibilitychange", onVisible);
       void supabase.removeChannel(channel);
     };

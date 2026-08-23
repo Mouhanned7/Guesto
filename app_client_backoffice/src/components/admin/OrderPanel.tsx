@@ -64,6 +64,14 @@ export default function OrderPanel({ detail, closeHref }: { detail: AdminOrderDe
           )}
         </div>
 
+        {/* Commentaire transmis par le client avec sa commande. */}
+        {detail.note && (
+          <div style={{ marginTop: 16, padding: "11px 14px", borderRadius: 13, background: "#FFF6EC" }}>
+            <div style={{ font: "700 10.5px var(--font)", color: "#C7841E", letterSpacing: ".05em", marginBottom: 3 }}>COMMENTAIRE DU CLIENT</div>
+            <div style={{ font: "500 13px/1.5 var(--font)", color: "#1A1520" }}>{detail.note}</div>
+          </div>
+        )}
+
         {/* articles */}
         <div style={{ font: "600 11px var(--font)", color: "#9A9299", letterSpacing: ".05em", margin: "22px 0 10px" }}>ARTICLES</div>
         <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>

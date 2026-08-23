@@ -527,6 +527,45 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
       physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.fromLTRB(24, 16, 24, 16),
       children: [
+        // Commentaire transmis par le client AVEC sa commande : en tête, avant
+        // même les articles — c'est souvent une allergie, la cuisine doit le
+        // lire avant de lancer quoi que ce soit.
+        if (o.note.trim().isNotEmpty) ...[
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(13),
+            decoration: BoxDecoration(
+              color: AppColors.tint(AppColors.amber, 0.12),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: AppColors.amber.withValues(alpha: .55)),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'COMMENTAIRE DU CLIENT',
+                  style: TextStyle(
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: .6,
+                    color: AppColors.amber,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  o.note,
+                  style: const TextStyle(
+                    fontSize: 13.5,
+                    height: 1.45,
+                    fontWeight: FontWeight.w500,
+                    color: AppColors.textPrimary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+        ],
         // Ajouts du client APRÈS confirmation : le serveur tranche ici.
         // Accepter → même commande, même addition. Refuser → motif obligatoire,
         // transmis au client par notification (trigger SQL).

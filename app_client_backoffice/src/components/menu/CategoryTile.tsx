@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { colors } from "@/lib/theme";
+import { thumb } from "@/data/images";
 
 /** Square category tile from the "Mes catégories" grid. */
 export default function CategoryTile({
@@ -40,7 +41,7 @@ export default function CategoryTile({
         }}
       >
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img loading="lazy" decoding="async" src={image} alt={name} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+        <img loading="lazy" decoding="async" src={thumb(image, 320, 320)} alt={name} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
       </div>
       <div
         style={{

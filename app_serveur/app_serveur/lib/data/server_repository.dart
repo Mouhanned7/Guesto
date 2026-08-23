@@ -135,10 +135,16 @@ class ServerRepo {
       // ajouts-a-valider.sql a été appliqué.
       final rows = await _db
           .from('order_items')
-          .select('id, qty')
+          .select('id, qty, note')
           .eq('order_id', orderId)
           .eq('product_id', productId);
-      final ids = rows.map<String>((r) => r['id'] as String).toList();
+      // Les lignes AVEC note sont intouchables : la note porte le TYPE choisi
+      // par le client (« Fraise »…) — consolider « Milkshake fraise » et
+      // « Milkshake chocolat » fusionnerait deux parfums différents.
+      final ids = rows
+          .where((r) => ((r['note'] ?? '') as String).trim().isEmpty)
+          .map<String>((r) => r['id'] as String)
+          .toList();
 
       if (qty <= 0) {
         if (ids.isNotEmpty) {
@@ -1288,6 +1294,7 @@ class ServerRepo {
     return Order(
         id: row['id'] as String,
         number: (row['order_number'] ?? 0) as int,
+        note: (row['note'] ?? '') as String,
         tableLabel: (tbl['label'] ?? '—') as String,
         seatCount: (row['guest_count'] ?? participants.length) as int,
         status: _statusFromDb(row['status'] as String?),

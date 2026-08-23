@@ -35,6 +35,9 @@ export interface Product {
   timeMin?: number;
   badge?: string;
   tagline?: string;
+  /** Types au choix (parfums…) — le client doit en choisir un avant d'ajouter.
+   *  Absent ou vide = produit sans déclinaison. */
+  variants?: string[];
 }
 
 export interface Diner {

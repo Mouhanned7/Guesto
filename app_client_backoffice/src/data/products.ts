@@ -83,7 +83,32 @@ const fetchProducts = (restaurantId: string) =>
         .eq("is_available", true)
         .order("sort_order");
       if (error) throw new Error(`Chargement des produits impossible : ${error.message}`);
-      return (data ?? []) as MenuProductRow[];
+      const rows = (data ?? []) as MenuProductRow[];
+
+      // Vidéos (product-media.sql) et types au choix (product-variants.sql),
+      // dans le MÊME cache que le menu : la fiche produit se sert ici sans
+      // toucher au réseau. Lecture DÉFENSIVE — la vue `menu_products` ne porte
+      // pas ces colonnes, et chacun des deux patchs peut manquer : on retente
+      // sans la colonne fautive, et le menu continue de servir quoi qu'il
+      // arrive. Coût amorti par le cache (mêmes 5 minutes que le menu).
+      const extrasById = new Map<string, { videos?: string[]; variants?: string[] }>();
+      type ExtraRow = { id: string; videos?: string[] | null; variants?: string[] | null };
+      const readExtras = async (cols: string) =>
+        publicClient.from("products").select(cols).eq("restaurant_id", restaurantId);
+      let extras = await readExtras("id, videos, variants");
+      if (extras.error) extras = await readExtras("id, videos");
+      if (extras.error) extras = await readExtras("id, variants");
+      if (!extras.error && extras.data)
+        for (const r of extras.data as unknown as ExtraRow[])
+          extrasById.set(r.id, {
+            videos: Array.isArray(r.videos) && r.videos.length ? r.videos : undefined,
+            variants: Array.isArray(r.variants) && r.variants.length ? r.variants : undefined,
+          });
+      return rows.map((r) => ({
+        ...r,
+        __videos: extrasById.get(r.id)?.videos,
+        __variants: extrasById.get(r.id)?.variants,
+      }));
     },
     ["menu-products", restaurantId],
     { tags: [menuTag(restaurantId)], revalidate: 300 },
@@ -96,46 +121,23 @@ const fetchProducts = (restaurantId: string) =>
  * `getOfferProducts()`, qui reposent tous deux là-dessus — sans dédoublonnage
  * par rendu, la même liste était demandée deux fois.
  */
-export const getProducts = cache(async (): Promise<Product[]> => {
+export const getProducts = cache(async (): Promise<ProductWithMedia[]> => {
   const restaurant = await getRestaurant();
-  return (await fetchProducts(restaurant.id)).map(toProduct);
+  return (await fetchProducts(restaurant.id)).map((r) => {
+    const extras = r as { __videos?: string[]; __variants?: string[] };
+    const p = toProduct(r);
+    // Union vidéo principale + vidéos additionnelles, sans doublon.
+    const videos = [...new Set([p.video, ...(extras.__videos ?? [])].filter((v): v is string => !!v))];
+    return { ...p, variants: extras.__variants, videos: videos.length ? videos : undefined };
+  });
 });
 
 export async function getProduct(slug: string): Promise<ProductWithMedia | undefined> {
-  const supabase = await createClient();
-  const restaurant = await getRestaurant();
-  const { data, error } = await supabase
-    .from("menu_products")
-    .select(SELECT)
-    .eq("restaurant_id", restaurant.id)
-    .eq("slug", slug)
-    .maybeSingle();
-  if (error) throw new Error(`Chargement du produit impossible : ${error.message}`);
-  if (!data) return undefined;
-
-  const product = toProduct(data);
-
-  // Lecture DÉFENSIVE des vidéos multiples (colonne `videos` ajoutée par
-  // supabase/product-media.sql). Requête séparée entourée d'un try/catch : si
-  // la colonne n'existe pas encore, on retombe sur [] et la fiche continue de
-  // fonctionner avec la seule vidéo principale (video_url).
-  let extraVideos: string[] = [];
-  try {
-    const { data: row, error: vErr } = await supabase
-      .from("products")
-      .select("videos")
-      .eq("restaurant_id", restaurant.id)
-      .eq("slug", slug)
-      .maybeSingle();
-    if (!vErr && row && Array.isArray((row as { videos?: string[] | null }).videos))
-      extraVideos = (row as { videos: string[] }).videos;
-  } catch {
-    /* colonne `videos` absente → dégradation gracieuse */
-  }
-
-  // Union avec la vidéo principale (video_url), sans doublon, ordre préservé.
-  const videos = [...new Set([product.video, ...extraVideos].filter((v): v is string => !!v))];
-  return { ...product, videos: videos.length ? videos : undefined };
+  // Servi depuis le CACHE du menu (fetchProducts, 5 min, invalidé par le
+  // back-office) : ouvrir une fiche produit ne coûte plus aucune requête
+  // Supabase à froid — c'était trois. Sur une connexion de salle à
+  // 250-400 ms l'aller-retour, c'est l'essentiel du temps d'ouverture.
+  return (await getProducts()).find((p) => p.slug === slug);
 }
 
 /**

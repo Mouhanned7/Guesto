@@ -134,6 +134,10 @@ class Order {
   final String id;
   final int number;
   final String tableLabel;
+
+  /// Commentaire libre transmis par le client avec sa commande
+  /// (« sans oignons », « allergie arachide »…). Vide si absent.
+  final String note;
   final int seatCount;
   final OrderStatus status;
   final PaymentStatus paymentStatus;
@@ -146,6 +150,7 @@ class Order {
     required this.id,
     required this.number,
     required this.tableLabel,
+    this.note = '',
     required this.seatCount,
     required this.status,
     required this.paymentStatus,
@@ -164,6 +169,7 @@ class Order {
     id: id,
     number: number,
     tableLabel: tableLabel,
+    note: note,
     seatCount: seatCount,
     status: status,
     paymentStatus: paymentStatus,

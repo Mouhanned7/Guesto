@@ -23,6 +23,7 @@ export default async function CartPage() {
       items={cart?.lines ?? []}
       tableLabel={cart?.tableLabel ?? ""}
       server={cart?.server ?? null}
+      initialNote={cart?.note ?? ""}
       logo={restaurant.logo}
       avatar={currentUser.avatar}
       googleMapsUrl={restaurant.googleMapsUrl}

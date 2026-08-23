@@ -170,6 +170,20 @@ img {
   }
 }
 
+/* Squelettes de chargement de l'App Client : la STRUCTURE de l'écran
+   apparaît à l'instant du tap, les données puis les photos la remplissent.
+   Un aplat qui respire — pas de spinner : un écran qui a déjà sa forme
+   paraît deux fois plus rapide qu'un rond qui tourne sur du blanc. */
+.skel {
+  background: #EFEAE5;
+  border-radius: 14px;
+  animation: skelPulse 1.3s ease-in-out infinite;
+}
+@keyframes skelPulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.55; }
+}
+
 /* =====================================================================
    Coque responsive des back-offices (Owner + SuperAdmin)
    ---------------------------------------------------------------------
@@ -287,6 +301,35 @@ img {
 }
 
 @media (max-width: 640px) {
+  /* Panneaux latéraux (détail de commande, historique de table, formulaire
+     produit) : dessinés à 430 px pour un écran large, ils laissaient sur
+     téléphone une bande de fond de quelques dizaines de pixels — trop étroite
+     pour être utile, assez pour des taps accidentels qui ferment le panneau. */
+  .admin-content aside,
+  aside.noscroll {
+    width: 100vw !important;
+    max-width: 100vw !important;
+  }
+
+  /* Fenêtres modales (catégories, QR…) : marges réduites, plein écran utile. */
+  .admin-content [style*="position: fixed"] > [style*="borderRadius"] {
+    max-height: 94dvh;
+  }
+
+  /* Les boutons d'action des cartes de commande passent en pleine largeur :
+     à 360 px, « Mettre en préparation » + « Détail » + « Annuler » sur une
+     ligne se réduisaient à des pastilles illisibles. */
+  .admin-content form {
+    flex-wrap: wrap;
+  }
+
+  /* Chips et filtres : défilement horizontal plutôt que retour à la ligne en
+     pavé — la rangée reste balayable au pouce, la liste reste visible. */
+  .admin-content details > div {
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
   /* Mobile : seuil plus bas → deux tuiles compactes tiennent encore côte à
      côte, au lieu d'une longue colonne à faire défiler. */
   .admin-content [style*="grid-template-columns"] {
