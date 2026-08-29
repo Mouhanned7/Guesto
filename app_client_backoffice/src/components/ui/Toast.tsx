@@ -5,7 +5,8 @@ import { createContext, useCallback, useContext, useRef, useState } from "react"
 import { colors } from "@/lib/theme";
 
 /**
- * Notification légère ("toast") affichée en bas de l'écran-téléphone.
+ * Notification légère ("toast") affichée tout en bas de l'écran-téléphone,
+ * SOUS le bouton panier flottant.
  * Un seul toast à la fois : un nouvel appel remplace le précédent et relance
  * le minuteur. Peut porter une action (ex. « Voir le panier »).
  *
@@ -45,7 +46,16 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
             position: "absolute",
             left: 16,
             right: 16,
-            bottom: 96,
+            // SOUS le bouton panier, et non par-dessus.
+            //
+            // À 96 px, le toast passait devant lui : le convive lisait « ajouté
+            // au panier » en même temps qu'on lui masquait le panier — et son
+            // bouton « Voir le panier » se superposait au rond flottant, deux
+            // cibles au même endroit. Le bouton est posé à FAB_BAS (76 px) et
+            // mesure FAB_TAILLE (58 px) : en s'ancrant à 14 px du bord, le
+            // toast reste dessous. ⚠️ Si l'un des deux descend, l'écart se
+            // referme — les valeurs vivent dans lib/fab.ts.
+            bottom: "calc(14px + env(safe-area-inset-bottom, 0px))",
             zIndex: 90,
             display: "flex",
             alignItems: "center",

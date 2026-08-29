@@ -31,7 +31,7 @@
  * pas apparaître après un déploiement, c'est que l'ANCIENNE version tourne
  * encore (déploiement non effectué ou échoué).
  */
-const FUNCTION_VERSION = "2026-08-01.8";
+const FUNCTION_VERSION = "2026-08-28.9";
 
 const ONESIGNAL_APP_ID = (Deno.env.get("ONESIGNAL_APP_ID") ?? "").trim();
 // `.trim()` : une clé copiée-collée traîne souvent une espace ou un retour à
@@ -125,6 +125,52 @@ function deepLink(row: NotificationRow): string | undefined {
   return path ? `${SITE_URL}${path}` : undefined;
 }
 
+/**
+ * CANAL ANDROID de l'App Serveur — c'est lui qui porte le SON.
+ *
+ * Depuis Android 8, une notification affichée par le système sonne selon son
+ * canal, pas selon le message : `android_sound` n'a plus d'effet. Les jingles
+ * de Guesto ne s'entendaient donc que l'application ouverte, jouée par elle
+ * (`lib/data/notification_sounds.dart`) — or un serveur en salle a le téléphone
+ * en poche, application fermée.
+ *
+ * Les canaux sont déclarés côté natif dans `GuestoApplication.kt`. Ce choix-ci
+ * MIROITE exactement `NotificationSounds.forNotification` : même ordre, mêmes
+ * mots-clés. Si vous touchez à l'un, touchez à l'autre — sinon le même
+ * événement sonnera différemment selon que l'app est ouverte ou fermée.
+ *
+ * ⚠️ Le TITRE émis par le trigger SQL est le contrat. Le renommer côté base
+ * change le son.
+ *
+ * Sans effet ailleurs : le push web (client, back-office) ignore ce champ, et
+ * une version de l'app antérieure à ces canaux retombe sur celui de OneSignal
+ * — elle sonne comme avant, elle ne perd pas ses notifications.
+ */
+function androidChannel(row: NotificationRow): string {
+  const t = (row.title ?? "").toLowerCase();
+  const kind = row.kind ?? "";
+
+  if (t.includes("ajout à valider")) return "guesto_commande_v1";
+  // « encaisse » couvre « Demande d'encaissement », le titre réellement émis.
+  if (
+    t.includes("paiement") ||
+    t.includes("régler") ||
+    t.includes("addition") ||
+    t.includes("encaisse")
+  ) {
+    return "guesto_paiement_v1";
+  }
+  if (t.includes("message") || kind === "chat") return "guesto_message_v1";
+  if (t.includes("nouvelle commande")) return "guesto_commande_v1";
+  // « servie » : ancien libellé, encore émis par les bases où le patch de
+  // renommage n'a pas été rejoué.
+  if (t.includes("prête") || t.includes("pret") || t.includes("servie")) {
+    return "guesto_pret_v1";
+  }
+  if (t.includes("commande") || t.includes("préparation")) return "guesto_statut_v1";
+  return "guesto_info_v1";
+}
+
 Deno.serve(async (req) => {
   if (req.method !== "POST") {
     return new Response("Method Not Allowed", { status: 405 });
@@ -173,12 +219,18 @@ Deno.serve(async (req) => {
 
     // ---- Alerte SONORE -----------------------------------------------
     // Une commande qui arrive doit s'entendre : le personnel ne regarde pas
-    // l'écran en permanence.
+    // l'écran en permanence, et le téléphone reste en poche.
     //
-    // `default` = son de notification du système (aucun fichier à embarquer,
-    // volume respecté par l'utilisateur). Pour un son propre à Guesto, placer
-    // le fichier dans android/app/src/main/res/raw/ et remplacer par son nom.
+    // ANDROID : le son vient du CANAL, déclaré dans l'app
+    // (`GuestoApplication.kt`, fichiers dans res/raw/). C'est ce qui fait
+    // sonner le bon jingle APPLICATION FERMÉE — le champ `android_sound`
+    // ci-dessous n'a plus d'effet depuis Android 8, il ne reste que pour les
+    // rares appareils antérieurs.
+    existing_android_channel_id: androidChannel(row),
     android_sound: "default",
+    // iOS : un son personnalisé doit être EMBARQUÉ dans le bundle et au format
+    // aiff/wav/caf — nos jingles sont des MP3, qu'iOS refuse. Son système en
+    // attendant que l'app iOS existe.
     ios_sound: "default",
     // Priorité haute : l'alerte perce le mode économie d'énergie d'Android et
     // s'affiche immédiatement (sinon elle peut être différée de plusieurs

@@ -12,7 +12,12 @@ import { IMG, toWebp } from "./images";
  * vidéo (`video`) ; on l'étend ici pour transporter la liste complète `videos`
  * jusqu'à la fiche produit, sans modifier le type partagé.
  */
-export type ProductWithMedia = Product & { videos?: string[] };
+export type ProductWithMedia = Product & {
+  videos?: string[];
+  /** Rang de l'offre voulu par le back-office — 0 = l'offre de l'accueil.
+   *  undefined tant que supabase/offres-ordre.sql n'est pas joué. */
+  offerRank?: number;
+};
 
 /** Ligne de la vue `menu_products` (produits + slug catégorie + note agrégée). */
 type MenuProductRow = {
@@ -83,7 +88,22 @@ const fetchProducts = (restaurantId: string) =>
         .eq("is_available", true)
         .order("sort_order");
       if (error) throw new Error(`Chargement des produits impossible : ${error.message}`);
-      const rows = (data ?? []) as MenuProductRow[];
+
+      // Une catégorie MASQUÉE depuis le back-office emporte ses produits. La
+      // vue `menu_products` ne connaît que `is_available` (le produit), pas
+      // `is_active` (la catégorie) : sans ce filtre, masquer « Cocktails »
+      // ferait disparaître l'onglet mais laisserait les cocktails commandables
+      // depuis « Tout le menu », la recherche et les suggestions.
+      const { data: hiddenCats } = await publicClient
+        .from("categories")
+        .select("slug")
+        .eq("restaurant_id", restaurantId)
+        .eq("is_active", false);
+      const hidden = new Set((hiddenCats ?? []).map((c) => c.slug as string));
+
+      const rows = ((data ?? []) as MenuProductRow[]).filter(
+        (r) => !r.category_slug || !hidden.has(r.category_slug),
+      );
 
       // Vidéos (product-media.sql) et types au choix (product-variants.sql),
       // dans le MÊME cache que le menu : la fiche produit se sert ici sans
@@ -110,13 +130,48 @@ const fetchProducts = (restaurantId: string) =>
           }
         return map;
       };
-      const [videosById, variantsById, suppsById] = await Promise.all([
+      // Les CINQ lectures de colonnes partent ensemble : aucune ne dépend
+      // d'une autre, et chaque aller-retour Supabase coûte 120-200 ms. Le rang
+      // des offres attendait les trois autres pour rien.
+      const [videosById, variantsById, suppsById, ranksRes, promosRes] = await Promise.all([
         readCol<string[]>("videos"),
         readCol<string[]>("variants"),
         readCol<Supp[]>("supplements"),
+        // Ordre des offres (supabase/offres-ordre.sql). Colonne SCALAIRE —
+        // `readCol` ne sait lire que des tableaux, d'où la requête à part.
+        // Sans le patch, aucun rang : les offres gardent l'ordre du menu.
+        publicClient
+          .from("products")
+          .select("id, offer_rank")
+          .eq("restaurant_id", restaurantId)
+          .not("offer_rank", "is", null),
+        // PRIX D'OFFRE. Lu sur la TABLE et non sur la vue : `menu_products`
+        // est un `select p.*`, et PostgreSQL fige la liste des colonnes d'une
+        // vue à sa création — une vue créée avant `promo_price` ne le verra
+        // jamais. C'est le piège qui avait déjà coûté `menu_only`.
+        publicClient
+          .from("products")
+          .select("id, promo_price")
+          .eq("restaurant_id", restaurantId)
+          .not("promo_price", "is", null),
       ]);
+
+      const rankById = new Map<string, number>();
+      if (!ranksRes.error && ranksRes.data)
+        for (const r of ranksRes.data as { id: string; offer_rank: number | null }[])
+          if (r.offer_rank !== null) rankById.set(r.id, r.offer_rank);
+
+      const promoById = new Map<string, number>();
+      if (!promosRes.error && promosRes.data)
+        for (const r of promosRes.data as { id: string; promo_price: number | string | null }[]) {
+          const v = Number(r.promo_price);
+          if (Number.isFinite(v) && v > 0) promoById.set(r.id, v);
+        }
+
       return rows.map((r) => ({
         ...r,
+        __offerRank: rankById.get(r.id),
+        __promoPrice: promoById.get(r.id),
         __videos: videosById.get(r.id),
         __variants: variantsById.get(r.id),
         __supplements: suppsById
@@ -143,6 +198,8 @@ export const getProducts = cache(async (): Promise<ProductWithMedia[]> => {
       __videos?: string[];
       __variants?: string[];
       __supplements?: { name: string; price: number }[];
+      __offerRank?: number;
+      __promoPrice?: number;
     };
     const p = toProduct(r);
     // Union vidéo principale + vidéos additionnelles, sans doublon.
@@ -152,6 +209,14 @@ export const getProducts = cache(async (): Promise<ProductWithMedia[]> => {
       variants: extras.__variants,
       supplements: extras.__supplements,
       videos: videos.length ? videos : undefined,
+      offerRank: extras.__offerRank,
+      // Un prix d'offre SUPÉRIEUR au prix normal n'est pas une offre : le
+      // back-office l'interdit, mais une écriture SQL directe, elle, ne le
+      // sait pas. On l'ignore plutôt que d'afficher une promotion à la hausse.
+      promoPrice:
+        extras.__promoPrice !== undefined && extras.__promoPrice < p.price
+          ? extras.__promoPrice
+          : undefined,
     };
   });
 });
@@ -173,7 +238,7 @@ export async function getProduct(slug: string): Promise<ProductWithMedia | undef
  * Lecture défensive : sans le patch SQL, la vue n'existe pas et on passe
  * directement aux paliers 2 et 3.
  */
-export async function getPopularProducts(): Promise<Product[]> {
+export async function getPopularProducts(limit = 8): Promise<Product[]> {
   const products = await getProducts();
   if (products.length === 0) return products;
 
@@ -193,12 +258,15 @@ export async function getPopularProducts(): Promise<Product[]> {
   const ordered = products
     .filter((p) => (counts.get(p.id) ?? 0) > 0)
     .sort((a, b) => (counts.get(b.id) ?? 0) - (counts.get(a.id) ?? 0));
-  if (ordered.length > 0) return ordered.slice(0, 8);
+  // `limit` : l'accueil n'en montre que huit, la page « Voir tout » les veut
+  // tous. Le classement, lui, est le même — sinon les deux écrans donneraient
+  // deux palmarès différents du même menu.
+  if (ordered.length > 0) return ordered.slice(0, limit);
 
   const flagged = products.filter((p) => p.popular);
-  if (flagged.length > 0) return flagged;
+  if (flagged.length > 0) return flagged.slice(0, limit);
 
-  return products.slice(0, 8);
+  return products.slice(0, limit);
 }
 
 /**
@@ -224,19 +292,30 @@ export async function getShowcaseProducts(limit = 6): Promise<Product[]> {
 
 /**
  * Produits « en offre » : ceux qui portent un badge promo défini côté
- * back-office (champ `badge`). C'est la source de l'encart « À la une » et de
+ * back-office (champ `badge`). C'est la source de l'encart de l'accueil et de
  * la page /offres — dynamique et sans rien coder en dur.
  *
- * Le produit ÉTOILÉ au back-office (colonne `featured`, patch
- * supabase/offre-a-la-une.sql) passe en tête : c'est lui que l'encart met en
- * avant. Lecture défensive — sans le patch, la requête échoue en silence et
- * l'ordre du menu s'applique comme avant.
+ * L'ORDRE est celui réglé par l'owner (flèches de la vue « Offres », colonne
+ * `offer_rank`, patch supabase/offres-ordre.sql) : la PREMIÈRE est celle que
+ * l'encart de l'accueil met en avant.
+ *
+ * Deux replis, pour que la liste soit toujours ordonnée de façon sensée :
+ *   1. sans rang posé → la promo `featured` passe en tête (offre-a-la-une.sql) ;
+ *   2. sans patch du tout → l'ordre du menu, comme avant.
  */
 export async function getOfferProducts(): Promise<Product[]> {
   const products = await getProducts();
   const offers = products.filter((p) => p.badge);
   if (offers.length < 2) return offers;
 
+  // Une offre sans rang se range APRÈS celles que l'owner a placées.
+  const rank = (p: ProductWithMedia) => p.offerRank ?? Number.MAX_SAFE_INTEGER;
+  if (offers.some((p) => p.offerRank !== undefined)) {
+    // `sort` est stable : à rang égal, l'ordre du menu est conservé.
+    return [...offers].sort((a, b) => rank(a) - rank(b));
+  }
+
+  // Repli : aucun rang posé — l'ancienne règle « l'étoilé d'abord ».
   const supabase = await createClient();
   const restaurant = await getRestaurant();
   const { data: feat } = await supabase

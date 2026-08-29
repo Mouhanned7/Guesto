@@ -1,12 +1,18 @@
 "use client";
 
-import { useActionState, useEffect, useMemo, useRef, useState } from "react";
+import { useActionState, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { colors } from "@/lib/theme";
 import { createClient } from "@/lib/supabase/client";
 import { compressFileInput } from "@/lib/image-utils";
-import { saveProduct, deleteProduct, type ActionState } from "@/lib/admin-actions";
+import {
+  saveProduct,
+  deleteProduct,
+  applySupplementsToCategory,
+  type ActionState,
+  type SupplementBulkState,
+} from "@/lib/admin-actions";
 import type { AdminCategory, AdminProduct } from "@/data/admin";
 import SubmitButton from "@/components/ui/SubmitButton";
 
@@ -428,6 +434,27 @@ export default function ProductForm({
       price: s.price > 0 ? String(s.price) : "",
     })) ?? [],
   );
+  // Catégorie CONTRÔLÉE (elle ne l'était pas) : le bouton « appliquer à la
+  // catégorie » doit savoir laquelle est sélectionnée À L'INSTANT du clic, pas
+  // celle qui était là au premier rendu.
+  const [categoryId, setCategoryId] = useState(product?.categoryId ?? defaultCategoryId ?? "");
+
+  /** Suppléments saisis, nettoyés — nom non vide, prix numérique (vide = 0). */
+  const suppsValides = supps
+    .map((s) => ({ name: s.name.trim(), price: Number(s.price.replace(",", ".")) || 0 }))
+    .filter((s) => s.name);
+
+  const [propagation, setPropagation] = useState<SupplementBulkState | null>(null);
+  const [propageant, startPropager] = useTransition();
+
+  /** Écrit ces suppléments sur tous les plats de la catégorie sélectionnée. */
+  const propager = (liste: { name: string; price: number }[]) => {
+    setPropagation(null);
+    startPropager(async () => {
+      setPropagation(await applySupplementsToCategory(categoryId, liste));
+    });
+  };
+
   const coverFileRef = useRef<HTMLInputElement>(null);
   const [coverFile, setCoverFile] = useState<{ name: string; url: string } | null>(null);
 
@@ -486,7 +513,7 @@ export default function ProductForm({
             </div>
             <div style={{ flex: 1.4 }}>
               <label htmlFor="p-cat" style={label}>Catégorie</label>
-              <select id="p-cat" name="categoryId" defaultValue={product?.categoryId ?? defaultCategoryId ?? ""} style={{ ...input, appearance: "none" }}>
+              <select id="p-cat" name="categoryId" value={categoryId} onChange={(e) => setCategoryId(e.target.value)} style={{ ...input, appearance: "none" }}>
                 <option value="">Sans catégorie</option>
                 {categories.map((c) => (
                   <option key={c.id} value={c.id}>{c.name}</option>
@@ -573,6 +600,21 @@ export default function ProductForm({
                   aria-label={`Prix du supplément ${i + 1}`}
                   style={{ ...input, flex: "none", width: 170 }}
                 />
+                {/* Propager CE supplément à toute la catégorie. Bouton par
+                    ligne : une sauce ne concerne pas forcément les mêmes plats
+                    qu'un supplément de fromage. */}
+                <button
+                  type="button"
+                  disabled={!s.name.trim() || propageant}
+                  onClick={() =>
+                    propager([{ name: s.name.trim(), price: Number(s.price.replace(",", ".")) || 0 }])
+                  }
+                  title={`Ajouter « ${s.name.trim() || "ce supplément"} » à tous les plats de la catégorie`}
+                  aria-label={`Appliquer le supplément ${i + 1} à toute la catégorie`}
+                  style={{ flex: "none", height: 46, padding: "0 12px", borderRadius: 13, border: "1px solid #DCD6D0", background: "#fff", color: "#5C5560", font: "600 12px var(--font)", cursor: s.name.trim() && !propageant ? "pointer" : "not-allowed", opacity: s.name.trim() && !propageant ? 1 : 0.5, whiteSpace: "nowrap" }}
+                >
+                  ⤵ Catégorie
+                </button>
                 <button
                   type="button"
                   onClick={() => setSupps((cur) => cur.filter((_, j) => j !== i))}
@@ -583,13 +625,42 @@ export default function ProductForm({
                 </button>
               </div>
             ))}
-            <button
-              type="button"
-              onClick={() => setSupps((cur) => [...cur, { name: "", price: "" }])}
-              style={{ height: 40, padding: "0 14px", borderRadius: 11, border: "1px dashed #D8D2CC", background: "#fff", color: "#5C5560", font: "600 12.5px var(--font)", cursor: "pointer" }}
-            >
-              + Ajouter un supplément
-            </button>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
+              <button
+                type="button"
+                onClick={() => setSupps((cur) => [...cur, { name: "", price: "" }])}
+                style={{ height: 40, padding: "0 14px", borderRadius: 11, border: "1px dashed #D8D2CC", background: "#fff", color: "#5C5560", font: "600 12.5px var(--font)", cursor: "pointer" }}
+              >
+                + Ajouter un supplément
+              </button>
+              {/* À partir de deux lignes, le geste « tous d'un coup » vaut la
+                  peine : c'est le cas d'une carte de pizzas où l'on pose la
+                  même série d'extras partout. */}
+              {suppsValides.length > 1 && (
+                <button
+                  type="button"
+                  disabled={propageant}
+                  onClick={() => propager(suppsValides)}
+                  style={{ height: 40, padding: "0 14px", borderRadius: 11, border: "1px solid #DCD6D0", background: "#fff", color: "#5C5560", font: "600 12.5px var(--font)", cursor: propageant ? "not-allowed" : "pointer", opacity: propageant ? 0.6 : 1 }}
+                >
+                  ⤵ Appliquer les {suppsValides.length} à toute la catégorie
+                </button>
+              )}
+            </div>
+            {propagation && (
+              <div
+                role="status"
+                style={{ marginTop: 10, padding: "10px 13px", borderRadius: 11, font: "600 12.5px/1.5 var(--font)", background: propagation.error ? "#FDECEC" : "#E7F6EC", color: propagation.error ? "#B23B3B" : "#1F7A4C" }}
+              >
+                {propagation.error ?? propagation.ok}
+              </div>
+            )}
+            <div style={{ ...label, margin: "10px 0 0", color: "#9A9299", fontWeight: 500 }}>
+              « Catégorie » ajoute le supplément à <b>tous les plats</b> de la
+              catégorie sélectionnée plus haut, sans toucher à ceux qu&apos;ils
+              ont déjà. C&apos;est immédiat — inutile d&apos;enregistrer le
+              produit avant.
+            </div>
           </div>
 
           {/* ---------- section MÉDIAS ---------- */}

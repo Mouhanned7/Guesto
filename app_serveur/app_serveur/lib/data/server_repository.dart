@@ -39,9 +39,46 @@ class ServerRepo {
     return _restaurantId;
   }
 
+  // Parcours de commande du restaurant (back-office → Paramètres).
+  OrderWorkflow? _workflow;
+
+  /// Les étapes que ce restaurant tient réellement.
+  ///
+  /// Deux d'entre elles sont facultatives — la confirmation en salle et
+  /// l'étape « Prête ». Le cycle en base ne change pas pour autant : quand une
+  /// étape est retirée, l'application l'ENCHAÎNE au lieu de l'omettre
+  /// (cf. supabase/parcours-commande.sql).
+  ///
+  /// Lecture tolérante : tant que le patch n'est pas joué, les colonnes
+  /// n'existent pas et tout le monde garde le parcours complet.
+  Future<OrderWorkflow> workflow() async {
+    if (_workflow != null) return _workflow!;
+    final rid = await restaurantId();
+    if (rid == null) return OrderWorkflow.full;
+    try {
+      final r = await _db
+          .from('restaurants')
+          .select(
+            'skip_server_confirmation, skip_preparing_step, skip_ready_step',
+          )
+          .eq('id', rid)
+          .maybeSingle();
+      _workflow = OrderWorkflow(
+        skipConfirmation: r?['skip_server_confirmation'] == true,
+        skipPreparing: r?['skip_preparing_step'] == true,
+        skipReady: r?['skip_ready_step'] == true,
+      );
+    } catch (_) {
+      // Colonnes absentes : parcours complet, comme avant.
+      _workflow = OrderWorkflow.full;
+    }
+    return _workflow!;
+  }
+
   void clearCache() {
     _restaurantId = null;
     _assignedTables = const [];
+    _workflow = null;
   }
 
   // ---------------------------------------------------------------------------
@@ -91,12 +128,23 @@ class ServerRepo {
         .toList();
   }
 
+  /// Prix réellement facturé d'une ligne `products` : le prix d'offre quand il
+  /// existe ET qu'il est inférieur au prix normal.
+  ///
+  /// Le back-office refuse déjà une « offre » plus chère, mais une écriture SQL
+  /// directe ne le sait pas — et on ne facture jamais plus que le prix affiché.
+  static double _prixFacture(Map<String, dynamic> p) {
+    final normal = (p['price'] as num?)?.toDouble() ?? 0;
+    final promo = (p['promo_price'] as num?)?.toDouble();
+    return (promo != null && promo > 0 && promo < normal) ? promo : normal;
+  }
+
   Future<List<MenuItem>> menuProducts(String categoryId) async {
     final rows =
         await _db
                 .from('products')
                 .select(
-                  'id, name, description, tagline, price, image_url, gallery, ingredients',
+                  'id, name, description, tagline, price, promo_price, image_url, gallery, ingredients',
                 )
                 .eq('category_id', categoryId)
                 .eq('is_available', true)
@@ -108,7 +156,10 @@ class ServerRepo {
             id: p['id'] as String,
             name: (p['name'] ?? '') as String,
             description: (p['description'] ?? p['tagline'] ?? '') as String,
-            price: (p['price'] as num?)?.toDouble() ?? 0,
+            // PRIX D'OFFRE s'il y en a un : le convive voit la remise sur son
+            // téléphone, elle doit valoir aussi quand c'est le serveur qui
+            // saisit — sinon la même assiette coûte deux prix à la même table.
+            price: _prixFacture(p),
             imageUrl: p['image_url'] as String?,
             gallery: ((p['gallery'] as List?) ?? const []).cast<String>(),
             ingredients: ((p['ingredients'] as List?) ?? const [])
@@ -127,6 +178,12 @@ class ServerRepo {
   ///
   /// Les lignes en double pour un même produit (commande passée par le client,
   /// puis complétée par le serveur) sont consolidées en une seule.
+  ///
+  /// [note] désigne LA LIGNE visée : celle qui porte exactement cette note.
+  /// Vide (le cas courant), c'est la ligne sans consigne. Ce paramètre existe
+  /// parce que le serveur peut désormais écrire une note sur un produit
+  /// ([setOrderItemNote]) : sans lui, le + suivant ne retrouverait plus « sa »
+  /// ligne et en créerait une seconde, en double.
   Future<String?> setOrderItemQty(
     String orderId, {
     required String productId,
@@ -134,6 +191,7 @@ class ServerRepo {
     required String name,
     required double price,
     String? image,
+    String note = '',
   }) async {
     try {
       // Pas de filtre sur `item_status` : la colonne n'existe que si le patch
@@ -143,11 +201,12 @@ class ServerRepo {
           .select('id, qty, note')
           .eq('order_id', orderId)
           .eq('product_id', productId);
-      // Les lignes AVEC note sont intouchables : la note porte le TYPE choisi
-      // par le client (« Fraise »…) — consolider « Milkshake fraise » et
-      // « Milkshake chocolat » fusionnerait deux parfums différents.
+      // Les lignes portant une AUTRE note sont intouchables : la note porte le
+      // TYPE choisi par le client (« Fraise »…) — consolider « Milkshake
+      // fraise » et « Milkshake chocolat » fusionnerait deux parfums.
+      final cible = note.trim();
       final ids = rows
-          .where((r) => ((r['note'] ?? '') as String).trim().isEmpty)
+          .where((r) => ((r['note'] ?? '') as String).trim() == cible)
           .map<String>((r) => r['id'] as String)
           .toList();
 
@@ -166,6 +225,7 @@ class ServerRepo {
           'unit_price': price,
           'image_url': image,
           'qty': qty,
+          if (cible.isNotEmpty) 'note': cible,
         });
         return null;
       }
@@ -174,6 +234,49 @@ class ServerRepo {
       if (ids.length > 1) {
         await _db.from('order_items').delete().inFilter('id', ids.sublist(1));
       }
+      return null;
+    } on PostgrestException catch (e) {
+      return e.message;
+    } catch (e) {
+      return e.toString();
+    }
+  }
+
+  /// Écrit la CONSIGNE du client sur un produit de la commande — « sans
+  /// oignons », « bien cuit », « à part ». C'est le champ `note` de la ligne,
+  /// celui que la cuisine et le back-office affichent déjà.
+  ///
+  /// La ligne visée est celle qui porte la note [from] (vide = la ligne sans
+  /// consigne). On ne met JAMAIS à jour toutes les lignes du produit : si le
+  /// client avait choisi un parfum (« Fraise »), l'écraser lui servirait autre
+  /// chose que ce qu'il a commandé.
+  ///
+  /// Retourne `null` si OK — y compris quand aucune ligne ne correspond : il
+  /// n'y a alors rien à annoter, ce n'est pas une erreur à montrer au serveur.
+  Future<String?> setOrderItemNote(
+    String orderId, {
+    required String productId,
+    required String from,
+    required String to,
+  }) async {
+    try {
+      final rows = await _db
+          .from('order_items')
+          .select('id, note')
+          .eq('order_id', orderId)
+          .eq('product_id', productId);
+      final source = from.trim();
+      final ids = rows
+          .where((r) => ((r['note'] ?? '') as String).trim() == source)
+          .map<String>((r) => r['id'] as String)
+          .toList();
+      if (ids.isEmpty) return null;
+
+      final valeur = to.trim();
+      await _db
+          .from('order_items')
+          .update({'note': valeur.isEmpty ? null : valeur})
+          .inFilter('id', ids);
       return null;
     } on PostgrestException catch (e) {
       return e.message;
@@ -638,6 +741,26 @@ class ServerRepo {
       data['server_id'] = Session.serverId;
     }
     await _db.from('orders').update(data).eq('id', id);
+  }
+
+  /// Fait avancer une commande JUSQU'À [to], en franchissant une par une les
+  /// étapes que le restaurant a retirées de son parcours.
+  ///
+  /// Une écriture par étape, et non un saut : `enforce_order_transition` refuse
+  /// les sauts, et chaque horodatage (`preparing_at`, `served_at`) reste
+  /// renseigné — les temps moyens du dashboard restent comparables d'un
+  /// restaurant à l'autre.
+  Future<void> advanceOrderTo(
+    String id,
+    OrderStatus from,
+    OrderStatus to,
+  ) async {
+    final i = kOrderStages.indexOf(from);
+    final j = kOrderStages.indexOf(to);
+    if (i < 0 || j <= i) return; // déjà passée, ou transition illégale
+    for (final etape in kOrderStages.sublist(i + 1, j + 1)) {
+      await advanceOrder(id, etape);
+    }
   }
 
   /// Motifs d'annulation côté salle. Ils remplissent `orders.cancel_reason`,
@@ -1369,6 +1492,9 @@ class ServerRepo {
         image: (i['image_url'] ?? '') as String,
         dinerName: (pid != null ? nameById[pid] : null) ?? orphanName,
         note: i['note'] as String?,
+        // Absent tant que le patch order-item-client-note.sql n'est pas joué
+        // (le select est `order_items(*)`) → pas de consigne.
+        clientNote: (i['client_note'] ?? '') as String,
         // Absent tant que le patch ajouts-a-valider.sql n'est pas appliqué
         // (le select est `order_items(*)`) → article normal.
         itemStatus: (i['item_status'] as String?) ?? 'accepted',
@@ -1394,6 +1520,7 @@ class ServerRepo {
         id: row['id'] as String,
         number: (row['order_number'] ?? 0) as int,
         note: (row['note'] ?? '') as String,
+        contactPhone: (row['contact_phone'] ?? '') as String,
         tableLabel: (tbl['label'] ?? '—') as String,
         seatCount: (row['guest_count'] ?? participants.length) as int,
         status: _statusFromDb(row['status'] as String?),

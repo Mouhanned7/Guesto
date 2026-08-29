@@ -1,0 +1,22 @@
+{
+  "_lisezMoi": "Manifeste de mise à jour de l'App Serveur Guesto. L'application le lit au démarrage et se compare à lui. À METTRE À JOUR EN MÊME TEMPS QUE guesto-serveur.apk, dans le même commit : un APK neuf avec un manifeste périmé ne sera jamais proposé, et l'inverse enverrait les serveurs télécharger une version qui n'existe pas.",
+  "versionCode": 2,
+  "versionName": "1.1.0",
+  "minVersionCode": 1,
+  "apkUrl": "https://www.guesto-service.com/app/guesto-serveur.apk",
+  "publishedAt": "2026-08-29",
+  "notes": [
+    "Le son des notifications marche application fermée",
+    "Fiche produit et note client accessibles par un bouton",
+    "Prix d'offre appliqué aussi quand le serveur saisit",
+    "Suppléments et consignes du client bien plus lisibles",
+    "Numéro de rappel des commandes passées en ligne"
+  ],
+  "_champs": {
+    "versionCode": "Entier, celui du build (le +N de pubspec.yaml). C'est LUI qui est comparé — jamais versionName.",
+    "versionName": "Affiché au serveur (1.1.0). Décoratif.",
+    "minVersionCode": "Plancher. En dessous, l'application se bloque sur l'écran de mise à jour : à ne relever que lorsqu'une ancienne version devient réellement dangereuse (contrat de notification changé, colonne SQL disparue).",
+    "apkUrl": "Adresse ABSOLUE et en https. L'app télécharge ce fichier.",
+    "notes": "Ce que le serveur lit avant d'accepter. Une ligne par changement visible en salle — pas de détail technique."
+  }
+}

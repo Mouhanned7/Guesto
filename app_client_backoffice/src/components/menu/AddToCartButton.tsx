@@ -3,6 +3,7 @@
 import { useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { colors } from "@/lib/theme";
+import { useMenuOnly } from "@/lib/menu-only";
 import Icon from "@/components/ui/Icon";
 import { addToCart } from "@/lib/order-actions";
 import { useToast } from "@/components/ui/Toast";
@@ -30,6 +31,10 @@ export default function AddToCartButton({
   /** Ombre neutre (liste des favoris) au lieu du halo couleur de marque. */
   flat?: boolean;
 }) {
+  // TOUS les hooks d'abord, le garde ensuite : sortir avant `useTransition`
+  // aurait rendu le nombre de hooks dépendant du mode, ce que React interdit —
+  // et ce qui aurait explosé au premier restaurant basculé en carte seule.
+  const menuOnly = useMenuOnly();
   const [pending, start] = useTransition();
   const toast = useToast();
   const router = useRouter();
@@ -61,6 +66,10 @@ export default function AddToCartButton({
     });
   };
 
+  // CARTE SEULE : on commande au comptoir, pas depuis l'app. Le bouton ne
+  // s'affiche pas — présent et inerte, il passerait pour une panne.
+  if (menuOnly) return null;
+
   return (
     <button
       type="button"
@@ -76,7 +85,7 @@ export default function AddToCartButton({
         alignItems: "center",
         justifyContent: "center",
         flex: "none",
-        boxShadow: flat ? "0 4px 10px rgba(0,0,0,.10)" : "0 6px 14px color-mix(in srgb, var(--brand, #F4682E) 50%, transparent)",
+        boxShadow: flat ? "0 4px 10px rgba(0,0,0,.10)" : "0 6px 14px rgba(23,19,28,.12)",
         transform: pending ? "scale(.86)" : "scale(1)",
         transition: "transform .12s ease",
         cursor: pending ? "default" : "pointer",

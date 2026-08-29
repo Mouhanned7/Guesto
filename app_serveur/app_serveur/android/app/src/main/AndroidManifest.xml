@@ -3,10 +3,22 @@
          Flutter ne l'injecte qu'en debug : sans cette ligne, un build RELEASE
          n'a aucun accès réseau. -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- MISE À JOUR HORS PLAY STORE : l'application télécharge le nouvel APK
+         et le remet à l'installateur d'Android. Sans cette permission, l'écran
+         d'installation se referme aussitôt, sans message.
+         Elle n'installe RIEN toute seule : le serveur confirme à chaque fois,
+         et doit accorder une fois « Installer des applications inconnues ». -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
+    <!-- android:name = classe Application maison : elle déclare les CANAUX DE
+         NOTIFICATION (un son par événement) dès le démarrage du processus,
+         y compris quand c'est un push qui le réveille. Sans elle, les jingles
+         de Guesto ne s'entendraient que l'application ouverte.
+         Le placeholder ${applicationName} valait android.app.Application, dont
+         GuestoApplication hérite : rien n'est perdu. -->
     <application
         android:label="app_serveur"
-        android:name="${applicationName}"
+        android:name=".GuestoApplication"
         android:icon="@mipmap/ic_launcher">
         <activity
             android:name=".MainActivity"
@@ -30,6 +42,19 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
+        <!-- Passe l'APK téléchargé à l'installateur système. Un `file://` est
+             refusé depuis Android 7 : le FileProvider donne un accès en
+             lecture au seul fichier concerné, et pour la durée de l'intent. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/provider_paths" />
+        </provider>
+
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
         <meta-data
@@ -51,6 +76,13 @@
              résout, sinon la caméra n'est pas trouvée. -->
         <intent>
             <action android:name="android.media.action.IMAGE_CAPTURE"/>
+        </intent>
+        <!-- Rappeler un client qui a commandé depuis le lien « En ligne ».
+             Depuis Android 11, sans cette déclaration `canLaunchUrl('tel:')`
+             répond faux et l'appui sur le numéro ne fait rien. -->
+        <intent>
+            <action android:name="android.intent.action.DIAL"/>
+            <data android:scheme="tel"/>
         </intent>
     </queries>
 </manifest>

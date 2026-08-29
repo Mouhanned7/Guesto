@@ -5,10 +5,9 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { colors } from "@/lib/theme";
 import { price } from "@/lib/format";
-import { setItemQty, removeItem, submitSelection, callServer, cancelOrder } from "@/lib/order-actions";
+import { setItemQty, setItemComment, removeItem, submitSelection, callServer, cancelOrder } from "@/lib/order-actions";
 import type { CartLine, CartServer, CartStatus } from "@/data/cart";
 import StatusBar from "@/components/device/StatusBar";
-import BottomNav from "@/components/navigation/BottomNav";
 import Icon from "@/components/ui/Icon";
 import { PushOptIn } from "@/components/push/OneSignalProvider";
 import OrderLive from "@/components/cart/OrderLive";
@@ -67,6 +66,7 @@ export default function CartView({
   hasPendingPayment = false,
   items,
   tableLabel = "",
+  remoteTable = false,
   server = null,
   initialNote = "",
   logo,
@@ -83,6 +83,12 @@ export default function CartView({
   items: CartLine[];
   /** Numéro de table, sans le « T » — celui du chevalet posé devant le client. */
   tableLabel?: string;
+  /**
+   * `true` quand la commande passe par la table « En ligne » — le lien
+   * partagé, pas un chevalet dans la salle. Le convive n'est alors pas
+   * forcément sur place : on lui propose de laisser un numéro de rappel.
+   */
+  remoteTable?: boolean;
   /** Serveur assigné à la commande, connu dès qu'il l'a confirmée. */
   server?: CartServer | null;
   /** Commentaire déjà enregistré sur la commande (relu après envoi). */
@@ -181,10 +187,66 @@ export default function CartView({
     });
   };
 
+  // ---- Consigne par PLAT : un BOUTON sur la ligne -----------------------
+  //
+  // Elle s'ouvrait par un appui long. Un geste que rien n'annonce n'existe pas
+  // pour le convive : il fallait le lui écrire au-dessus de la liste, et il
+  // entrait en conflit avec le défilement (un doigt posé une demi-seconde de
+  // trop ouvrait la fenêtre) comme avec le lien vers la fiche produit.
+  const [noteFor, setNoteFor] = useState<CartLine | null>(null);
+  const [draft, setDraft] = useState("");
+
+  const openNote = (line: CartLine) => {
+    setDraft(line.comment);
+    setNoteFor(line);
+  };
+
+  const saveComment = () => {
+    const line = noteFor;
+    if (!line) return;
+    const text = draft.trim().slice(0, 200);
+    // Optimiste, comme les quantités : l'écran répond, l'écriture suit.
+    setRows((rs) => rs.map((r) => (r.id === line.id ? { ...r, comment: text } : r)));
+    setNoteFor(null);
+    startTransition(async () => {
+      const res = await setItemComment(line.id, text);
+      if (res.error) {
+        setError(res.error);
+        router.refresh();
+      }
+    });
+  };
+
+  // ---- Envoi depuis la table « EN LIGNE » --------------------------------
+  //
+  // Cette table n'existe pas dans la salle : le lien a pu être ouvert depuis
+  // Instagram, un flyer ou une vitrine. Le restaurant reçoit donc une commande
+  // sans savoir si quelqu'un est là pour la retirer, et sans aucun moyen de
+  // joindre le convive — ni table où se rendre, ni compte, ni téléphone.
+  //
+  // On le lui demande au moment de l'envoi. SANS L'EXIGER : quelqu'un qui est
+  // déjà attablé n'a rien à donner, et lui barrer la route pour un numéro
+  // inutile ferait perdre la commande.
+  const [demandeTel, setDemandeTel] = useState(false);
+  const [tel, setTel] = useState("");
+  const telChiffres = tel.replace(/\D/g, "");
+  const telValide = telChiffres.length >= 8;
+
   const submit = () => {
     if (!orderId) return;
+    // Table « En ligne » : on passe d'abord par l'explication.
+    if (remoteTable && !demandeTel) {
+      setDemandeTel(true);
+      return;
+    }
+    envoyer();
+  };
+
+  const envoyer = (numero?: string) => {
+    if (!orderId) return;
+    setDemandeTel(false);
     startTransition(async () => {
-      const res = await submitSelection(orderId, note);
+      const res = await submitSelection(orderId, note, numero);
       if (res.error) setError(res.error);
       else router.refresh();
     });
@@ -232,7 +294,7 @@ export default function CartView({
         inset: 0,
         display: "flex",
         flexDirection: "column",
-        background: "linear-gradient(180deg,color-mix(in srgb, var(--brand, #F4682E) 24%, #fff) 0%,color-mix(in srgb, var(--brand, #F4682E) 12%, #fff) 17%,#F6F5F4 30%)",
+        background: "transparent",
       }}
     >
       {/* Statut de la commande en DIRECT (confirmée, en cuisine, servie…). */}
@@ -337,7 +399,11 @@ export default function CartView({
         ) : (
           <>
             {rows.map((r) => (
-              <div key={r.id} style={{ display: "flex", alignItems: "center", gap: 14, background: "#fff", borderRadius: 20, boxShadow: "0 6px 18px rgba(0,0,0,.07)", padding: 12, marginBottom: 14, opacity: r.itemStatus === "rejected" ? 0.6 : 1 }}>
+              <div
+                key={r.id}
+                style={{ background: "#fff", borderRadius: 20, boxShadow: "0 6px 18px rgba(0,0,0,.07)", padding: 12, marginBottom: 14, opacity: r.itemStatus === "rejected" ? 0.6 : 1 }}
+              >
+                <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
                 <Link href={r.slug ? `/produit/${r.slug}` : "/menu"} style={{ width: 70, height: 70, borderRadius: 16, overflow: "hidden", flex: "none" }}>
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img loading="lazy" decoding="async" src={r.image} alt={r.name} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
@@ -346,6 +412,13 @@ export default function CartView({
                 <Link href={r.slug ? `/produit/${r.slug}` : "/menu"} style={{ flex: 1, minWidth: 0, textDecoration: "none" }}>
                   <div style={{ font: "600 15px var(--font)", color: colors.ink, textDecoration: r.itemStatus === "rejected" ? "line-through" : "none" }}>{r.name}</div>
                   <div style={{ font: "400 12px var(--font)", color: colors.inkMute, marginTop: 2 }}>{r.options}</div>
+                  {/* Consigne du convive pour CE plat — elle part en cuisine
+                      avec lui, indépendamment du commentaire de commande. */}
+                  {r.comment && (
+                    <div style={{ marginTop: 5, padding: "5px 9px", borderRadius: 9, background: "#FDF0E3", color: "#8A6A1F", font: "600 11.5px/1.4 var(--font)" }}>
+                      {r.comment}
+                    </div>
+                  )}
                   {/* Ajout après confirmation : son sort dépend du serveur. */}
                   {r.itemStatus === "pending" && (
                     <span style={{ display: "inline-block", marginTop: 5, padding: "3px 9px", borderRadius: 9, background: "#FDF0E3", color: "#C7841E", font: "600 11px var(--font)" }}>
@@ -388,6 +461,23 @@ export default function CartView({
                   </div>
                 ) : (
                   <span style={{ font: "700 14px var(--font)", color: colors.ink, flex: "none" }}>×{r.qty}</span>
+                )}
+                </div>
+
+                {/* CONSIGNE POUR CE PLAT — le geste est maintenant visible.
+                    Sous la ligne et non dans la colonne des quantités : là, il
+                    aurait été le cinquième petit bouton d'une rangée déjà
+                    serrée, et le convive vise avec le pouce. */}
+                {editable && (
+                  <button
+                    onClick={() => openNote(r)}
+                    style={{ width: "100%", marginTop: 10, height: 36, borderRadius: 12, background: r.comment ? "#FDF0E3" : colors.peachB, color: r.comment ? "#8A6A1F" : colors.brand, font: "600 12.5px var(--font)", display: "flex", alignItems: "center", justifyContent: "center", gap: 7 }}
+                  >
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M21 11.5a8.4 8.4 0 01-9 8.4 8.5 8.5 0 01-3.8-.9L3 21l1.9-5.7a8.4 8.4 0 01-.9-3.8 8.4 8.4 0 018.4-8.5h.5a8.4 8.4 0 018 8v.5z" />
+                    </svg>
+                    {r.comment ? "Modifier la consigne" : "Ajouter une consigne"}
+                  </button>
                 )}
               </div>
             ))}
@@ -435,7 +525,11 @@ export default function CartView({
           confirmée/en cuisine → étape affichée, paiement VERROUILLÉ
           servie               → « Passer au paiement »
           payée/espèces demandées → attente de la confirmation du serveur */}
-      <div style={{ flex: "none", padding: "10px 24px calc(100px + env(safe-area-inset-bottom, 0px))", background: "#F6F5F4" }}>
+      {/* 100 px de marge basse réservaient la place de la barre de navigation.
+          Elle a disparu, et le bouton flottant ne s'affiche pas sur cet
+          écran : cette bande restait vide pour rien, poussant le total et le
+          bouton d'envoi hors de vue sur un petit téléphone. */}
+      <div style={{ flex: "none", padding: "10px 24px calc(20px + env(safe-area-inset-bottom, 0px))", background: "#F6F5F4" }}>
         {status === "selection" ? (
           <button
             onClick={submit}
@@ -447,7 +541,7 @@ export default function CartView({
               background: colors.brand,
               color: "#fff",
               font: "700 16px var(--font)",
-              boxShadow: "0 10px 24px color-mix(in srgb, var(--brand, #F4682E) 35%, transparent)",
+              boxShadow: "0 10px 24px rgba(23,19,28,.12)",
               opacity: pending || rows.length === 0 || !orderId ? 0.55 : 1,
             }}
           >
@@ -456,7 +550,7 @@ export default function CartView({
         ) : canPay ? (
           <button
             onClick={() => router.push("/paiement")}
-            style={{ width: "100%", height: 58, borderRadius: 30, background: colors.brand, color: "#fff", border: "none", font: "700 16px var(--font)", boxShadow: "0 10px 24px color-mix(in srgb, var(--brand, #F4682E) 35%, transparent)" }}
+            style={{ width: "100%", height: 58, borderRadius: 30, background: colors.brand, color: "#fff", border: "none", font: "700 16px var(--font)", boxShadow: "0 10px 24px rgba(23,19,28,.12)" }}
           >
             Passer au paiement&nbsp;•&nbsp;{price(subtotal)}
           </button>
@@ -555,6 +649,114 @@ export default function CartView({
 
       {/* Avis de visite — ouvert une fois l'encaissement CONFIRMÉ par le
           serveur. Refusé ou envoyé, on ne le repropose pas. */}
+      {/* ---- Consigne d'UN plat (bouton « consigne » de sa ligne) -------- */}
+      {/* ---- Commande « En ligne » : êtes-vous sur place ? -----------------
+          Elle s'ouvre AVANT l'envoi, une seule fois, et laisse les deux
+          chemins ouverts. Refuser l'envoi sans numéro ferait perdre la
+          commande de quelqu'un qui est déjà assis dans la salle. */}
+      {demandeTel && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          onClick={() => setDemandeTel(false)}
+          style={{ position: "fixed", inset: 0, zIndex: 96, background: "rgba(20,15,12,.5)", display: "flex", alignItems: "flex-end" }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{ width: "100%", background: "#fff", borderRadius: "26px 26px 0 0", padding: "22px 24px calc(24px + env(safe-area-inset-bottom, 0px))", boxShadow: "0 -20px 50px rgba(23,19,28,.22)" }}
+          >
+            <div style={{ width: 42, height: 5, borderRadius: 3, background: "#E7E2DE", margin: "0 auto 18px" }} />
+            <div style={{ font: "800 18px var(--font)", color: colors.ink }}>
+              Êtes-vous au restaurant&nbsp;?
+            </div>
+            <div style={{ font: "400 13px/1.6 var(--font)", color: colors.inkMute, marginTop: 6 }}>
+              Cette commande passe par le <b>lien en ligne</b> : le restaurant
+              n&apos;a pas de table où vous trouver. Si vous n&apos;êtes pas sur
+              place, laissez votre numéro — on vous rappelle pour confirmer
+              votre commande et vous dire quand venir la chercher.
+            </div>
+            <input
+              autoFocus
+              type="tel"
+              inputMode="tel"
+              value={tel}
+              onChange={(e) => setTel(e.target.value)}
+              maxLength={40}
+              placeholder="Votre numéro — ex. 20 123 456"
+              aria-label="Votre numéro de téléphone"
+              style={{ width: "100%", height: 52, marginTop: 16, borderRadius: 14, border: "1.5px solid #EDEAE6", padding: "0 14px", font: "600 15px var(--font)", fontFamily: "var(--font)", color: colors.ink, background: "#FBFAF8", outline: "none", boxSizing: "border-box" }}
+            />
+            {tel.trim() !== "" && !telValide && (
+              <div style={{ font: "600 11.5px var(--font)", color: "#D64545", marginTop: 6 }}>
+                Il manque des chiffres — un numéro en compte au moins huit.
+              </div>
+            )}
+            <button
+              type="button"
+              onClick={() => envoyer(tel.trim())}
+              disabled={!telValide || pending}
+              style={{ width: "100%", height: 52, marginTop: 14, borderRadius: 26, background: colors.brand, color: "#fff", font: "700 15px var(--font)", opacity: !telValide || pending ? 0.5 : 1 }}
+            >
+              Envoyer avec mon numéro
+            </button>
+            <button
+              type="button"
+              onClick={() => envoyer()}
+              disabled={pending}
+              style={{ width: "100%", height: 46, marginTop: 8, background: "none", color: colors.inkMute, font: "600 13px var(--font)" }}
+            >
+              Je suis au restaurant · envoyer sans numéro
+            </button>
+          </div>
+        </div>
+      )}
+
+      {noteFor && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          onClick={() => setNoteFor(null)}
+          style={{ position: "fixed", inset: 0, zIndex: 96, background: "rgba(20,15,12,.5)", display: "flex", alignItems: "flex-end" }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{ width: "100%", background: "#fff", borderRadius: "26px 26px 0 0", padding: "22px 24px calc(24px + env(safe-area-inset-bottom, 0px))", boxShadow: "0 -20px 50px rgba(23,19,28,.22)" }}
+          >
+            <div style={{ width: 42, height: 5, borderRadius: 3, background: "#E7E2DE", margin: "0 auto 18px" }} />
+            <div style={{ font: "800 18px var(--font)", color: colors.ink }}>Consigne pour ce plat</div>
+            <div style={{ font: "400 13px/1.55 var(--font)", color: colors.inkMute, marginTop: 6 }}>
+              {noteFor.name} — elle accompagne ce plat seul, pas toute la commande.
+            </div>
+            <textarea
+              autoFocus
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+              rows={3}
+              maxLength={200}
+              placeholder="Sans oignons, bien cuit, allergie…"
+              style={{ width: "100%", marginTop: 14, borderRadius: 14, border: "1.5px solid #EDEAE6", padding: "12px 14px", font: "500 13.5px/1.5 var(--font)", fontFamily: "var(--font)", color: colors.ink, background: "#FBFAF8", outline: "none", resize: "vertical", boxSizing: "border-box" }}
+            />
+            <div style={{ display: "flex", gap: 10, marginTop: 14 }}>
+              <button
+                type="button"
+                onClick={() => setNoteFor(null)}
+                style={{ flex: 1, height: 48, borderRadius: 14, border: "1.5px solid #EDEAE6", background: "#fff", color: colors.inkMute, font: "700 14px var(--font)" }}
+              >
+                Annuler
+              </button>
+              <button
+                type="button"
+                onClick={saveComment}
+                disabled={pending}
+                style={{ flex: 1.4, height: 48, borderRadius: 14, background: colors.brand, color: "#fff", font: "700 14px var(--font)", opacity: pending ? 0.7 : 1 }}
+              >
+                Enregistrer
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {showReview && (
         <ReviewModal
           products={reviewLines}
@@ -574,7 +776,6 @@ export default function CartView({
         />
       )}
 
-      <BottomNav />
     </div>
   );
 }

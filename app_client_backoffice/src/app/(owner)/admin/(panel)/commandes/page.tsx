@@ -3,6 +3,7 @@ import RealtimeRefresher from "@/components/admin/RealtimeRefresher";
 import { getAdminServers, getOrderDetail, getOrdersJournal } from "@/data/admin";
 import OrderPanel, { ORDER_STATUS_COLORS, PAYMENT_COLORS } from "@/components/admin/OrderPanel";
 import { advanceOrder, cancelOrder, settleCashOrder } from "@/lib/admin-actions";
+import { getOrderWorkflow, displayStatus, nextManualStep, readyToCash, type OrderStatus, type OrderWorkflow } from "@/data/admin";
 import SubmitButton from "@/components/ui/SubmitButton";
 import { colors } from "@/lib/theme";
 import { price } from "@/lib/format";
@@ -33,10 +34,16 @@ const actionBtn: React.CSSProperties = {
  * serveur EN SALLE et ne sont pas encore descendues en cuisine. Le journal ne
  * les affiche plus, un filtre les concernant ne renverrait donc rien.
  */
-const STATUS_FILTERS: [string, string][] = [
+const statusFilters = (workflow: OrderWorkflow): [string, string][] => [
   ["confirmed", "Confirmées"],
-  ["preparing", "En préparation"],
-  ["served", "Prêtes"],
+  // Une étape retirée ne figure pas dans les filtres : elle ne renverrait
+  // jamais rien, tout en annonçant une étape que ce restaurant a supprimée.
+  ...(workflow.skipPreparing
+    ? []
+    : ([
+        ["preparing", workflow.skipReady ? "À encaisser" : "En préparation"],
+      ] as [string, string][])),
+  ...(workflow.skipReady ? [] : ([["served", "Prêtes"]] as [string, string][])),
   ["paid", "Payées"],
   ["cancelled", "Annulées"],
 ];
@@ -49,13 +56,6 @@ const STATUS_FILTERS: [string, string][] = [
  * tout saut d'étape, l'interface ne fait que proposer la seule transition
  * légale.
  */
-const NEXT_STEP: Record<string, { to: string; label: string } | null> = {
-  confirmed: { to: "preparing", label: "Mettre en préparation" },
-  preparing: { to: "served", label: "Marquer prête" },
-  served: null, // l'encaissement a son propre bouton (paiement enregistré)
-  paid: null,
-  cancelled: null,
-};
 
 /**
  * Journal des commandes : TOUTES les commandes du restaurant, filtrables par
@@ -98,6 +98,7 @@ export default async function OrdersJournalPage({
     getAdminServers(),
     detailId ? getOrderDetail(detailId) : Promise.resolve(null),
   ]);
+  const workflow = await getOrderWorkflow();
   const hasMore = fetched.length > shown;
   const orders = fetched.slice(0, shown);
   const team = servers.filter((s) => s.status === "actif");
@@ -107,8 +108,11 @@ export default async function OrdersJournalPage({
    * avancer d'une étape, ou l'encaisser. Payées et annulées n'attendent plus
    * rien de personne.
    */
+  const cashable = (o: { statusRaw: string; payment: string }) =>
+    o.payment !== "payée" && readyToCash(o.statusRaw, workflow);
+
   const toDo = (o: (typeof orders)[number]) =>
-    Boolean(NEXT_STEP[o.statusRaw]) || (o.statusRaw === "served" && o.payment !== "payée");
+    Boolean(nextManualStep(o.statusRaw, workflow)) || cashable(o);
 
   // Ce qui attend une action remonte TOUJOURS en tête : sans ce tri, une
   // commande à mettre en préparation se retrouve enterrée sous les commandes
@@ -221,7 +225,7 @@ export default async function OrdersJournalPage({
       {/* ---- Filtre par STATUT -------------------------------------------- */}
       <div className="admin-scroll-x" style={{ display: "flex", gap: 9, marginTop: 10, flexWrap: "wrap" }}>
         <Link href={href({ statut: "" })} style={pill(!status)}>Tous les statuts</Link>
-        {STATUS_FILTERS.map(([raw, label]) => (
+        {statusFilters(workflow).map(([raw, label]) => (
           <Link key={raw} href={href({ statut: raw })} style={pill(status === raw)}>
             {label}
           </Link>
@@ -274,11 +278,16 @@ export default async function OrdersJournalPage({
       ) : (
         <div style={{ display: "flex", flexDirection: "column", gap: 12, marginTop: 20 }}>
           {journal.map((o) => {
-            const st = ORDER_STATUS_COLORS[o.status as keyof typeof ORDER_STATUS_COLORS];
+            // Le libellé suit le parcours du restaurant : sans étape
+            // « Prête », une commande en préparation s'annonce « à encaisser »
+            // — c'est justement ce que propose son bouton.
+            const statut = displayStatus(o.status as OrderStatus, workflow);
+            const st = ORDER_STATUS_COLORS[statut];
             const pay = PAYMENT_COLORS[o.payment as keyof typeof PAYMENT_COLORS];
-            const next = NEXT_STEP[o.statusRaw];
-            // Encaissement : uniquement une commande SERVIE et non réglée.
-            const canCash = o.statusRaw === "served" && o.payment !== "payée";
+            const next = nextManualStep(o.statusRaw, workflow);
+            // Encaissement : une commande SERVIE et non réglée — ou, si le
+            // restaurant a retiré l'étape « Prête », dès la préparation.
+            const canCash = cashable(o);
             // Le détail s'ouvre ICI. Il renvoyait vers le plan de salle, ce qui
             // faisait perdre la place dans le journal et les filtres posés.
             const detailHref = href({ commande: o.id });
@@ -299,7 +308,7 @@ export default async function OrdersJournalPage({
                     <img src={o.serverAvatar} alt="" style={{ width: 24, height: 24, borderRadius: "50%", objectFit: "cover" }} />
                     <span style={{ font: "600 12px var(--font)", color: "#5C5560" }}>{o.server}</span>
                   </span>
-                  {st && <span style={{ padding: "3px 9px", borderRadius: 9, background: st.bg, color: st.fg, font: "600 11px var(--font)", textTransform: "capitalize" }}>{o.status}</span>}
+                  {st && <span style={{ padding: "3px 9px", borderRadius: 9, background: st.bg, color: st.fg, font: "600 11px var(--font)", textTransform: "capitalize" }}>{statut}</span>}
                   {pay && <span style={{ padding: "3px 9px", borderRadius: 9, background: pay.bg, color: pay.fg, font: "600 11px var(--font)", textTransform: "capitalize" }}>{o.payment}</span>}
                   <span style={{ font: "700 14px var(--font)", color: "#1A1520" }}>{price(o.total)}</span>
                 </div>
@@ -434,7 +443,7 @@ export default async function OrdersJournalPage({
       {/* Détail en panneau latéral, PAR-DESSUS le journal. `closeHref` reprend
           les filtres courants : on retrouve la liste exactement comme on l'a
           quittée. */}
-      {detail && <OrderPanel detail={detail} closeHref={href({})} />}
+      {detail && <OrderPanel detail={detail} closeHref={href({})} workflow={workflow} />}
     </div>
   );
 }

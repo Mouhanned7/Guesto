@@ -1,5 +1,4 @@
 import StatusBar from "@/components/device/StatusBar";
-import BottomNav from "@/components/navigation/BottomNav";
 
 /**
  * Squelette de la page catégorie — affiché À L'INSTANT du tap sur une tuile,
@@ -16,7 +15,7 @@ export default function CategoryLoading() {
       style={{
         position: "absolute",
         inset: 0,
-        background: "linear-gradient(180deg,color-mix(in srgb, var(--brand, #F4682E) 24%, #fff) 0%,color-mix(in srgb, var(--brand, #F4682E) 12%, #fff) 17%,#F6F5F4 30%)",
+        background: "transparent",
         display: "flex",
         flexDirection: "column",
       }}
@@ -45,7 +44,6 @@ export default function CategoryLoading() {
         </div>
       </div>
 
-      <BottomNav />
     </div>
   );
 }

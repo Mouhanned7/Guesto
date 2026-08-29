@@ -37,7 +37,14 @@ export default function FavoriteCard({
         <div style={{ font: "400 12px var(--font)", color: colors.inkMute, marginTop: 2 }}>{kitchen}</div>
         <div style={{ display: "flex", alignItems: "center", gap: 12, marginTop: 8 }}>
           <StarRating value={product.rating} />
-          <span style={{ font: "700 14px var(--font)", color: colors.brand }}>{price(product.price)}</span>
+          <span style={{ font: "700 14px var(--font)", color: colors.brand }}>
+            {price(product.promoPrice ?? product.price)}
+          </span>
+          {product.promoPrice !== undefined && (
+            <span style={{ font: "600 12px var(--font)", color: colors.inkMute, textDecoration: "line-through" }}>
+              {price(product.price)}
+            </span>
+          )}
         </div>
       </div>
       <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 8, flex: "none" }}>

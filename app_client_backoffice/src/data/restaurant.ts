@@ -32,8 +32,15 @@ export interface RestaurantInfo {
   googleMapsUrl: string | null;
   instagramUrl: string | null;
   facebookUrl: string | null;
-  /** Galerie dédiée du profil (back-office → Personnalisation → Photos). */
+  /** Galerie dédiée du profil (back-office → Paramètres → Photos). */
   galleryPhotos: string[];
+  /**
+   * CARTE SEULE : l'app affiche le menu et rien d'autre — ni panier, ni
+   * commande, ni chat. C'est le mode d'un fast-food où l'on commande au
+   * comptoir. Réglé par l'équipe Guesto (supabase/carte-seule.sql) ; `false`
+   * tant que le patch n'est pas joué, donc le produit complet par défaut.
+   */
+  menuOnly: boolean;
   /** Thème publié depuis le back-office (restaurants.theme) — repli Canari. */
   themePrimary: string;
   themeSecondary: string;
@@ -63,6 +70,8 @@ const SUMMARY_LINKS = "google_maps_url, instagram_url, facebook_url";
 const SUMMARY_GALLERY = "gallery";
 
 type RestaurantSummaryRow = {
+  /** Carte seule (patch carte-seule.sql) — absent tant qu'il n'est pas joué. */
+  menu_only?: boolean | null;
   id: string;
   slug: string;
   name: string;
@@ -89,13 +98,41 @@ const fetchRestaurantSummary = (slug: string) =>
       const read = (cols: string) =>
         publicClient.from("restaurant_summary").select(cols).eq("slug", slug).maybeSingle();
 
-      let { data, error } = await read(`${SUMMARY_COLS}, ${SUMMARY_LINKS}, ${SUMMARY_GALLERY}`);
-      if (error?.code === "42703")
-        ({ data, error } = await read(`${SUMMARY_COLS}, ${SUMMARY_LINKS}`));
-      if (error?.code === "42703") ({ data, error } = await read(SUMMARY_COLS));
-      if (error) throw new Error(`Chargement du restaurant impossible : ${error.message}`);
+      // Le mode vient de la TABLE `restaurants`, pas de la vue.
+      //
+      // `restaurant_summary` est un `select r.*` : PostgreSQL FIGE la liste des
+      // colonnes au moment où la vue est créée. Toute colonne ajoutée ensuite
+      // lui reste invisible — c'est exactement ce qui s'est passé avec
+      // `menu_only` : la colonne existait, le restaurant était bien en carte
+      // seule, et l'app continuait d'afficher un panier.
+      //
+      // Lire la table directement rend l'app indépendante de la fraîcheur de
+      // la vue. Une requête de plus, mais dans le MÊME cache que le reste
+      // (5 min, révoqué par tag) : elle ne coûte rien à l'usage.
+      const [sommaire, mode] = await Promise.all([
+        (async () => {
+          let { data, error } = await read(
+            `${SUMMARY_COLS}, ${SUMMARY_LINKS}, ${SUMMARY_GALLERY}`,
+          );
+          if (error?.code === "42703")
+            ({ data, error } = await read(`${SUMMARY_COLS}, ${SUMMARY_LINKS}`));
+          if (error?.code === "42703") ({ data, error } = await read(SUMMARY_COLS));
+          if (error) throw new Error(`Chargement du restaurant impossible : ${error.message}`);
+          return data;
+        })(),
+        // Défensive : sans supabase/carte-seule.sql, la colonne n'existe pas
+        // et tout le monde reste en commande à table.
+        publicClient.from("restaurants").select("menu_only").eq("slug", slug).maybeSingle(),
+      ]);
 
-      return data as RestaurantSummaryRow | null;
+      if (!sommaire) return null;
+      return {
+        // `as unknown as` : la chaîne `select()` est CONCATÉNÉE, donc plus une
+        // littérale — l'inférence de supabase-js décroche et rend
+        // `GenericStringError` (piège connu du dépôt, cf. CLAUDE.md).
+        ...(sommaire as unknown as RestaurantSummaryRow),
+        menu_only: mode.error ? false : ((mode.data?.menu_only as boolean | null) ?? false),
+      };
     },
     ["restaurant-summary", slug],
     { tags: [restaurantTag(slug)], revalidate: 300 },
@@ -139,6 +176,7 @@ export const getRestaurant = cache(async (): Promise<RestaurantInfo> => {
     instagramUrl: data.instagram_url ?? null,
     facebookUrl: data.facebook_url ?? null,
     galleryPhotos: (data.gallery ?? []).map(toWebp),
+    menuOnly: data.menu_only === true,
     themePrimary: theme.primary ?? data.accent_color ?? "#F4682E",
     themeSecondary: theme.secondary ?? "#F8964F",
     themeFont: theme.font ?? "Poppins",

@@ -197,6 +197,19 @@ async function resolveRestaurantAndTable(supabase: Awaited<ReturnType<typeof cre
 }
 
 /**
+ * Prix réellement facturé d'un produit : son prix d'offre s'il en a un.
+ *
+ * Un `promo_price` supérieur ou égal au prix normal est ignoré : le
+ * back-office l'interdit à la saisie, mais une écriture SQL directe ne le sait
+ * pas — et on ne facture jamais plus que le prix affiché.
+ */
+function prixFacture(product: { price: number | string; promo_price?: number | string | null }) {
+  const normal = Number(product.price);
+  const promo = Number(product.promo_price);
+  return Number.isFinite(promo) && promo > 0 && promo < normal ? promo : normal;
+}
+
+/**
  * Ajoute un produit à la sélection de la table (crée session + commande si
  * besoin).
  *
@@ -219,11 +232,15 @@ export async function addToCart(
   const fetchProduct = async () => {
     const full = await supabase
       .from("products")
-      .select("id, name, price, image_url, supplements")
+      .select("id, name, price, promo_price, image_url, supplements")
       .eq("id", productId)
       .single();
     if (!full.error) return full;
-    return supabase.from("products").select("id, name, price, image_url").eq("id", productId).single();
+    return supabase
+      .from("products")
+      .select("id, name, price, promo_price, image_url")
+      .eq("id", productId)
+      .single();
   };
 
   // Ces trois lectures sont indépendantes → en parallèle (1 aller-retour au
@@ -247,17 +264,35 @@ export async function addToCart(
   const offered = (
     ((product as { supplements?: { name: string; price: number }[] | null }).supplements ?? [])
   ).filter((x) => x && typeof x.name === "string");
-  const chosen = (supplements ?? [])
-    .map((n) => offered.find((o) => o.name === n))
-    .filter((o): o is { name: string; price: number } => !!o);
-  const extraPrice = chosen.reduce((sum, o) => sum + (Number(o.price) || 0), 0);
+  //
+  // Un nom RÉPÉTÉ vaut une unité de plus : c'est ainsi que le « ×2 » de la
+  // fiche produit voyage, sans changer le contrat (le navigateur n'envoie que
+  // des noms, jamais un prix ni une quantité qu'on aurait à croire sur parole).
+  //
+  // Plafond : neuf unités par supplément, comme dans l'écran — au-delà, ce
+  // n'est plus une commande mais une liste forgée à la main.
+  const SUPP_MAX = 9;
+  const demandes = (supplements ?? []).slice(0, 200);
+  const compte = new Map<string, number>();
+  for (const nom of demandes) {
+    const offre = offered.find((o) => o.name === nom);
+    if (!offre) continue;
+    const deja = compte.get(offre.name) ?? 0;
+    if (deja < SUPP_MAX) compte.set(offre.name, deja + 1);
+  }
+
+  const extraPrice = [...compte.entries()].reduce((sum, [nom, n]) => {
+    const offre = offered.find((o) => o.name === nom);
+    return sum + (Number(offre?.price) || 0) * n;
+  }, 0);
 
   // La ligne du panier est identifiée par produit + note complète (type ET
   // suppléments) : « Crêpe + Nutella » et « Crêpe + Fromage » ne doivent pas
-  // fusionner.
+  // fusionner. Le nombre en fait partie : « + 2 × Nutella » n'est pas la même
+  // assiette que « + Nutella », et la cuisine doit lire la différence.
   const noteParts = [
     ...(variant?.trim() ? [variant.trim()] : []),
-    ...chosen.map((o) => `+ ${o.name}`),
+    ...[...compte.entries()].map(([nom, n]) => (n > 1 ? `+ ${n} × ${nom}` : `+ ${nom}`)),
   ];
   const note = noteParts.length ? noteParts.join(", ") : undefined;
 
@@ -304,7 +339,12 @@ export async function addToCart(
       // Prix du produit + suppléments, FIGÉ au moment de l'ajout : les
       // triggers de total (unit_price × qty) n'ont rien à connaître des
       // suppléments.
-      unit_price: Number(product.price) + extraPrice,
+      //
+      // Le PRIX D'OFFRE l'emporte quand il existe — relu ici, en base, comme
+      // les suppléments : c'est ce que le convive voit affiché, et une remise
+      // annoncée qui n'est pas décomptée à l'addition est une promesse rompue
+      // en salle.
+      unit_price: prixFacture(product) + extraPrice,
       image_url: product.image_url,
       qty,
       // Type et suppléments choisis — c'est ce que liront la cuisine,
@@ -315,6 +355,7 @@ export async function addToCart(
   }
 
   revalidatePath("/panier");
+  revalidateCoque();
   // Commande déjà confirmée : l'article inséré est marqué `pending` par le
   // trigger SQL — le serveur doit le valider avant qu'il rejoigne l'addition.
   return { qty: newQty, pendingValidation: alreadySent };
@@ -447,7 +488,59 @@ export async function cancelOrder(orderId: string, reason?: string): Promise<Act
   return {};
 }
 
+/**
+ * Rafraîchit les écrans qui portent la PASTILLE DU PANIER.
+ *
+ * Le compteur est lu par la coque de l'App Client (`app/(client)/layout.tsx`),
+ * partagée par tous les écrans. `revalidatePath("/panier")` ne suffit donc
+ * pas : après un ajout depuis le menu, la pastille gardait l'ancien nombre
+ * jusqu'à ce que le convive navigue ailleurs — il ajoutait un plat et rien ne
+ * bougeait à l'écran.
+ *
+ * Liste explicite plutôt que `revalidatePath("/", "layout")` : ce dernier
+ * révoque TOUT, y compris le back-office et le site vitrine, pour un chiffre
+ * qui ne concerne que la carte du convive.
+ */
+function revalidateCoque(): void {
+  revalidatePath("/menu");
+  revalidatePath("/offres");
+  revalidatePath("/favoris");
+  revalidatePath("/profil");
+  // Segment dynamique : le type « page » est obligatoire, sinon l'appel
+  // n'invalide rien (et Next se contente d'un avertissement).
+  revalidatePath("/categorie/[slug]", "page");
+  revalidatePath("/produit/[slug]", "page");
+}
+
 /** Modifie la quantité d'une ligne (0 → suppression). */
+/**
+ * Consigne libre attachée à UNE ligne du panier (« sans oignons », « bien
+ * cuit », une allergie). Distincte du commentaire de commande : elle suit LE
+ * PLAT jusqu'en cuisine, et deux plats identiques peuvent porter des consignes
+ * différentes.
+ *
+ * La RLS fait l'arbitrage : « items : membres gèrent tant que sélection »
+ * n'autorise l'écriture que sur les commandes encore modifiables par le
+ * convive — inutile de re-vérifier le statut ici.
+ */
+export async function setItemComment(itemId: string, comment: string): Promise<ActionResult> {
+  const text = comment.trim().slice(0, 200);
+  const supabase = await createClient();
+  const { error } = await supabase
+    .from("order_items")
+    .update({ client_note: text || null })
+    .eq("id", itemId);
+  if (error)
+    return {
+      error: /client_note/i.test(error.message)
+        ? "Notes par plat non activées — exécutez supabase/order-item-client-note.sql."
+        : error.message,
+    };
+  revalidatePath("/panier");
+  revalidateCoque();
+  return {};
+}
+
 export async function setItemQty(itemId: string, qty: number): Promise<ActionResult> {
   const supabase = await createClient();
   const { error } =
@@ -456,6 +549,7 @@ export async function setItemQty(itemId: string, qty: number): Promise<ActionRes
       : await supabase.from("order_items").update({ qty }).eq("id", itemId);
   if (error) return { error: error.message };
   revalidatePath("/panier");
+  revalidateCoque();
   return {};
 }
 
@@ -467,25 +561,64 @@ export async function removeItem(itemId: string): Promise<ActionResult> {
 /**
  * Envoie la sélection au serveur en salle : selection → pending_confirmation.
  * Le numéro de commande est attribué par trigger ; l'App Serveur la reçoit en
- * temps réel. Aucun envoi en cuisine sans confirmation manuelle du serveur.
+ * temps réel.
+ *
+ * La commande n'atteint la cuisine qu'après confirmation manuelle du serveur —
+ * SAUF si le restaurant a retiré cette étape depuis son back-office
+ * (Paramètres → Parcours de commande). Dans ce cas seulement, la fonction
+ * `auto_confirm_if_configured` la fait passer en `confirmed` dans la foulée.
+ * Le convive, lui, ne peut jamais confirmer sa propre commande : sa policy RLS
+ * le lui interdit, et c'est la base qui tranche.
  */
-export async function submitSelection(orderId: string, note?: string): Promise<ActionResult> {
+export async function submitSelection(
+  orderId: string,
+  note?: string,
+  phone?: string,
+): Promise<ActionResult> {
   const supabase = await createClient();
   // Le commentaire du client (« sans oignons », « allergie arachide »…) part
   // AVEC l'envoi : une seule écriture, et il est déjà là quand la notification
   // atteint le serveur. 500 caractères — de quoi expliquer, pas de quoi coller
   // un roman dans le ticket de cuisine.
   const trimmed = note?.trim().slice(0, 500);
-  const { error } = await supabase
+  // Numéro de rappel des commandes « En ligne ». 40 caractères : de quoi
+  // écrire un indicatif et des espaces, pas de quoi cacher un message.
+  const tel = phone?.trim().slice(0, 40);
+
+  const champs = {
+    status: "pending_confirmation",
+    submitted_at: new Date().toISOString(),
+    ...(trimmed !== undefined ? { note: trimmed || null } : {}),
+  };
+
+  // La colonne `contact_phone` n'existe que si le patch
+  // commande-en-ligne-telephone.sql a été joué. On tente AVEC, et on rejoue
+  // SANS en cas de 42703 : un patch non appliqué ne doit jamais empêcher une
+  // commande de partir en cuisine.
+  let { error } = await supabase
     .from("orders")
-    .update({
-      status: "pending_confirmation",
-      submitted_at: new Date().toISOString(),
-      ...(trimmed !== undefined ? { note: trimmed || null } : {}),
-    })
+    .update(tel ? { ...champs, contact_phone: tel } : champs)
     .eq("id", orderId)
     .eq("status", "selection");
+
+  if (error && tel && /contact_phone/i.test(error.message)) {
+    ({ error } = await supabase
+      .from("orders")
+      .update(champs)
+      .eq("id", orderId)
+      .eq("status", "selection"));
+  }
   if (error) return { error: error.message };
+
+  // Best-effort : sans le patch supabase/parcours-commande.sql la fonction
+  // n'existe pas, et la commande attend sa confirmation comme aujourd'hui.
+  // Une erreur ici ne doit jamais faire échouer un envoi déjà enregistré.
+  try {
+    await supabase.rpc("auto_confirm_if_configured", { p_order: orderId });
+  } catch {
+    /* parcours complet — rien à faire */
+  }
+
   revalidatePath("/panier");
   revalidatePath("/admin/tables");
   return {};

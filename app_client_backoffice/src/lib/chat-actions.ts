@@ -17,7 +17,22 @@ const ANON_DISABLED_MSG =
 
 export type SendResult = { threadId?: string; error?: string };
 
-export async function sendMessage(body: string): Promise<SendResult> {
+/**
+ * Interlocuteur du fil :
+ *   · "server" → le serveur de la table (fil historique, /messages) ;
+ *   · "owner"  → la DIRECTION, depuis le profil du restaurant. Ni table ni
+ *     serveur assigné : c'est une conversation avec la maison, pas avec la
+ *     salle, et l'équipe en service ne la voit pas (RLS, chat-client-owner.sql).
+ */
+export type ChatAudience = "server" | "owner";
+
+const AUDIENCE_HINT =
+  "Messagerie avec la direction non activée — exécutez supabase/chat-client-owner.sql.";
+
+export async function sendMessage(
+  body: string,
+  audience: ChatAudience = "server",
+): Promise<SendResult> {
   const text = body.trim();
   if (!text) return { error: "Message vide." };
 
@@ -57,16 +72,24 @@ export async function sendMessage(body: string): Promise<SendResult> {
   // dans le restaurant écrivait dans le fil d'une visite précédente, attribué
   // au serveur d'une AUTRE table : le message partait bien, mais il arrivait
   // chez quelqu'un qui n'était pas en salle.
+  //
+  // Le fil DIRECTION, lui, ne dépend pas de la table : c'est une conversation
+  // avec la maison, elle suit le client d'une visite à l'autre.
   let query = supabase
     .from("chat_threads")
     .select("id")
     .eq("client_id", user.id)
     .eq("restaurant_id", restaurant.id);
-  query = table?.id ? query.eq("table_id", table.id) : query.is("table_id", null);
-  const { data: existing } = await query
+  if (audience === "owner") {
+    query = query.eq("audience", "owner");
+  } else {
+    query = table?.id ? query.eq("table_id", table.id) : query.is("table_id", null);
+  }
+  const { data: existing, error: findError } = await query
     .order("created_at", { ascending: false })
     .limit(1)
     .maybeSingle();
+  if (findError && audience === "owner") return { error: AUDIENCE_HINT };
 
   let threadId = existing?.id as string | undefined;
   if (!threadId) {
@@ -79,14 +102,26 @@ export async function sendMessage(body: string): Promise<SendResult> {
     }
 
     threadId = crypto.randomUUID();
-    const { error } = await supabase.from("chat_threads").insert({
-      id: threadId,
-      restaurant_id: restaurant.id,
-      table_id: table?.id ?? null,
-      client_id: user.id,
-      server_id: serverId,
-    });
-    if (error) return { error: error.message };
+    const { error } = await supabase.from("chat_threads").insert(
+      audience === "owner"
+        ? {
+            id: threadId,
+            restaurant_id: restaurant.id,
+            table_id: null,
+            client_id: user.id,
+            server_id: null,
+            audience: "owner",
+          }
+        : {
+            id: threadId,
+            restaurant_id: restaurant.id,
+            table_id: table?.id ?? null,
+            client_id: user.id,
+            server_id: serverId,
+          },
+    );
+    if (error)
+      return { error: /audience/i.test(error.message) ? AUDIENCE_HINT : error.message };
   }
 
   const { error } = await supabase
@@ -95,5 +130,6 @@ export async function sendMessage(body: string): Promise<SendResult> {
   if (error) return { error: error.message };
 
   revalidatePath("/messages");
+  revalidatePath("/restaurant");
   return { threadId };
 }

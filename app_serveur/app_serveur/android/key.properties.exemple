@@ -1,0 +1,35 @@
+# Signature de release de l'App Serveur Guesto — MODÈLE.
+#
+# Recopiez ce fichier en `android/key.properties` (sans « .exemple ») et
+# remplissez-le avec les valeurs choisies à la création du keystore.
+# Le vrai fichier et le .jks sont ignorés par Git : ils ne doivent JAMAIS être
+# commités, et ils doivent être sauvegardés ailleurs que sur le PC de build.
+#
+# ── Créer le keystore (une seule fois, à conserver pour toujours) ───────────
+#
+# PowerShell — SUR UNE SEULE LIGNE. Les `\` de continuation sont de la syntaxe
+# bash : PowerShell lirait chaque morceau comme une commande distincte.
+#
+#   keytool -genkeypair -v -keystore C:\Users\<vous>\guesto-serveur-release.jks -storetype JKS -keyalg RSA -keysize 2048 -validity 10000 -alias guesto -dname "CN=Guesto, OU=Guesto, O=Guesto, L=Tunis, ST=Tunis, C=TN"
+#
+# `-dname` évite les six questions d'identité ET leur confirmation — qui
+# attend « yes » en anglais : « oui » est compris comme un refus et relance le
+# questionnaire en boucle.
+#
+# `keytool` vient du JDK livré avec Android Studio. S'il n'est pas dans le
+# PATH, sur cette machine il se trouve généralement ici :
+#   & "C:\Program Files\Android\Android Studio\jbr\bin\keytool.exe" -genkeypair ...
+#
+# -validity 10000 = ~27 ans. Un certificat expiré interdit toute nouvelle
+# mise à jour : ne descendez pas en dessous.
+#
+# ⚠️ NE PLACEZ PAS le .jks dans le dépôt, même ignoré : un `git clean -x` ou
+# un dossier supprimé le ferait disparaître. Rangez-le hors du projet, et
+# gardez-en une copie chiffrée ailleurs (clé USB, gestionnaire de mots de
+# passe). Il n'existe aucun moyen de le régénérer à l'identique.
+
+storePassword=le-mot-de-passe-du-keystore
+keyPassword=le-mot-de-passe-de-la-cle
+keyAlias=guesto
+# Chemin ABSOLU vers le .jks, ou relatif au dossier android/.
+storeFile=C:/Users/<vous>/guesto-serveur-release.jks

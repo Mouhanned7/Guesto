@@ -35,7 +35,7 @@ const lockedField: React.CSSProperties = {
 };
 
 /**
- * Personnalisation de l'app client : nom du restaurant, couleurs, police,
+ * Paramètres de l'app client : nom du restaurant, couleurs, police,
  * logo — persistée dans restaurants (name, theme jsonb, accent_color,
  * logo_url). L'aperçu affiche une maquette statique du menu client
  * (/admin/theme-preview) dans un cadre téléphone, mise à jour en direct à
@@ -76,7 +76,7 @@ export default function ThemeEditor({ initial }: { initial: RestaurantTheme }) {
 
       <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 14, flexWrap: "wrap" }}>
         <div>
-          <div style={{ font: "700 24px var(--font)", color: "#1A1520" }}>Personnalisation</div>
+          <div style={{ font: "700 24px var(--font)", color: "#1A1520" }}>Paramètres</div>
           <div style={{ font: "500 13px var(--font)", color: "#9A9299", marginTop: 3 }}>Apparence de l&apos;app client</div>
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>

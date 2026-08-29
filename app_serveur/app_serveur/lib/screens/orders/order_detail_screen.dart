@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'package:app_serveur/data/server_repository.dart';
 import 'package:app_serveur/models/models.dart';
 import 'package:app_serveur/theme/app_colors.dart';
@@ -23,6 +24,11 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
   bool _loading = true;
   bool _acting = false;
 
+  /// Parcours du restaurant : certaines étapes ont pu être retirées depuis le
+  /// back-office. Repli sur le parcours complet tant qu'il n'est pas chargé —
+  /// mieux vaut proposer une étape de trop qu'un écran sans action.
+  OrderWorkflow _workflow = OrderWorkflow.full;
+
   /// Statut EN DIRECT : la commande peut avancer ailleurs (back-office,
   /// collègue, paiement du client) pendant que cet écran est ouvert.
   StreamSubscription<Order?>? _sub;
@@ -30,6 +36,9 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
   @override
   void initState() {
     super.initState();
+    _repo.workflow().then((w) {
+      if (mounted) setState(() => _workflow = w);
+    });
     _sub = _repo
         .orderDetailStream(widget.orderId)
         .listen(
@@ -75,21 +84,27 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
     return m < 60 ? 'il y a $m min' : 'il y a ${m ~/ 60} h';
   }
 
-  String _actionLabel(OrderStatus s) => s == OrderStatus.pendingConfirmation
-      ? 'Accepter la commande'
-      : s.actionLabel;
+  String _actionLabel(OrderStatus s) {
+    if (s == OrderStatus.pendingConfirmation) return 'Accepter la commande';
+    // Quand il ne reste que le paiement, le bouton dit « encaisser » — pas
+    // « marquer prête », qui annoncerait une étape que ce restaurant a retirée.
+    if (_workflow.readyToCash(s)) return 'Confirmer le paiement';
+    return s.actionLabel;
+  }
 
   Future<void> _advance() async {
     final o = _order;
-    final next = o?.status.next;
-    if (o == null || next == null || _acting) return;
+    final cible = o == null ? null : _cible(o.status);
+    if (o == null || cible == null || _acting) return;
     setState(() => _acting = true);
     try {
-      await _repo.advanceOrder(o.id, next);
+      // Les étapes retirées du parcours sont franchies au passage.
+      await _repo.advanceOrderTo(o.id, o.status, cible);
+
       if (!mounted) return;
       ScaffoldMessenger.of(
         context,
-      ).showSnackBar(SnackBar(content: Text(_confirmMessage(next))));
+      ).showSnackBar(SnackBar(content: Text(_confirmMessage(cible))));
       Navigator.of(context).maybePop();
     } catch (e) {
       if (!mounted) return;
@@ -311,7 +326,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
               ],
             ),
           ),
-          if (o != null) StatusBadge(o.status),
+          if (o != null) StatusBadge(o.status, workflow: _workflow),
           const SizedBox(width: 10),
           // Actualisation manuelle, en plus du tirer-pour-rafraîchir.
           InkWell(
@@ -514,6 +529,27 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
     }
   }
 
+  /// Compose le numéro laissé par un convive qui a commandé « En ligne ».
+  ///
+  /// On ne garde que les chiffres et le `+` : le convive écrit son numéro comme
+  /// il le dit, avec des espaces ou des points, et un `tel:` ne les accepte pas.
+  Future<void> _appeler(String numero) async {
+    final propre = numero.replaceAll(RegExp(r'[^\d+]'), '');
+    if (propre.isEmpty) return;
+    final messenger = ScaffoldMessenger.of(context);
+    final ok = await launchUrl(Uri(scheme: 'tel', path: propre));
+    if (!mounted || ok) return;
+    // Pas d'application téléphone (tablette de caisse, émulateur) : le numéro
+    // reste lisible à l'écran, on le dit plutôt que de ne rien faire.
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text('Appel impossible depuis cet appareil — $numero'),
+        backgroundColor: AppColors.danger,
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
+  }
+
   Widget _body(Order o) {
     return ListView(
       // Toujours scrollable, même quand le contenu tient à l'écran : sans
@@ -521,6 +557,72 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
       physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.fromLTRB(24, 16, 24, 16),
       children: [
+        // NUMÉRO DE RAPPEL — commandes passées par le lien « En ligne ».
+        // Le convive n'est pas dans la salle : c'est le seul moyen de le
+        // joindre, et il doit se composer d'un doigt.
+        if (o.contactPhone.trim().isNotEmpty) ...[
+          Material(
+            color: AppColors.tint(AppColors.success, 0.14),
+            borderRadius: BorderRadius.circular(14),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(14),
+              onTap: () => _appeler(o.contactPhone),
+              child: Padding(
+                padding: const EdgeInsets.all(13),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 38,
+                      height: 38,
+                      decoration: BoxDecoration(
+                        color: AppColors.success,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: const Icon(
+                        Icons.phone,
+                        size: 19,
+                        color: Colors.white,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'CLIENT À RAPPELER · COMMANDE EN LIGNE',
+                            style: TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: .5,
+                              color: AppColors.success,
+                            ),
+                          ),
+                          const SizedBox(height: 3),
+                          Text(
+                            o.contactPhone,
+                            style: const TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.w800,
+                              color: AppColors.textPrimary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const Icon(
+                      Icons.call_made,
+                      size: 17,
+                      color: AppColors.success,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+        ],
+
         // Commentaire transmis par le client AVEC sa commande : en tête, avant
         // même les articles — c'est souvent une allergie, la cuisine doit le
         // lire avant de lancer quoi que ce soit.
@@ -601,14 +703,22 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
     );
   }
 
-  /// Étapes que le SERVEUR pilote depuis l'app : accepter la commande et
-  /// encaisser. « Passer en préparation » et « Marquer prête » appartiennent
-  /// à la cuisine, via le back-office — les proposer ici faisait avancer des
-  /// tickets que la cuisine n'avait pas encore traités.
-  static const _serverSteps = {
-    OrderStatus.pendingConfirmation,
-    OrderStatus.served,
-  };
+  /// L'état visé par le bouton d'action du serveur, ou `null` si la balle est
+  /// dans le camp de la cuisine.
+  ///
+  /// Le serveur pilote deux choses : accepter la commande, et encaisser.
+  /// « Passer en préparation » et « Marquer prête » appartiennent à la cuisine
+  /// via le back-office — les proposer ici faisait avancer des tickets que la
+  /// cuisine n'avait pas encore traités.
+  ///
+  /// Dès qu'il ne reste plus d'étape à poser à la main, l'encaissement prend
+  /// la suite : sans cela une commande n'aurait plus aucune issue en salle
+  /// dans un restaurant qui a retiré les étapes intermédiaires.
+  OrderStatus? _cible(OrderStatus s) {
+    if (s == OrderStatus.pendingConfirmation) return OrderStatus.confirmed;
+    if (_workflow.readyToCash(s)) return OrderStatus.paid;
+    return null;
+  }
 
   /// Peut-on encore AJOUTER des produits ? Oui tant que la commande n'est ni
   /// prête, ni encaissée, ni annulée : après « Prête », l'addition est censée
@@ -635,7 +745,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
   }
 
   Widget _actions(Order o) {
-    final canAdvance = o.status.next != null && _serverSteps.contains(o.status);
+    final canAdvance = _cible(o.status) != null;
     // Une commande encaissée ne s'annule pas : elle se rembourse.
     final canCancel =
         o.status != OrderStatus.paid && o.status != OrderStatus.cancelled;
@@ -783,13 +893,55 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                         : null,
                   ),
                 ),
-                if (item.note != null)
-                  Text(
-                    item.note!,
-                    style: const TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w500,
-                      color: AppColors.textMuted,
+                // TYPE ET SUPPLÉMENTS : ce qu'il faut préparer. En 12 px gris
+                // souris, cela se lisait comme une mention légale.
+                if ((item.note ?? '').trim().isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: Text(
+                      item.note!,
+                      style: const TextStyle(
+                        fontSize: 13.5,
+                        height: 1.35,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.brand,
+                      ),
+                    ),
+                  ),
+                // CONSIGNE DU CONVIVE : encadrée en ambre — elle peut porter
+                // une allergie, elle doit sauter aux yeux.
+                if (item.clientNote.trim().isNotEmpty)
+                  Container(
+                    margin: const EdgeInsets.only(top: 6),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 7,
+                    ),
+                    decoration: BoxDecoration(
+                      color: AppColors.tint(AppColors.amber, 0.16),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Icon(
+                          Icons.warning_amber_rounded,
+                          size: 16,
+                          color: AppColors.amber,
+                        ),
+                        const SizedBox(width: 7),
+                        Expanded(
+                          child: Text(
+                            item.clientNote,
+                            style: const TextStyle(
+                              fontSize: 13,
+                              height: 1.35,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.amber,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 if (item.isPending || item.isRejected)

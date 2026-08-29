@@ -60,16 +60,62 @@ export default function AdminSearch() {
     };
   }, [open]);
 
+  // Petit écran : le champ est remplacé par une LOUPE, et ne s'ouvre en pleine
+  // largeur qu'au moment où l'on cherche. Un champ de 260 px ne tient pas dans
+  // l'en-tête d'un téléphone à côté du logo et des notifications — c'est pour
+  // cela qu'il avait été masqué en dessous de 1024 px, TABLETTE COMPRISE, et
+  // la recherche devenait tout bonnement inaccessible en salle.
+  const [deplie, setDeplie] = useState(false);
+  const champRef = useRef<HTMLInputElement>(null);
+
   const close = () => {
     setOpen(false);
     setQ("");
     setResults(null);
+    setDeplie(false);
   };
 
   const showPanel = open && q.trim().length > 0;
 
+  // Le champ vient d'apparaître : on y met le curseur, sinon il faut viser une
+  // seconde fois.
+  useEffect(() => {
+    if (deplie) champRef.current?.focus();
+  }, [deplie]);
+
   return (
-    <div ref={rootRef} style={{ position: "relative", width: 260, flex: "none" }}>
+    <>
+      {/* Bouton loupe — visible UNIQUEMENT sous 1024 px (cf. globals.css). */}
+      <button
+        type="button"
+        className="admin-search-btn"
+        onClick={() => {
+          setDeplie(true);
+          setOpen(true);
+        }}
+        aria-label="Rechercher un produit, une table, une commande"
+        style={{ width: 42, height: 42, borderRadius: 12, border: "none", background: "#F5F3F1", cursor: "pointer", alignItems: "center", justifyContent: "center", flex: "none" }}
+      >
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#5C5560" strokeWidth="2">
+          <circle cx="11" cy="11" r="7" />
+          <path d="M21 21l-4-4" />
+        </svg>
+      </button>
+
+      {/* Voile : il rend le reste du panel inerte et donne un endroit où taper
+          pour refermer, le champ occupant alors toute la largeur. */}
+      {deplie && (
+        <div
+          onClick={close}
+          style={{ position: "fixed", inset: 0, background: "rgba(23,19,28,.28)", zIndex: 88 }}
+        />
+      )}
+
+      <div
+        ref={rootRef}
+        className={deplie ? "admin-search admin-search-deplie" : "admin-search"}
+        style={{ position: "relative", width: 260, flex: "none" }}
+      >
       <div
         style={{
           width: "100%",
@@ -88,6 +134,7 @@ export default function AdminSearch() {
           <path d="M21 21l-4-4" />
         </svg>
         <input
+          ref={champRef}
           value={q}
           onChange={(e) => setQ(e.target.value)}
           onFocus={() => setOpen(true)}
@@ -119,6 +166,7 @@ export default function AdminSearch() {
 
       {showPanel && (
         <div
+          className="admin-search-panel"
           style={{
             position: "absolute",
             top: "calc(100% + 8px)",
@@ -221,7 +269,8 @@ export default function AdminSearch() {
           )}
         </div>
       )}
-    </div>
+      </div>
+    </>
   );
 }
 

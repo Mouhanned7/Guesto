@@ -8,6 +8,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { getAdminSession } from "@/lib/session";
 import { PLAN_PRICES } from "@/data/admin";
 import { restaurantTag } from "@/data/restaurant";
+import { REMOTE_TABLE_LABEL } from "@/lib/qr-config";
 import type { LoginState } from "@/lib/auth-actions";
 
 /**
@@ -216,6 +217,10 @@ export async function setSubscription(formData: FormData): Promise<void> {
 export type AccountState = { error?: string; ok?: string };
 
 /** Garde admin dédiée aux actions service_role : jette si l'appelant n'est pas admin. */
+/** Colonne absente (patch SQL non joué) — PostgREST répond 42703 / PGRST204. */
+const isMissingColumn = (e: { code?: string; message?: string } | null): boolean =>
+  !!e && (e.code === "42703" || e.code === "PGRST204");
+
 async function requireAdminSession() {
   const session = await getAdminSession();
   if (!session) throw new Error("Accès réservé à l'équipe Guesto.");
@@ -593,6 +598,382 @@ export async function deleteAccount(
   revalidatePath("/superadmin/serveurs");
   revalidatePath("/superadmin");
   return { ok: "Compte supprimé." };
+}
+
+// ---------------------------------------------------------------------------
+// Type d'établissement et table « En ligne »
+// ---------------------------------------------------------------------------
+
+/**
+ * Bascule un restaurant entre COMMANDE À TABLE et CARTE SEULE (fast-food).
+ *
+ * En carte seule, l'app du convive n'affiche que le menu : ni panier, ni
+ * paiement, ni chat, ni suivi. Rien n'est supprimé en base — le jour où
+ * l'établissement veut prendre les commandes, on repasse le drapeau et tout
+ * revient (supabase/carte-seule.sql).
+ *
+ * C'est un réglage de l'ÉQUIPE GUESTO, pas de l'owner : il détermine ce que
+ * l'abonnement couvre.
+ */
+export async function setRestaurantMenuOnly(formData: FormData): Promise<void> {
+  await requireAdminSession();
+
+  const restaurantId = String(formData.get("restaurantId") ?? "");
+  const menuOnly = String(formData.get("menuOnly") ?? "") === "true";
+  if (!restaurantId) return;
+
+  const supabase = await requireAdmin();
+  const { error } = await supabase
+    .from("restaurants")
+    .update({ menu_only: menuOnly })
+    .eq("id", restaurantId);
+  if (isMissingColumn(error))
+    throw new Error(
+      "Mode indisponible : exécutez le patch SQL supabase/carte-seule.sql dans Supabase, puis réessayez.",
+    );
+  if (error) throw new Error(`Changement de mode impossible : ${error.message}`);
+
+  const { data: resto } = await supabase
+    .from("restaurants")
+    .select("slug")
+    .eq("id", restaurantId)
+    .maybeSingle();
+  // L'app client lit le mode depuis le cache de données Next : sans cette
+  // révocation, un fast-food garderait son panier jusqu'à 5 minutes.
+  if (resto?.slug) updateTag(restaurantTag(resto.slug as string));
+
+  revalidatePath("/superadmin/restaurants");
+}
+
+/**
+ * Crée si besoin la table « En ligne » d'un restaurant et renvoie son jeton QR.
+ *
+ * Cette table virtuelle n'est sur aucun plan de salle : son lien se partage
+ * (réseaux, vitrine, flyer) et les commandes qui en viennent arrivent dessus.
+ * L'owner peut la créer depuis son back-office — mais un fast-food en carte
+ * seule n'a personne pour le faire, et c'est justement lui qui en a le plus
+ * besoin. D'où ce bouton côté équipe Guesto.
+ *
+ * `upsert` avec `ignoreDuplicates` : rejouable, elle ne se crée qu'une fois.
+ */
+export async function ensureRemoteTable(formData: FormData): Promise<void> {
+  await requireAdminSession();
+
+  const restaurantId = String(formData.get("restaurantId") ?? "");
+  if (!restaurantId) return;
+
+  const supabase = await requireAdmin();
+  const { error } = await supabase
+    .from("tables")
+    .upsert(
+      { restaurant_id: restaurantId, label: REMOTE_TABLE_LABEL },
+      { onConflict: "restaurant_id,label", ignoreDuplicates: true },
+    );
+  if (error) throw new Error(`Création de la table en ligne impossible : ${error.message}`);
+
+  revalidatePath("/superadmin/restaurants");
+}
+
+// ---------------------------------------------------------------------------
+// Muter un serveur d'un restaurant à un autre
+// ---------------------------------------------------------------------------
+
+/**
+ * Change l'établissement où un serveur travaille — ou l'en retire.
+ *
+ * Normalement, un serveur rejoint une maison sur INVITATION de l'owner, et la
+ * quitte de la même façon. L'équipe Guesto a besoin du geste direct : un
+ * restaurant qui ferme, un owner injoignable, un serveur bloqué dans une
+ * équipe qui n'existe plus.
+ *
+ * DEUX ÉCRITURES, dans cet ordre :
+ *   1. les liens actifs actuels passent en `removed`, datés du jour ;
+ *   2. le nouveau lien est posé (ou rouvert) en `active`.
+ *
+ * `assigned_tables` EST REMIS À VIDE. Ce champ contient des identifiants de
+ * `tables` — ceux de l'ANCIEN restaurant. Les transporter donnerait un serveur
+ * assigné à des tables qui n'existent pas chez son nouvel employeur, et les
+ * requêtes qui exigent une appartenance échoueraient en silence. Vide signifie
+ * « toute la salle » (cf. CLAUDE.md) : le bon défaut, à l'owner d'affiner.
+ *
+ * Les deux owners sont PRÉVENUS. Le trigger de `serveur-mono-restaurant.sql`
+ * ne s'en chargerait pas ici : il notifie quand un lien devient actif ALORS
+ * QUE d'autres le sont encore, or on ferme les anciens d'abord. Personne ne
+ * doit découvrir en plein service qu'un serveur a changé de maison.
+ */
+export async function transferServer(
+  _prev: AccountState,
+  formData: FormData,
+): Promise<AccountState> {
+  await requireAdminSession();
+
+  const serverId = String(formData.get("serverId") ?? "");
+  const restaurantId = String(formData.get("restaurantId") ?? "");
+  if (!serverId) return { error: "Serveur introuvable." };
+
+  let admin;
+  try {
+    admin = createAdminClient();
+  } catch (e) {
+    return { error: (e as Error).message };
+  }
+
+  const aujourdhui = new Date().toISOString().slice(0, 10);
+
+  // Le nom du serveur et les liens qu'on va fermer — lus AVANT, pour pouvoir
+  // écrire des notifications qui disent qui part et d'où.
+  const [{ data: profil }, { data: actifs }] = await Promise.all([
+    admin.from("profiles").select("full_name").eq("id", serverId).maybeSingle(),
+    admin
+      .from("server_restaurant_links")
+      .select("restaurant_id, restaurants ( name, owner_id )")
+      .eq("server_id", serverId)
+      .eq("status", "active"),
+  ]);
+  const nomServeur = (profil?.full_name as string) || "Ce serveur";
+
+  type Actif = { restaurant_id: string; restaurants: { name: string; owner_id: string } | null };
+  const liens = (actifs ?? []) as unknown as Actif[];
+
+  if (restaurantId && liens.some((l) => l.restaurant_id === restaurantId))
+    return { error: `${nomServeur} travaille déjà dans cet établissement.` };
+
+  // 1. Fermer les affectations en cours.
+  if (liens.length) {
+    const { error } = await admin
+      .from("server_restaurant_links")
+      .update({ status: "removed", ended_at: aujourdhui, assigned_tables: [] })
+      .eq("server_id", serverId)
+      .eq("status", "active");
+    if (error) return { error: `Retrait de l'ancienne équipe impossible : ${error.message}` };
+  }
+
+  // 2. Poser la nouvelle. `upsert` sur (server_id, restaurant_id) : un serveur
+  //    qui revient dans une maison qu'il avait quittée retrouve SA ligne, avec
+  //    son historique, au lieu d'en créer une seconde (la contrainte unique la
+  //    refuserait de toute façon).
+  let nomResto = "";
+  if (restaurantId) {
+    const { data: resto } = await admin
+      .from("restaurants")
+      .select("name, owner_id")
+      .eq("id", restaurantId)
+      .maybeSingle();
+    if (!resto) return { error: "Restaurant introuvable." };
+    nomResto = resto.name as string;
+
+    const { error } = await admin.from("server_restaurant_links").upsert(
+      {
+        server_id: serverId,
+        restaurant_id: restaurantId,
+        status: "active",
+        started_at: aujourdhui,
+        ended_at: null,
+        assigned_tables: [],
+      },
+      { onConflict: "server_id,restaurant_id" },
+    );
+    if (error) return { error: `Affectation impossible : ${error.message}` };
+
+    if (resto.owner_id)
+      await admin.from("notifications").insert({
+        profile_id: resto.owner_id,
+        kind: "system",
+        title: "Nouveau serveur dans votre équipe",
+        body: `${nomServeur} a été affecté à votre établissement par l'équipe Guesto. Il couvre toute la salle tant que vous ne lui assignez pas de tables.`,
+        meta: { server_id: serverId, restaurant_id: restaurantId },
+      });
+  }
+
+  // Prévenir les maisons quittées.
+  for (const l of liens) {
+    if (!l.restaurants?.owner_id) continue;
+    await admin.from("notifications").insert({
+      profile_id: l.restaurants.owner_id,
+      kind: "system",
+      title: "Un serveur a quitté votre équipe",
+      body: nomResto
+        ? `${nomServeur} a été muté vers « ${nomResto} » par l'équipe Guesto.`
+        : `${nomServeur} a été retiré de votre équipe par l'équipe Guesto.`,
+      meta: { server_id: serverId, restaurant_id: l.restaurant_id },
+    });
+  }
+
+  revalidatePath("/superadmin/serveurs");
+  revalidatePath("/superadmin/restaurants");
+  revalidatePath("/superadmin");
+  return {
+    ok: nomResto
+      ? `${nomServeur} travaille désormais chez « ${nomResto} ».`
+      : `${nomServeur} n'est plus affecté à aucun établissement.`,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Purge du journal d'un restaurant
+// ---------------------------------------------------------------------------
+
+export type PurgeCounts = {
+  orders: number;
+  payments: number;
+  ratings: number;
+  productReviews: number;
+  points: number;
+  revenues: number;
+};
+
+export type PurgeState = { error?: string; ok?: string; counts?: PurgeCounts };
+
+/**
+ * Ce que la purge effacerait — compté AVANT d'agir.
+ *
+ * L'équipe voit les chiffres avant de taper le nom du restaurant : « 412
+ * commandes » et « 3 commandes » n'appellent pas la même seconde de réflexion.
+ */
+export async function getPurgeCounts(restaurantId: string): Promise<PurgeState> {
+  if (!restaurantId) return { error: "Restaurant introuvable." };
+  const supabase = await requireAdmin();
+
+  // Cinq comptages explicites : `head: true` ne ramène que le total, aucune
+  // ligne ne traverse le réseau.
+  const parRestaurant = (table: string) =>
+    supabase
+      .from(table)
+      .select("id", { count: "exact", head: true })
+      .eq("restaurant_id", restaurantId);
+
+  const { data: produits } = await supabase
+    .from("products")
+    .select("id")
+    .eq("restaurant_id", restaurantId);
+  const produitIds = (produits ?? []).map((p) => p.id as string);
+
+  const [orders, payments, ratings, points, revenues, reviews] = await Promise.all([
+    parRestaurant("orders"),
+    parRestaurant("payments"),
+    parRestaurant("ratings"),
+    parRestaurant("points_transactions"),
+    parRestaurant("platform_revenues"),
+    produitIds.length
+      ? supabase
+          .from("product_reviews")
+          .select("id", { count: "exact", head: true })
+          .in("product_id", produitIds)
+      : Promise.resolve({ count: 0 }),
+  ]);
+
+  return {
+    counts: {
+      orders: orders.count ?? 0,
+      payments: payments.count ?? 0,
+      ratings: ratings.count ?? 0,
+      productReviews: reviews.count ?? 0,
+      points: points.count ?? 0,
+      revenues: revenues.count ?? 0,
+    },
+  };
+}
+
+/**
+ * EFFACE DÉFINITIVEMENT tout l'historique d'exploitation d'un restaurant :
+ * commandes (et leurs articles, convives, paiements), avis restaurant et
+ * serveur, avis produits, points de fidélité et revenus de plateforme liés.
+ *
+ * Le menu, les tables, les serveurs et le compte du restaurant NE SONT PAS
+ * touchés : c'est l'usage attendu — repartir d'un service propre après des
+ * essais, pas fermer l'établissement (c'est `deleteAccount` qui fait cela).
+ *
+ * ⚠️ LES REVENUS DE PLATEFORME PARTENT AUSSI. Ils sont calculés depuis ces
+ * commandes : les garder afficherait une commission sur des commandes qui
+ * n'existent plus, et fausserait les totaux du superadmin. Si la comptabilité
+ * de ces revenus compte, exportez-la avant.
+ *
+ * DEUX GARDE-FOUS, parce qu'un clic de trop ici ne se rattrape pas :
+ *   1. le nom du restaurant doit être retapé à l'identique ;
+ *   2. l'identifiant doit correspondre à ce nom en base — un id périmé dans un
+ *      onglet resté ouvert ne peut pas viser un autre établissement.
+ *
+ * Suppressions SÉQUENTIELLES et dans l'ordre des clés étrangères (paiements,
+ * points, revenus, avis → puis commandes). Pas de transaction : si l'une
+ * échoue, l'opération s'arrête et se REJOUE telle quelle — une purge est
+ * idempotente par nature, elle efface ce qui reste.
+ */
+export async function purgeRestaurantLogs(
+  _prev: PurgeState,
+  formData: FormData,
+): Promise<PurgeState> {
+  await requireAdminSession();
+
+  const restaurantId = String(formData.get("restaurantId") ?? "");
+  const saisie = String(formData.get("confirmName") ?? "").trim();
+  if (!restaurantId) return { error: "Restaurant introuvable." };
+
+  let admin;
+  try {
+    admin = createAdminClient();
+  } catch (e) {
+    return { error: (e as Error).message };
+  }
+
+  const { data: resto } = await admin
+    .from("restaurants")
+    .select("name, slug")
+    .eq("id", restaurantId)
+    .maybeSingle();
+  if (!resto) return { error: "Restaurant introuvable." };
+
+  const normalise = (v: string) =>
+    v.trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  if (normalise(saisie) !== normalise(resto.name as string))
+    return { error: `Le nom saisi ne correspond pas à « ${resto.name} ». Rien n'a été effacé.` };
+
+  const { data: produits } = await admin
+    .from("products")
+    .select("id")
+    .eq("restaurant_id", restaurantId);
+  const produitIds = (produits ?? []).map((p) => p.id as string);
+
+  // ORDRE IMPOSÉ par les clés étrangères : sur le schéma de base, `payments`,
+  // `points_transactions`, `platform_revenues` et `ratings` référencent
+  // `orders` SANS `on delete cascade`. Supprimer les commandes d'abord
+  // échouerait sur une violation de contrainte.
+  const etapes: [string, () => Promise<{ error: { message: string } | null }>][] = [
+    [
+      "avis produits",
+      async () =>
+        produitIds.length
+          ? await admin.from("product_reviews").delete().in("product_id", produitIds)
+          : { error: null },
+    ],
+    ["avis", async () => await admin.from("ratings").delete().eq("restaurant_id", restaurantId)],
+    ["paiements", async () => await admin.from("payments").delete().eq("restaurant_id", restaurantId)],
+    [
+      "points de fidélité",
+      async () => await admin.from("points_transactions").delete().eq("restaurant_id", restaurantId),
+    ],
+    [
+      "revenus de plateforme",
+      async () => await admin.from("platform_revenues").delete().eq("restaurant_id", restaurantId),
+    ],
+    // Les articles et les convives suivent en cascade (schema.sql).
+    ["commandes", async () => await admin.from("orders").delete().eq("restaurant_id", restaurantId)],
+  ];
+
+  for (const [quoi, executer] of etapes) {
+    const { error } = await executer();
+    if (error)
+      return {
+        error:
+          `Purge interrompue sur « ${quoi} » : ${error.message}. ` +
+          "Les étapes précédentes sont faites — relancez pour terminer.",
+      };
+  }
+
+  revalidatePath("/superadmin");
+  revalidatePath("/superadmin/restaurants");
+  revalidatePath("/superadmin/journal");
+  revalidatePath("/superadmin/revenus");
+  return { ok: `Journal de « ${resto.name} » effacé.` };
 }
 
 // ---------------------------------------------------------------------------

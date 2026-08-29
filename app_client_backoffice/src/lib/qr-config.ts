@@ -38,6 +38,20 @@ export function tableQrUrl(qrToken: string): string {
 }
 
 /**
+ * URL d'un QR qui ouvre DIRECTEMENT la fiche d'un produit.
+ *
+ * Elle passe par `/t/<jeton>` — et non par `/produit/<slug>` — pour que les
+ * cookies de contexte soient posés au passage : sans eux, l'app ne saurait pas
+ * de quel restaurant il s'agit et retomberait sur le repli de développement.
+ *
+ * Le jeton est celui de la table « En ligne » : ce QR se colle sur une vitrine,
+ * un flyer ou un chevalet, pas sur une table.
+ */
+export function productQrUrl(remoteToken: string, productSlug: string): string {
+  return `${qrBaseUrl()}/t/${remoteToken}?next=${encodeURIComponent(`/produit/${productSlug}`)}`;
+}
+
+/**
  * Label de la table « En ligne » : table virtuelle, hors plan de salle, dont
  * le lien est partagé (réseaux sociaux, Google Maps…) pour consulter le menu
  * et commander SANS être attablé. Les commandes passées via ce lien arrivent

@@ -11,6 +11,7 @@ import {
   type AdminOrder,
   type AdminTable,
 } from "@/data/admin";
+import { getOrderWorkflow, displayStatus, type OrderWorkflow } from "@/data/admin";
 import ShareMenuModal from "@/components/admin/ShareMenuModal";
 import SubmitButton from "@/components/ui/SubmitButton";
 import { createRemoteTable, regenerateQr, removeTable, toggleTableReserved } from "@/lib/admin-actions";
@@ -61,10 +62,13 @@ export default async function TablesPage({
   const historyTableId = typeof params.table === "string" ? params.table : "";
   const detailId = typeof params.commande === "string" ? params.commande : "";
 
-  const [tables, detail, owner] = await Promise.all([
+  const [tables, detail, owner, workflow] = await Promise.all([
     getAdminTables(),
     detailId ? getOrderDetail(detailId) : Promise.resolve(null),
     getOwner(), // mémoïsé par requête — le layout l'a déjà chargé
+    // Parcours de commande : le panneau de détail ne doit proposer que les
+    // étapes que ce restaurant tient réellement.
+    getOrderWorkflow(),
   ]);
   const historyTable = tables.find((t) => t.id === historyTableId) ?? null;
   const history = historyTable ? await getLiveOrders(100, { tableId: historyTable.id }) : [];
@@ -105,6 +109,18 @@ export default async function TablesPage({
               </button>
             </form>
           )}
+          {/* Toutes les étiquettes d'un coup : ouvrir quarante fiches pour
+              télécharger quarante JPEG n'est pas une ouverture de restaurant. */}
+          {floorTables.length > 0 && (
+            <a href="/admin/imprimer-qr" target="_blank" title="Tous les QR de vos tables sur une planche à imprimer (ou à enregistrer en PDF)" style={shareBtn}>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                <path d="M6 9V3h12v6" />
+                <rect x="4" y="9" width="16" height="8" rx="2" />
+                <path d="M7 17h10v4H7z" />
+              </svg>
+              Tous les QR (PDF)
+            </a>
+          )}
           <AddTableForm variant="button" />
         </div>
       </div>
@@ -129,13 +145,21 @@ export default async function TablesPage({
           url={tableQrUrl(remoteTable.qrToken)}
           restaurantName={owner.restaurantName}
           restaurantLogo={owner.restaurantLogo}
+          restaurantColor={owner.restaurantColor}
         />
       )}
-      {qrTable && <QrModal table={qrTable} restaurantName={owner.restaurantName} restaurantLogo={owner.restaurantLogo} />}
-      {historyTable && !detail && (
-        <HistoryPanel table={historyTable} orders={history} />
+      {qrTable && (
+        <QrModal
+          table={qrTable}
+          restaurantName={owner.restaurantName}
+          restaurantLogo={owner.restaurantLogo}
+          restaurantColor={owner.restaurantColor}
+        />
       )}
-      {detail && <OrderPanel detail={detail} closeHref={backHref} />}
+      {historyTable && !detail && (
+        <HistoryPanel table={historyTable} orders={history} workflow={workflow} />
+      )}
+      {detail && <OrderPanel detail={detail} closeHref={backHref} workflow={workflow} />}
     </div>
   );
 }
@@ -221,7 +245,16 @@ function TableCard({ table: t }: { table: AdminTable }) {
 }
 
 /** Panneau latéral : historique complet des commandes d'une table. */
-function HistoryPanel({ table, orders }: { table: AdminTable; orders: AdminOrder[] }) {
+function HistoryPanel({
+  table,
+  orders,
+  workflow,
+}: {
+  table: AdminTable;
+  orders: AdminOrder[];
+  /** Parcours du restaurant : le libellé d'un statut en dépend. */
+  workflow: OrderWorkflow;
+}) {
   const active = orders.filter((o) => !["payée", "annulée"].includes(o.status));
   return (
     <div style={{ position: "fixed", inset: 0, zIndex: 60, display: "flex", justifyContent: "flex-end" }}>
@@ -249,7 +282,8 @@ function HistoryPanel({ table, orders }: { table: AdminTable; orders: AdminOrder
 
         <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
           {orders.map((o) => {
-            const st = ORDER_STATUS_COLORS[o.status];
+            const statut = displayStatus(o.status, workflow);
+            const st = ORDER_STATUS_COLORS[statut];
             const pay = PAYMENT_COLORS[o.payment];
             return (
               <Link
@@ -264,7 +298,7 @@ function HistoryPanel({ table, orders }: { table: AdminTable; orders: AdminOrder
                 <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginTop: 6 }}>
                   <span style={{ font: "500 12px var(--font)", color: "#9A9299" }}>{o.date} · {o.time} · {o.customer}</span>
                   <span style={{ display: "flex", gap: 6 }}>
-                    <span style={{ padding: "3px 9px", borderRadius: 9, background: st.bg, color: st.fg, font: "600 11px var(--font)", textTransform: "capitalize" }}>{o.status}</span>
+                    <span style={{ padding: "3px 9px", borderRadius: 9, background: st.bg, color: st.fg, font: "600 11px var(--font)", textTransform: "capitalize" }}>{statut}</span>
                     <span style={{ padding: "3px 9px", borderRadius: 9, background: pay.bg, color: pay.fg, font: "600 11px var(--font)", textTransform: "capitalize" }}>{o.payment}</span>
                   </span>
                 </div>
@@ -278,14 +312,24 @@ function HistoryPanel({ table, orders }: { table: AdminTable; orders: AdminOrder
 }
 
 /** Modal QR : aperçu scannable + régénération du jeton (invalide l'ancien QR imprimé). */
-function QrModal({ table, restaurantName, restaurantLogo }: { table: AdminTable; restaurantName: string; restaurantLogo: string }) {
+function QrModal({
+  table,
+  restaurantName,
+  restaurantLogo,
+  restaurantColor,
+}: {
+  table: AdminTable;
+  restaurantName: string;
+  restaurantLogo: string;
+  restaurantColor: string;
+}) {
   // Adresse encodée : le SITE PUBLIC (src/lib/qr-config.ts) — scannable depuis
   // n'importe quel réseau. Le restaurant et la table sont résolus par /t/<jeton>.
   const url = tableQrUrl(table.qrToken);
   return (
     <div style={{ position: "fixed", inset: 0, zIndex: 70, display: "flex", alignItems: "center", justifyContent: "center" }}>
       <Link href="/admin/tables" aria-label="Fermer" style={{ position: "absolute", inset: 0, background: "rgba(23,19,28,.32)" }} />
-      <div style={{ position: "relative", width: 380, maxWidth: "92vw", background: "#fff", borderRadius: 22, boxShadow: "0 30px 70px rgba(23,19,28,.3)", padding: 28, textAlign: "center", fontFamily: "var(--font)" }}>
+      <div style={{ position: "relative", width: 620, maxWidth: "92vw", background: "#fff", borderRadius: 22, boxShadow: "0 30px 70px rgba(23,19,28,.3)", padding: 28, textAlign: "center", fontFamily: "var(--font)" }}>
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
           <div style={{ font: "700 19px var(--font)", color: "#1A1520" }}>QR — Table {table.label.replace(/^T/, "")}</div>
           <Link href="/admin/tables" aria-label="Fermer" style={{ width: 32, height: 32, borderRadius: 10, background: "#F5F3F1", display: "flex", alignItems: "center", justifyContent: "center" }}>
@@ -293,7 +337,7 @@ function QrModal({ table, restaurantName, restaurantLogo }: { table: AdminTable;
           </Link>
         </div>
 
-        <div style={{ display: "inline-block", padding: 18, borderRadius: 18, border: "1.5px solid #ECE8E4", marginTop: 20 }}>
+        <div style={{ display: "block", padding: 18, borderRadius: 18, border: "1.5px solid #ECE8E4", marginTop: 20 }}>
           {/* Étiquette (nom du restaurant + table) visible à l'écran ET dans
               le fichier téléchargé pour impression. */}
           <QrCode
@@ -302,6 +346,7 @@ function QrModal({ table, restaurantName, restaurantLogo }: { table: AdminTable;
             title={restaurantName}
             subtitle={`Table ${table.label.replace(/^T/, "")}`}
             restaurantLogo={restaurantLogo}
+            restaurantColor={restaurantColor}
           />
         </div>
         <div style={{ font: "500 12px var(--font)", color: "#9A9299", marginTop: 14, wordBreak: "break-all" }}>{url}</div>

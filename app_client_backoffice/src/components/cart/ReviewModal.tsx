@@ -167,7 +167,7 @@ export default function ReviewModal({
             type="button"
             onClick={submit}
             disabled={saving || restaurant.stars === 0 || service.stars === 0}
-            style={{ width: "100%", height: 56, borderRadius: 28, border: "none", background: colors.brand, color: "#fff", font: "700 16px var(--font)", boxShadow: "0 10px 24px color-mix(in srgb, var(--brand, #F4682E) 35%, transparent)", opacity: saving || restaurant.stars === 0 || service.stars === 0 ? 0.55 : 1 }}
+            style={{ width: "100%", height: 56, borderRadius: 28, border: "none", background: colors.brand, color: "#fff", font: "700 16px var(--font)", boxShadow: "0 10px 24px rgba(23,19,28,.12)", opacity: saving || restaurant.stars === 0 || service.stars === 0 ? 0.55 : 1 }}
           >
             {saving ? "Envoi…" : restaurant.stars === 0 || service.stars === 0 ? "Choisissez vos étoiles" : "Envoyer mon avis"}
           </button>

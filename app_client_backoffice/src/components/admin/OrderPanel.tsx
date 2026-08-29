@@ -1,5 +1,6 @@
 import Link from "next/link";
-import type { AdminOrderDetail, OrderStatus, PaymentStatus } from "@/data/admin";
+import type { AdminOrderDetail, OrderStatus, OrderWorkflow, PaymentStatus } from "@/data/admin";
+import { FULL_WORKFLOW, displayStatus, nextManualStep, readyToCash } from "@/data/admin";
 import { advanceOrder, cancelOrder, settleCashOrder } from "@/lib/admin-actions";
 import { colors } from "@/lib/theme";
 import { price } from "@/lib/format";
@@ -10,6 +11,9 @@ export const ORDER_STATUS_COLORS: Record<OrderStatus, { bg: string; fg: string; 
   "en attente": { bg: "#FDF0E3", fg: "#C7841E", dot: "#C7841E" },
   "confirmée": { bg: "#FCEAE2", fg: "#F4682E", dot: "#F4682E" },
   "en préparation": { bg: "#EAF1FE", fg: "#4285F4", dot: "#4285F4" },
+  // Sans étape « Prête » : encaissable, donc la couleur de ce qui attend un
+  // geste de la caisse — pas le bleu « la cuisine s'en occupe ».
+  "à encaisser": { bg: "#FDF0E3", fg: "#C7841E", dot: "#C7841E" },
   "prête": { bg: "#E7F6EC", fg: "#1F9D5B", dot: "#1F9D5B" },
   "payée": { bg: "#E7F6EC", fg: "#1F9D5B", dot: "#1F9D5B" },
   "annulée": { bg: "#FDECEC", fg: "#D64545", dot: "#D64545" },
@@ -23,8 +27,19 @@ export const PAYMENT_COLORS: Record<PaymentStatus, { bg: string; fg: string }> =
 /** Panneau latéral : détail + actions du cycle de vie. Les actions passent par
  *  la RLS et le trigger enforce_order_transition — aucune étape ne peut être
  *  sautée, et rien ne part en cuisine avant la confirmation du serveur. */
-export default function OrderPanel({ detail, closeHref }: { detail: AdminOrderDetail; closeHref: string }) {
-  const st = ORDER_STATUS_COLORS[detail.status];
+export default function OrderPanel({
+  detail,
+  closeHref,
+  workflow = FULL_WORKFLOW,
+}: {
+  detail: AdminOrderDetail;
+  closeHref: string;
+  /** Parcours du restaurant : certaines étapes peuvent avoir été retirées. */
+  workflow?: OrderWorkflow;
+}) {
+  const statut = displayStatus(detail.status, workflow);
+  const etapeSuivante = nextManualStep(detail.statusRaw, workflow);
+  const st = ORDER_STATUS_COLORS[statut];
   const actionBtn: React.CSSProperties = {
     width: "100%",
     height: 48,
@@ -64,11 +79,35 @@ export default function OrderPanel({ detail, closeHref }: { detail: AdminOrderDe
           )}
         </div>
 
+        {/* NUMÉRO DE RAPPEL — commandes passées par le lien « En ligne ».
+            Le convive n'est pas dans la salle : c'est le seul moyen de le
+            joindre, et il doit être composable d'un doigt depuis la caisse. */}
+        {detail.contactPhone && (
+          <a
+            href={`tel:${detail.contactPhone.replace(/[^\d+]/g, "")}`}
+            style={{ display: "flex", alignItems: "center", gap: 11, marginTop: 16, padding: "12px 14px", borderRadius: 13, background: "#EAF4EE", border: "1px solid #CBE5D5", textDecoration: "none" }}
+          >
+            <span style={{ width: 34, height: 34, borderRadius: 11, flex: "none", background: "#1F8A5B", display: "flex", alignItems: "center", justifyContent: "center" }}>
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="1.9">
+                <path d="M22 16.9v3a2 2 0 01-2.2 2 19.8 19.8 0 01-8.6-3 19.5 19.5 0 01-6-6 19.8 19.8 0 01-3-8.6A2 2 0 014.1 2h3a2 2 0 012 1.7c.1.9.3 1.8.7 2.7a2 2 0 01-.5 2.1L8.1 9.9a16 16 0 006 6l1.4-1.2a2 2 0 012.1-.5c.9.4 1.8.6 2.7.7a2 2 0 011.7 2z" />
+              </svg>
+            </span>
+            <span style={{ minWidth: 0 }}>
+              <span style={{ display: "block", font: "700 10.5px var(--font)", color: "#1F7A4C", letterSpacing: ".05em" }}>
+                CLIENT À RAPPELER · COMMANDE EN LIGNE
+              </span>
+              <span style={{ display: "block", font: "800 17px var(--font)", color: "#125C37", marginTop: 2 }}>
+                {detail.contactPhone}
+              </span>
+            </span>
+          </a>
+        )}
+
         {/* Commentaire transmis par le client avec sa commande. */}
         {detail.note && (
-          <div style={{ marginTop: 16, padding: "11px 14px", borderRadius: 13, background: "#FFF6EC" }}>
-            <div style={{ font: "700 10.5px var(--font)", color: "#C7841E", letterSpacing: ".05em", marginBottom: 3 }}>COMMENTAIRE DU CLIENT</div>
-            <div style={{ font: "500 13px/1.5 var(--font)", color: "#1A1520" }}>{detail.note}</div>
+          <div style={{ marginTop: 16, padding: "12px 14px", borderRadius: 13, background: "#FFF6EC" }}>
+            <div style={{ font: "700 10.5px var(--font)", color: "#C7841E", letterSpacing: ".05em", marginBottom: 4 }}>COMMENTAIRE DU CLIENT</div>
+            <div style={{ font: "600 14px/1.5 var(--font)", color: "#1A1520" }}>{detail.note}</div>
           </div>
         )}
 
@@ -81,8 +120,27 @@ export default function OrderPanel({ detail, closeHref }: { detail: AdminOrderDe
               <img loading="lazy" decoding="async" src={it.image} alt={it.name} style={{ width: 44, height: 44, borderRadius: 10, objectFit: "cover" }} />
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ font: "600 13px var(--font)", color: "#1A1520", textDecoration: it.itemStatus === "rejected" ? "line-through" : "none" }}>{it.qty} × {it.name}</div>
+                {/* TYPE ET SUPPLÉMENTS choisis (« Fraise, + 2 × Nutella »).
+                    C'est ce qu'il faut préparer : en 11 px gris, cela se lisait
+                    comme une mention légale, et un supplément oublié revient en
+                    salle. Même taille que le nom du plat, et la couleur de la
+                    marque. */}
                 {it.note && (
-                  <div style={{ font: "500 11px var(--font)", color: "#9A9299", marginTop: 2 }}>« {it.note} »</div>
+                  <div style={{ display: "flex", alignItems: "baseline", gap: 6, marginTop: 4 }}>
+                    <span style={{ font: "700 12px var(--font)", color: colors.brand, flex: "none" }}>＋</span>
+                    <span style={{ font: "700 13px/1.45 var(--font)", color: colors.brand }}>{it.note}</span>
+                  </div>
+                )}
+                {/* CONSIGNE DU CONVIVE pour ce plat. Elle peut porter une
+                    allergie : c'est la ligne de tout le panneau qui doit se
+                    lire à bout de bras, au-dessus du comptoir. */}
+                {it.clientNote && (
+                  <div style={{ display: "flex", alignItems: "flex-start", gap: 7, marginTop: 6, padding: "7px 10px", borderRadius: 10, background: "#FDF0E3", border: "1px solid #F0DCBC", color: "#8A6A1F" }}>
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" style={{ flex: "none", marginTop: 2 }}>
+                      <path d="M12 9v4M12 17h.01M10.3 3.9L2.4 17a2 2 0 001.7 3h15.8a2 2 0 001.7-3L13.7 3.9a2 2 0 00-3.4 0z" />
+                    </svg>
+                    <span style={{ font: "700 13px/1.45 var(--font)" }}>{it.clientNote}</span>
+                  </div>
                 )}
                 {/* Ajout client après confirmation : le SERVEUR tranche depuis
                     son app — ici on ne fait qu'informer l'owner. */}
@@ -136,26 +194,30 @@ export default function OrderPanel({ detail, closeHref }: { detail: AdminOrderDe
 
         {/* actions */}
         <div style={{ display: "flex", flexDirection: "column", gap: 10, marginTop: 26 }}>
-          {detail.statusRaw === "pending_confirmation" && (
+          {detail.statusRaw === "pending_confirmation" && !workflow.skipConfirmation && (
             <div style={{ padding: "12px 14px", borderRadius: 12, background: "#FDF0E3", font: "500 12px/1.5 var(--font)", color: "#C7841E" }}>
               En attente de confirmation par le serveur en salle — la commande ne part en cuisine qu&apos;après sa validation manuelle.
             </div>
           )}
-          {detail.statusRaw === "confirmed" && (
+          {/* L'étape suivante que ce restaurant fait poser à la main. Les
+              étapes retirées sont franchies par l'action elle-même. */}
+          {etapeSuivante && (
             <form action={advanceOrder}>
               <input type="hidden" name="id" value={detail.id} />
-              <input type="hidden" name="next" value="preparing" />
-              <SubmitButton pendingLabel="…" style={{ ...actionBtn, background: colors.info, color: "#fff" }}>Lancer en préparation</SubmitButton>
+              <input type="hidden" name="next" value={etapeSuivante.to} />
+              <SubmitButton
+                pendingLabel="…"
+                style={{
+                  ...actionBtn,
+                  background: etapeSuivante.to === "served" ? colors.success : colors.info,
+                  color: "#fff",
+                }}
+              >
+                {etapeSuivante.to === "served" ? "Marquer prête" : "Lancer en préparation"}
+              </SubmitButton>
             </form>
           )}
-          {detail.statusRaw === "preparing" && (
-            <form action={advanceOrder}>
-              <input type="hidden" name="id" value={detail.id} />
-              <input type="hidden" name="next" value="served" />
-              <SubmitButton pendingLabel="…" style={{ ...actionBtn, background: colors.success, color: "#fff" }}>Marquer prête</SubmitButton>
-            </form>
-          )}
-          {detail.statusRaw === "served" && (
+          {readyToCash(detail.statusRaw, workflow) && (
             <form action={settleCashOrder}>
               <input type="hidden" name="id" value={detail.id} />
               <SubmitButton

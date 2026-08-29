@@ -1,7 +1,7 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import Icon from "@/components/ui/Icon";
+import { useGoBack } from "@/lib/go-back";
 
 /** Rounded white "back" tile used in screen headers. */
 export default function BackButton({
@@ -16,15 +16,7 @@ export default function BackButton({
    *  ferait alors rien du tout. */
   fallback?: string;
 }) {
-  const router = useRouter();
-  const goBack = () => {
-    // `history.length <= 1` : cet onglet n'a pas d'entrée précédente.
-    if (typeof window !== "undefined" && window.history.length <= 1) {
-      router.push(fallback);
-      return;
-    }
-    router.back();
-  };
+  const goBack = useGoBack(fallback);
   return (
     <button
       onClick={goBack}

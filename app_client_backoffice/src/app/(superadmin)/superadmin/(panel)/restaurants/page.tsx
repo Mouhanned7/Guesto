@@ -5,7 +5,9 @@ import { colors } from "@/lib/theme";
 import CreateRestaurantAccount from "@/components/superadmin/CreateRestaurantAccount";
 import AccountCredentials from "@/components/superadmin/AccountCredentials";
 import RestaurantIdentity from "@/components/superadmin/RestaurantIdentity";
+import RestaurantMode from "@/components/superadmin/RestaurantMode";
 import RestaurantLog from "@/components/superadmin/RestaurantLog";
+import RestaurantPurge from "@/components/superadmin/RestaurantPurge";
 import SubmitButton from "@/components/ui/SubmitButton";
 
 const ACCENT = "#8A4FBE";
@@ -126,8 +128,23 @@ export default async function SuperRestaurantsPage() {
 
             <AccountCredentials userId={r.ownerId} email={r.ownerEmail} kind="restaurant" label={r.name} />
 
+            {/* Type d'établissement (commande à table / carte seule) et QR
+                « En ligne » — le couple qui fait vivre un fast-food. */}
+            <RestaurantMode
+              id={r.id}
+              name={r.name}
+              menuOnly={r.menuOnly}
+              remoteToken={r.remoteToken}
+              logoUrl={r.logoUrl}
+              color={r.primary}
+            />
+
             {/* Journal d'activité : commandes, paiements et avis récents. */}
             <RestaurantLog id={r.id} />
+
+            {/* Remise à zéro du journal — sous le journal, jamais avant : on ne
+                propose pas d'effacer ce qu'on n'a pas encore regardé. */}
+            <RestaurantPurge id={r.id} name={r.name} />
           </div>
         ))}
         {restaurants.length === 0 && (

@@ -16,7 +16,11 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
 # In Windows, build-name is used as the major, minor, and patch parts
 # of the product and file versions while build-number is used as the build suffix.
-version: 1.0.0+1
+# ⚠️ À INCRÉMENTER À CHAQUE LIVRAISON, et à recopier dans
+# app_client_backoffice/public/app/version.json (versionCode = le +N).
+# C'est ce numéro que l'application compare pour se proposer une mise à jour :
+# figé, aucun serveur ne saura jamais qu'une nouvelle version existe.
+version: 1.1.0+2
 
 environment:
   sdk: ">=3.11.0 <4.0.0"
@@ -53,6 +57,18 @@ dependencies:
   # Feuille de partage native (WhatsApp, Telegram, SMS, e-mail…) : le serveur
   # transmet son ID au propriétaire par le canal qu'il utilise déjà.
   share_plus: ^10.1.4
+  # MISE À JOUR HORS STORE : lire la version installée, télécharger le nouvel
+  # APK depuis guesto-service.com, et le remettre à l'installateur Android.
+  # `http` et `path_provider` étaient déjà dans l'arbre (supabase_flutter,
+  # image_picker) : on les déclare pour pouvoir les importer sans passer par
+  # une dépendance implicite.
+  package_info_plus: ^8.1.0
+  http: ^1.2.0
+  path_provider: ^2.1.4
+  # Composer le numéro laissé par un convive qui commande depuis le lien
+  # « En ligne ». Déjà présent dans l'arbre (share_plus en dépend) : on le
+  # déclare pour pouvoir l'importer sans passer par une dépendance implicite.
+  url_launcher: ^6.3.1
   # Jingles de notification IN-APP : un son distinct par type d'événement
   # (nouvelle commande, ajout à valider, paiement, message, statut…) —
   # fichiers WAV embarqués dans assets/sounds/.

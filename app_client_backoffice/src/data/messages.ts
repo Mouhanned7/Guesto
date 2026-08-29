@@ -77,7 +77,17 @@ export async function getUnreadMessageCount(): Promise<number> {
   return count ?? 0;
 }
 
-export async function getThreadMessages(): Promise<ChatThreadData> {
+/**
+ * Fil du client : avec le SERVEUR de sa table par défaut, ou avec la
+ * DIRECTION (`audience = "owner"`, ouvert depuis le profil du restaurant).
+ *
+ * La colonne `audience` n'existe qu'une fois chat-client-owner.sql appliqué :
+ * la lecture est défensive — sans le patch, le fil « direction » ressort vide
+ * plutôt que de casser la page.
+ */
+export async function getThreadMessages(
+  audience: "server" | "owner" = "server",
+): Promise<ChatThreadData> {
   const supabase = await createClient();
 
   const { data: restaurant } = await supabase
@@ -87,18 +97,37 @@ export async function getThreadMessages(): Promise<ChatThreadData> {
     .single();
   const restaurantId = (restaurant?.id as string) ?? null;
 
-  const [server, user] = await Promise.all([getAssignedServer(), getAuthUser()]);
+  // Le fil DIRECTION n'a pas de serveur : inutile de le résoudre.
+  const [server, user] = await Promise.all([
+    audience === "owner" ? Promise.resolve(null) : getAssignedServer(),
+    getAuthUser(),
+  ]);
 
   if (!user || !restaurantId) return { threadId: null, server, messages: [] };
 
-  const { data: thread } = await supabase
+  let q = supabase
     .from("chat_threads")
     .select("id")
     .eq("client_id", user.id)
-    .eq("restaurant_id", restaurantId)
+    .eq("restaurant_id", restaurantId);
+  q = audience === "owner" ? q.eq("audience", "owner") : q.neq("audience", "owner");
+  let { data: thread, error: threadError } = await q
     .order("created_at", { ascending: false })
     .limit(1)
     .maybeSingle();
+  if (threadError) {
+    // Colonne `audience` absente (patch non joué) : le fil direction n'existe
+    // pas encore, et le fil de salle se relit sans le filtre.
+    if (audience === "owner") return { threadId: null, server, messages: [] };
+    ({ data: thread } = await supabase
+      .from("chat_threads")
+      .select("id")
+      .eq("client_id", user.id)
+      .eq("restaurant_id", restaurantId)
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle());
+  }
 
   const threadId = (thread?.id as string) ?? null;
   if (!threadId) return { threadId: null, server, messages: [] };

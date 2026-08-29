@@ -4,7 +4,7 @@
 -- Le profil public du restaurant (App Client → tap sur le logo) affiche une
 -- section « Photos ». Jusqu'ici elle se rabattait sur les photos des produits
 -- du menu ; cette galerie DÉDIÉE (salle, ambiance, équipe, plats signature…)
--- est gérée depuis le back-office : Personnalisation → Photos du restaurant.
+-- est gérée depuis le back-office : Paramètres → Photos du restaurant.
 --
 -- Tant que la galerie est vide (ou ce patch non exécuté), le profil continue
 -- d'afficher les photos des produits — la section n'est jamais vide.

@@ -15,7 +15,7 @@ export default async function LoginPage({
   const oauthError = typeof params.erreur === "string" ? params.erreur : null;
 
   return (
-    <div style={{ position: "absolute", inset: 0, background: "linear-gradient(180deg,color-mix(in srgb, var(--brand, #F4682E) 24%, #fff) 0%,color-mix(in srgb, var(--brand, #F4682E) 12%, #fff) 22%,#F6F5F4 42%)", overflowY: "auto" }} className="noscroll">
+    <div style={{ position: "absolute", inset: 0, background: "transparent", overflowY: "auto" }} className="noscroll">
       <StatusBar />
 
       <div style={{ textAlign: "center", padding: "34px 24px 0" }}>

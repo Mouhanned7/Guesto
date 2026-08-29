@@ -1,6 +1,7 @@
 import { cache } from "react";
 import { createClient, getAuthUser } from "@/lib/supabase/server";
 import { IMG, toWebp } from "./images";
+import { REMOTE_TABLE_LABEL } from "@/lib/qr-config";
 
 /**
  * Couche de données du back-office SUPERADMIN (équipe Guesto).
@@ -169,6 +170,14 @@ export interface PlatformRestaurant {
   clients30: number;
   clientsPrev30: number;
   revenue30: number;
+  /** Carte seule (fast-food) — supabase/carte-seule.sql. */
+  menuOnly: boolean;
+  /**
+   * Jeton QR de la table « En ligne » — celle dont le lien se partage hors
+   * salle. `null` tant qu'elle n'existe pas : un fast-food sans back-office
+   * n'a personne pour la créer, c'est le superadmin qui s'en charge.
+   */
+  remoteToken: string | null;
   createdAt: string;
 }
 
@@ -179,13 +188,15 @@ export async function getAllRestaurants(): Promise<PlatformRestaurant[]> {
   // (tendance commandes/clients affichée dans la liste).
   const twoMonthsAgo = new Date(Date.now() - 60 * 24 * 3600 * 1000).toISOString();
 
-  const [restosRes, subsRes, tablesRes, ordersRes, linksRes] = await Promise.all([
+  const [restosRes, subsRes, tablesRes, ordersRes, linksRes, modesRes] = await Promise.all([
     supabase
       .from("restaurants")
       .select("id, name, slug, city, owner_id, is_active, theme_locked, accent_color, logo_url, cover_url, theme, created_at, profiles!restaurants_owner_id_fkey ( full_name, email )")
       .order("created_at"),
     supabase.from("subscriptions").select("restaurant_id, plan, status"),
-    supabase.from("tables").select("restaurant_id"),
+    // `qr_token` et `label` en plus : le superadmin doit pouvoir montrer (et
+    // créer) le QR de la table « En ligne » de chaque établissement.
+    supabase.from("tables").select("restaurant_id, label, qr_token"),
     supabase
       .from("orders")
       .select("restaurant_id, status, total_amount, created_by, created_at")
@@ -195,6 +206,9 @@ export async function getAllRestaurants(): Promise<PlatformRestaurant[]> {
     // `supabase/restaurant-social-links.sql` exécuté. Isolée ainsi, leur
     // absence laisse le reste de l'écran fonctionner normalement.
     supabase.from("restaurants").select("id, google_maps_url, instagram_url, facebook_url"),
+    // Idem pour le mode : la colonne vient de supabase/carte-seule.sql. Isolée,
+    // son absence ne prive que d'elle-même.
+    supabase.from("restaurants").select("id, menu_only"),
   ]);
 
   if (restosRes.error)
@@ -264,6 +278,21 @@ export async function getAllRestaurants(): Promise<PlatformRestaurant[]> {
     profiles: { full_name: string | null; email: string | null } | null;
   };
 
+  // Mode et jeton de la table « En ligne », par restaurant.
+  const modeByResto = new Map<string, boolean>();
+  if (!modesRes.error)
+    for (const m of (modesRes.data ?? []) as { id: string; menu_only: boolean | null }[])
+      modeByResto.set(m.id, m.menu_only === true);
+
+  const remoteByResto = new Map<string, string>();
+  if (!tablesRes.error)
+    for (const t of (tablesRes.data ?? []) as {
+      restaurant_id: string;
+      label: string;
+      qr_token: string;
+    }[])
+      if (t.label === REMOTE_TABLE_LABEL) remoteByResto.set(t.restaurant_id, t.qr_token);
+
   return ((restosRes.data ?? []) as unknown as RestoRow[]).map((r) => ({
     id: r.id,
     name: r.name,
@@ -290,6 +319,8 @@ export async function getAllRestaurants(): Promise<PlatformRestaurant[]> {
     clients30: orderAgg.get(r.id)?.clients.size ?? 0,
     clientsPrev30: orderAgg.get(r.id)?.clientsPrev.size ?? 0,
     revenue30: orderAgg.get(r.id)?.revenue ?? 0,
+    menuOnly: modeByResto.get(r.id) === true,
+    remoteToken: remoteByResto.get(r.id) ?? null,
     createdAt: new Date(r.created_at).toLocaleDateString("fr-FR", {
       day: "2-digit",
       month: "short",
@@ -315,6 +346,9 @@ export interface PlatformServer {
   idCardBackUrl: string | null;
   selfieUrl: string | null;
   activeTeams: string[];
+  /** Restaurants où il est ACTIF, par identifiant — le nom ne suffit pas pour
+   *  pré-sélectionner un menu déroulant. */
+  activeTeamIds: string[];
   createdAt: string;
 }
 
@@ -330,16 +364,24 @@ export async function getAllServers(): Promise<PlatformServer[]> {
       .order("created_at", { ascending: false }),
     supabase
       .from("server_restaurant_links")
-      .select("server_id, status, restaurants ( name )")
+      .select("server_id, restaurant_id, status, restaurants ( name )")
       .eq("status", "active"),
   ]);
 
   if (serversRes.error)
     throw new Error(`Chargement des serveurs impossible : ${serversRes.error.message}`);
 
-  type LinkRow = { server_id: string; restaurants: { name: string } | null };
+  type LinkRow = {
+    server_id: string;
+    restaurant_id: string;
+    restaurants: { name: string } | null;
+  };
   const teams = new Map<string, string[]>();
+  const teamIds = new Map<string, string[]>();
   for (const l of ((linksRes.data ?? []) as unknown as LinkRow[])) {
+    const ids = teamIds.get(l.server_id) ?? [];
+    ids.push(l.restaurant_id);
+    teamIds.set(l.server_id, ids);
     if (!l.restaurants) continue;
     const list = teams.get(l.server_id) ?? [];
     list.push(l.restaurants.name);
@@ -388,6 +430,7 @@ export async function getAllServers(): Promise<PlatformServer[]> {
     idCardBackUrl: signed[i].verso,
     selfieUrl: signed[i].selfie,
     activeTeams: teams.get(s.id) ?? [],
+    activeTeamIds: teamIds.get(s.id) ?? [],
     createdAt: new Date(s.created_at).toLocaleDateString("fr-FR", {
       day: "2-digit",
       month: "short",

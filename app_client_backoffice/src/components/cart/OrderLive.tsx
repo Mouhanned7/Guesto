@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 
@@ -18,11 +18,33 @@ import { createClient } from "@/lib/supabase/client";
  */
 export default function OrderLive({ orderId }: { orderId: string | null }) {
   const router = useRouter();
+  // Une seule fois : la commande reste `paid`, et sans ce verrou chaque
+  // événement suivant relancerait la navigation.
+  const noteOuverte = useRef(false);
 
   useEffect(() => {
     if (!orderId) return;
     const supabase = createClient();
     let timer: ReturnType<typeof setTimeout> | null = null;
+
+    /**
+     * COMMANDE PAYÉE → l'écran de notation s'ouvre tout seul.
+     *
+     * Le parcours prévu passe par « Demander l'addition », qui mène le client
+     * à la notation. Mais quand le serveur ou la caisse encaisse directement —
+     * le client a payé en espèces sans rien demander à son téléphone — ce
+     * chemin n'est jamais emprunté : l'écran restait sur un panier payé, et
+     * l'avis n'était jamais demandé. C'est pourtant le seul moment où le
+     * client est encore à table, l'addition réglée.
+     *
+     * `replace` et non `push` : revenir en arrière sur un panier déjà encaissé
+     * n'a aucun sens.
+     */
+    const versNotation = (statut?: string | null) => {
+      if (statut !== "paid" || noteOuverte.current) return;
+      noteOuverte.current = true;
+      router.replace("/notation");
+    };
 
     const refresh = () => {
       if (timer) clearTimeout(timer);
@@ -34,7 +56,10 @@ export default function OrderLive({ orderId }: { orderId: string | null }) {
       .on(
         "postgres_changes",
         { event: "UPDATE", schema: "public", table: "orders", filter: `id=eq.${orderId}` },
-        refresh,
+        (payload) => {
+          versNotation((payload.new as { status?: string } | null)?.status);
+          refresh();
+        },
       )
       .on(
         "postgres_changes",
@@ -74,6 +99,10 @@ export default function OrderLive({ orderId }: { orderId: string | null }) {
           .eq("id", orderId)
           .maybeSingle();
         if (data) {
+          // Le relevé sert AUSSI de filet pour la notation : si le websocket
+          // est tombé au moment de l'encaissement, l'écran s'ouvrirait sinon
+          // jamais.
+          versNotation(data.status as string | null);
           const next = `${data.status}|${data.payment_status}|${(data.order_items as { id: string }[] | null)?.length ?? 0}`;
           if (fingerprint && next !== fingerprint) refresh();
           fingerprint = next;

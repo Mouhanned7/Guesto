@@ -8,7 +8,7 @@ import OneSignalProvider, { PushOptIn } from "@/components/push/OneSignalProvide
 import OrderSounds from "@/components/admin/OrderSounds";
 import ConfirmedOrderPopup from "@/components/admin/ConfirmedOrderPopup";
 import ActionProgress from "@/components/admin/ActionProgress";
-import { getOwner } from "@/data/admin";
+import { getOwner, getOrderWorkflow, FULL_WORKFLOW } from "@/data/admin";
 import { getNotificationsInit } from "@/data/admin-notifications";
 import { getSession } from "@/lib/session";
 
@@ -27,10 +27,13 @@ export default async function PanelLayout({ children }: { children: React.ReactN
   //
   // `getOwner()` est mémoïsé par requête : `getNotificationsInit()`, qui
   // l'appelle aussi, ne le refait pas.
-  const [session, owner, notif] = await Promise.all([
+  const [session, owner, notif, workflow] = await Promise.all([
     getSession(),
     getOwner().catch(() => null),
     getNotificationsInit().catch(() => null),
+    // Parcours de commande : le pop-up « commande confirmée » ne doit pas
+    // proposer une étape que ce restaurant a retirée.
+    getOrderWorkflow().catch(() => FULL_WORKFLOW),
   ]);
   if (!session) redirect("/admin/login");
   if (session.role !== "owner" || !owner || !notif) redirect("/admin/acces-refuse");
@@ -51,21 +54,26 @@ export default async function PanelLayout({ children }: { children: React.ReactN
           {/* Fil de progression : chaque clic qui déclenche un aller-retour
               serveur s'annonce tout de suite (posé une fois pour tout le
               panel — aucun bouton à modifier). */}
-          <ActionProgress />
+          {/* `renderId` daté à CHAQUE rendu serveur du panel : c'est ce qui
+              dit au fil de progression que l'action est revenue. Sans lui, une
+              Server Action ne changeant ni l'URL ni les paramètres le laissait
+              tourner dans le vide. */}
+          <ActionProgress renderId={String(Date.now())} />
           {/* Sons du cycle de commande (confirmation demandée, cuisine,
               servie) — actifs sur TOUTES les pages du panel. */}
           <OrderSounds restaurantId={notif.restaurantId} />
           {/* Pop-up « commande confirmée » : le détail s'ouvre dès qu'un
               serveur confirme en salle — préparation, fiche, ou fermer. */}
-          <ConfirmedOrderPopup restaurantId={notif.restaurantId} />
+          <ConfirmedOrderPopup restaurantId={notif.restaurantId} workflow={workflow} />
           {/* Push : l'owner est alerté même onglet fermé (commande confirmée…). */}
           <OneSignalProvider />
           <span className="admin-hide-sm">
             <PushOptIn label="Activer les alertes" />
           </span>
-          <span className="admin-hide-sm">
-            <AdminSearch />
-          </span>
+          {/* Plus de `admin-hide-sm` : la recherche gère elle-même le petit
+              écran (loupe → champ pleine largeur). Masquée ici, elle
+              disparaissait de toutes les tablettes. */}
+          <AdminSearch />
           <AdminNotifications
             ownerProfileId={notif.ownerProfileId}
             restaurantId={notif.restaurantId}

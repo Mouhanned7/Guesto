@@ -52,10 +52,22 @@ class SoftBadge extends StatelessWidget {
 /// Order lifecycle status pill.
 class StatusBadge extends StatelessWidget {
   final OrderStatus status;
-  const StatusBadge(this.status, {super.key});
+
+  /// Parcours du restaurant : une commande dont il ne reste qu'à encaisser
+  /// s'affiche « À encaisser » plutôt que par une étape retirée.
+  final OrderWorkflow workflow;
+
+  const StatusBadge(
+    this.status, {
+    super.key,
+    this.workflow = OrderWorkflow.full,
+  });
   @override
-  Widget build(BuildContext context) =>
-      SoftBadge(label: status.label, color: status.color, icon: status.icon);
+  Widget build(BuildContext context) => SoftBadge(
+    label: status.labelFor(workflow),
+    color: status.color,
+    icon: status.icon,
+  );
 }
 
 /// Payment status pill.

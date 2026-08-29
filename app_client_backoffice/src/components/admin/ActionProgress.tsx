@@ -18,11 +18,19 @@ import { colors } from "@/lib/theme";
  *
  * L'écoute est en phase de CAPTURE, sur le document : elle attrape aussi bien
  * les liens que les formulaires, sans qu'aucun bouton n'ait à être modifié.
- * Fin du chargement = l'URL a changé (navigation) ou le rendu serveur est
- * revenu (Server Action → `revalidatePath` → nouveau rendu du layout, donc de
- * ce composant, qui remet le compteur à zéro).
+ *
+ * FIN DU CHARGEMENT — deux signaux, et il en fallait bien deux :
+ *   • l'URL change → navigation aboutie ;
+ *   • `renderId` change → le serveur a renvoyé un rendu frais.
+ *
+ * Ce second signal manquait, et c'est ce qui laissait le fil tourner après une
+ * Server Action : elle ne change ni le chemin ni les paramètres, l'effet qui
+ * les surveille ne se rejouait donc jamais. Le fil restait allumé jusqu'au
+ * filet de sécurité — douze secondes à regarder charger quelque chose de déjà
+ * fait en base. `renderId` est daté par le serveur à chaque rendu du layout :
+ * il change forcément quand `revalidatePath` en provoque un nouveau.
  */
-export default function ActionProgress() {
+export default function ActionProgress({ renderId }: { renderId?: string }) {
   const [busy, setBusy] = useState(false);
   const pathname = usePathname();
   const params = useSearchParams();
@@ -32,7 +40,7 @@ export default function ActionProgress() {
   useEffect(() => {
     setBusy(false);
     if (timeout.current) clearTimeout(timeout.current);
-  }, [pathname, params]);
+  }, [pathname, params, renderId]);
 
   useEffect(() => {
     const start = () => {
@@ -40,7 +48,9 @@ export default function ActionProgress() {
       // Filet : si rien ne revient (erreur réseau, action sans redirection),
       // on ne laisse pas l'interface bloquée sur un faux chargement.
       if (timeout.current) clearTimeout(timeout.current);
-      timeout.current = setTimeout(() => setBusy(false), 12000);
+      // Filet ramené à 6 s : `renderId` éteint désormais le fil dès la réponse
+      // du serveur, ce délai ne sert plus qu'aux cas où rien ne revient.
+      timeout.current = setTimeout(() => setBusy(false), 6000);
     };
 
     const onClick = (e: MouseEvent) => {
@@ -73,6 +83,11 @@ export default function ActionProgress() {
 
   useEffect(() => {
     document.body.dataset.busy = busy ? "1" : "";
+    // Horodatage du DÉBUT du geste. Les écrans qui veulent ignorer l'écho de
+    // leur propre écriture ont besoin d'une fenêtre COURTE : ce drapeau-ci,
+    // lui, peut rester levé 12 s (le filet ci-dessus) — s'y fier seul figeait
+    // le temps réel après chaque clic.
+    if (busy) document.body.dataset.busyAt = String(Date.now());
   }, [busy]);
 
   return (

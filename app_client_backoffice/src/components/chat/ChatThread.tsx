@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, useTransition } from "react";
 import { createClient } from "@/lib/supabase/client";
-import { sendMessage, type SendResult } from "@/lib/chat-actions";
+import { sendMessage, type ChatAudience, type SendResult } from "@/lib/chat-actions";
 import { colors } from "@/lib/theme";
 import type { ChatMessage } from "@/data/messages";
 import { uid } from "@/lib/uid";
@@ -19,9 +19,12 @@ const fmt = (iso: string) => new Date(iso).toLocaleTimeString("fr-FR", { hour: "
 export default function ChatThread({
   initialMessages,
   initialThreadId,
+  audience = "server",
 }: {
   initialMessages: ChatMessage[];
   initialThreadId: string | null;
+  /** À qui s'adresse ce fil : le serveur de la table, ou la direction. */
+  audience?: ChatAudience;
 }) {
   const [messages, setMessages] = useState<ChatMessage[]>(initialMessages);
   const [threadId, setThreadId] = useState<string | null>(initialThreadId);
@@ -86,7 +89,7 @@ export default function ChatThread({
     setError(null);
 
     start(async () => {
-      const res: SendResult = await sendMessage(text);
+      const res: SendResult = await sendMessage(text, audience);
       if (res.error) {
         setMessages((prev) => prev.filter((m) => m.id !== tempId));
         setError(res.error);
@@ -122,7 +125,7 @@ export default function ChatThread({
                 borderRadius: m.mine ? "18px 18px 5px 18px" : "18px 18px 18px 5px",
                 padding: "11px 14px",
                 font: "400 13px/1.45 var(--font)",
-                boxShadow: m.mine ? "0 5px 14px rgba(244,104,46,.28)" : "0 3px 10px rgba(0,0,0,.05)",
+                boxShadow: m.mine ? "0 5px 14px rgba(23,19,28,.12)" : "0 3px 10px rgba(0,0,0,.05)",
               }}
             >
               {m.body}
@@ -152,7 +155,7 @@ export default function ChatThread({
           type="submit"
           disabled={pending || !input.trim()}
           aria-label="Envoyer"
-          style={{ width: 46, height: 46, borderRadius: "50%", border: "none", background: colors.brand, display: "flex", alignItems: "center", justifyContent: "center", boxShadow: "0 8px 18px rgba(244,104,46,.35)", flex: "none", opacity: pending || !input.trim() ? 0.6 : 1 }}
+          style={{ width: 46, height: 46, borderRadius: "50%", border: "none", background: colors.brand, display: "flex", alignItems: "center", justifyContent: "center", boxShadow: "0 8px 18px rgba(23,19,28,.12)", flex: "none", opacity: pending || !input.trim() ? 0.6 : 1 }}
         >
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
             <path d="M22 2L11 13" />

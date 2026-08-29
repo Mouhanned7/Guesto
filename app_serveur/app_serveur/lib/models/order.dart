@@ -44,6 +44,19 @@ extension OrderStatusX on OrderStatus {
     OrderStatus.cancelled => Icons.cancel_outlined,
   };
 
+  /// Libellé du statut, ajusté au parcours du restaurant.
+  ///
+  /// Dès qu'il ne reste que le paiement, la commande s'annonce « À encaisser » :
+  /// afficher « En préparation » à côté d'un bouton « Confirmer le paiement »
+  /// disait deux choses contraires. On la nomme par ce qu'il reste à faire.
+  ///
+  /// « Prête » n'aurait pas convenu : la cuisine cuisine toujours, l'annoncer
+  /// ferait chercher une assiette qui n'existe pas encore.
+  String labelFor(OrderWorkflow workflow) =>
+      workflow.readyToCash(this) && this != OrderStatus.served
+      ? 'À encaisser'
+      : label;
+
   /// The next action a server can take, or null if terminal.
   OrderStatus? get next => switch (this) {
     OrderStatus.pendingConfirmation => OrderStatus.confirmed,
@@ -99,6 +112,12 @@ class OrderItem {
   final double price;
   final String image;
   final String? note;
+
+  /// Consigne libre du CONVIVE pour ce plat (« sans oignons », une allergie),
+  /// saisie par appui long dans son panier — colonne `client_note`, patch
+  /// supabase/order-item-client-note.sql. Vide si le patch n'est pas joué.
+  final String clientNote;
+
   final String dinerName;
 
   /// État d'un ajout fait par le client APRÈS la confirmation
@@ -116,6 +135,7 @@ class OrderItem {
     required this.image,
     required this.dinerName,
     this.note,
+    this.clientNote = '',
     this.itemStatus = 'accepted',
   });
 
@@ -135,6 +155,23 @@ class OrderItem {
     image: image,
     dinerName: dinerName,
     note: note,
+    clientNote: clientNote,
+    itemStatus: itemStatus,
+  );
+
+  /// Même ligne avec une autre note — le serveur vient d'y écrire une consigne
+  /// (« sans oignons »), et l'écran doit l'afficher avant que l'écriture ne
+  /// soit revenue du réseau.
+  OrderItem copyWithNote(String? note) => OrderItem(
+    id: id,
+    productId: productId,
+    name: name,
+    qty: qty,
+    price: price,
+    image: image,
+    dinerName: dinerName,
+    note: note,
+    clientNote: clientNote,
     itemStatus: itemStatus,
   );
 }
@@ -161,6 +198,13 @@ class Order {
   /// Commentaire libre transmis par le client avec sa commande
   /// (« sans oignons », « allergie arachide »…). Vide si absent.
   final String note;
+
+  /// Numéro laissé par le convive pour être rappelé — commandes passées depuis
+  /// la table « En ligne », où personne n'est dans la salle. Vide s'il est sur
+  /// place, ou tant que le patch commande-en-ligne-telephone.sql n'est pas joué
+  /// (le select est `*`, la colonne est alors simplement absente).
+  final String contactPhone;
+
   final int seatCount;
   final OrderStatus status;
   final PaymentStatus paymentStatus;
@@ -174,6 +218,7 @@ class Order {
     required this.number,
     required this.tableLabel,
     this.note = '',
+    this.contactPhone = '',
     required this.seatCount,
     required this.status,
     required this.paymentStatus,
@@ -193,6 +238,7 @@ class Order {
     number: number,
     tableLabel: tableLabel,
     note: note,
+    contactPhone: contactPhone,
     seatCount: seatCount,
     status: status,
     paymentStatus: paymentStatus,
@@ -247,4 +293,69 @@ class TableHistoryEntry {
     required this.total,
     required this.lastAt,
   });
+}
+
+/// Le cycle de vie, dans l'ordre. Il ne change JAMAIS en base : c'est lui qu'on
+/// parcourt pour franchir une étape retirée sans jamais sauter de transition.
+const kOrderStages = <OrderStatus>[
+  OrderStatus.pendingConfirmation,
+  OrderStatus.confirmed,
+  OrderStatus.preparing,
+  OrderStatus.served,
+  OrderStatus.paid,
+];
+
+/// Parcours de commande d'un restaurant — quelles étapes il tient réellement.
+///
+/// Réglé depuis le back-office (Paramètres → Parcours de commande). Le
+/// cycle en base ne change JAMAIS : c'est l'interface qui cesse de proposer
+/// l'étape, et l'application qui la franchit pour rester dans une transition
+/// légale (cf. supabase/parcours-commande.sql).
+///
+/// Les trois interrupteurs sont indépendants — huit parcours possibles. D'où
+/// [nextManualStep] et [readyToCash] : la règle est écrite UNE fois ici, au
+/// lieu d'être redémontrée par des conditions dans chaque écran.
+class OrderWorkflow {
+  const OrderWorkflow({
+    required this.skipConfirmation,
+    required this.skipPreparing,
+    required this.skipReady,
+  });
+
+  /// L'envoi du client part directement en cuisine — personne ne confirme.
+  final bool skipConfirmation;
+
+  /// Pas d'étape « En préparation ».
+  final bool skipPreparing;
+
+  /// Pas d'étape « Prête » : après la préparation, on encaisse.
+  final bool skipReady;
+
+  /// Les six étapes — la valeur par défaut, et le repli quand le patch SQL
+  /// n'a pas encore été joué.
+  static const full = OrderWorkflow(
+    skipConfirmation: false,
+    skipPreparing: false,
+    skipReady: false,
+  );
+
+  /// L'étape suivante que ce restaurant fait poser À LA MAIN, ou `null` s'il
+  /// n'en reste aucune avant l'encaissement.
+  OrderStatus? nextManualStep(OrderStatus status) {
+    final prete = skipReady ? null : OrderStatus.served;
+    return switch (status) {
+      OrderStatus.confirmed => skipPreparing ? prete : OrderStatus.preparing,
+      // Une commande DÉJÀ en préparation garde sa suite, même si l'étape vient
+      // d'être retirée : elle ne doit pas se retrouver sans issue.
+      OrderStatus.preparing => prete,
+      _ => null,
+    };
+  }
+
+  /// Reste-t-il seulement à encaisser ?
+  bool readyToCash(OrderStatus status) =>
+      (status == OrderStatus.confirmed ||
+          status == OrderStatus.preparing ||
+          status == OrderStatus.served) &&
+      nextManualStep(status) == null;
 }

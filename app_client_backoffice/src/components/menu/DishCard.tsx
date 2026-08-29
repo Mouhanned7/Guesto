@@ -69,7 +69,18 @@ export default function DishCard({
       <div style={{ position: "absolute", left: 13, right: 13, bottom: 13, display: "flex", alignItems: "flex-end", justifyContent: "space-between", gap: 8 }}>
         <div style={{ minWidth: 0 }}>
           <div style={{ font: "600 14px var(--font)", color: "#fff", lineHeight: 1.25, marginBottom: 5 }}>{product.name}</div>
-          <div style={{ font: "800 16px var(--font)", color: "#fff" }}>{price(product.price)}</div>
+          {/* En offre : le prix remisé d'abord, l'ancien barré à côté — sans
+              le second, une remise ne se voit pas, c'est juste un prix. */}
+          <div style={{ display: "flex", alignItems: "baseline", gap: 6, flexWrap: "wrap" }}>
+            <span style={{ font: "800 16px var(--font)", color: "#fff" }}>
+              {price(product.promoPrice ?? product.price)}
+            </span>
+            {product.promoPrice !== undefined && (
+              <span style={{ font: "600 12px var(--font)", color: "rgba(255,255,255,.72)", textDecoration: "line-through" }}>
+                {price(product.price)}
+              </span>
+            )}
+          </div>
         </div>
         <AddToCartButton
           productId={product.id}

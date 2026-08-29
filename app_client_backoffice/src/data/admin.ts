@@ -1,4 +1,6 @@
 import { cache } from "react";
+import { REMOTE_TABLE_LABEL } from "@/lib/qr-config";
+import { FULL_WORKFLOW, nextManualStep, readyToCash, type OrderWorkflow } from "@/lib/order-workflow";
 import { createClient, getAuthUser } from "@/lib/supabase/server";
 import { timeAgo, timeOfDay } from "@/lib/format";
 import { IMG, toWebp } from "./images";
@@ -22,6 +24,8 @@ export interface OwnerInfo {
   restaurantName: string;
   /** Logo du restaurant — apposé sur les QR codes imprimés. */
   restaurantLogo: string;
+  /** Couleur principale — c'est le FOND des étiquettes QR imprimées. */
+  restaurantColor: string;
 }
 
 // cache() : le layout et chaque section du panel appellent getOwner —
@@ -62,7 +66,12 @@ export const getOwner = cache(async (): Promise<OwnerInfo> => {
 
   const [{ data: profile }, { data: restaurant }] = await Promise.all([
     supabase.from("profiles").select("full_name, avatar_url").eq("id", user.id).single(),
-    supabase.from("restaurants").select("id, name, logo_url").eq("owner_id", user.id).limit(1).single(),
+    supabase
+      .from("restaurants")
+      .select("id, name, logo_url, accent_color, theme")
+      .eq("owner_id", user.id)
+      .limit(1)
+      .single(),
   ]);
   if (!restaurant) throw new Error("Aucun restaurant associé à ce compte.");
 
@@ -76,6 +85,12 @@ export const getOwner = cache(async (): Promise<OwnerInfo> => {
     restaurantId: restaurant.id,
     restaurantName: restaurant.name,
     restaurantLogo: restaurant.logo_url ?? "",
+    // Même résolution que getRestaurantTheme : le thème prime sur la colonne
+    // historique `accent_color`, repli sur l'orange Guesto.
+    restaurantColor:
+      (restaurant as { theme?: { primary?: string } | null }).theme?.primary ??
+      (restaurant as { accent_color?: string | null }).accent_color ??
+      "#F4682E",
   };
 });
 
@@ -87,6 +102,10 @@ export type OrderStatus =
   | "en attente"
   | "confirmée"
   | "en préparation"
+  /** Restaurant SANS étape « Prête » : la préparation est le dernier état de
+   *  service. Libellé d'affichage uniquement — en base, le statut reste
+   *  `preparing` (cf. supabase/parcours-commande.sql). */
+  | "à encaisser"
   | "prête"
   | "payée"
   | "annulée";
@@ -271,6 +290,284 @@ export async function getServerTotals(filters: {
 }
 
 // ---------------------------------------------------------------------------
+// Produits les plus demandés (dashboard) — « ce qui part le plus »
+// ---------------------------------------------------------------------------
+
+export interface TopProduct {
+  productId: string;
+  name: string;
+  image: string;
+  /** Articles vendus, quantités cumulées. */
+  qty: number;
+  /** Chiffre généré par ce produit seul. */
+  revenue: number;
+  /** Commandes DISTINCTES où il apparaît — deux parts sur un même ticket = 1. */
+  orders: number;
+}
+
+export interface ProductDemand extends TopProduct {
+  /** Une barre par jour (ou par heure si un jour précis est demandé). */
+  perDay: { label: string; qty: number; h: number; hot: boolean }[];
+  /** Qui l'a servi — le même produit ne part pas au même rythme selon la salle. */
+  perServer: { name: string; avatar: string; qty: number; pct: number }[];
+}
+
+export interface DemandFilters {
+  /** Jour précis AAAA-MM-JJ (prime sur `days`). */
+  day?: string;
+  /** Période glissante en jours. */
+  days?: number;
+  serverId?: string;
+}
+
+type DemandRow = {
+  created_at: string;
+  server_id: string | null;
+  servers: { profiles: { full_name: string | null; avatar_url: string | null } | null } | null;
+  order_items: {
+    product_id: string | null;
+    product_name: string;
+    qty: number;
+    unit_price: number | string;
+    image_url: string | null;
+  }[];
+};
+
+/**
+ * Lecture commune aux deux vues : les commandes RÉELLES du restaurant avec
+ * leurs lignes. Ni panier en cours ni commande annulée — on mesure ce qui a
+ * été demandé, pas ce qui a été effleuré puis abandonné.
+ */
+async function fetchDemandOrders(filters: DemandFilters): Promise<DemandRow[]> {
+  const supabase = await createClient();
+  const owner = await getOwner();
+
+  let query = supabase
+    .from("orders")
+    .select(
+      "created_at, server_id, servers ( profiles ( full_name, avatar_url ) ), order_items ( product_id, product_name, qty, unit_price, image_url )",
+    )
+    .eq("restaurant_id", owner.restaurantId)
+    .not("status", "in", "(selection,cancelled)");
+
+  if (filters.serverId) query = query.eq("server_id", filters.serverId);
+  if (filters.day && /^\d{4}-\d{2}-\d{2}$/.test(filters.day)) {
+    const start = new Date(`${filters.day}T00:00:00`);
+    const end = new Date(start.getTime() + 24 * 3600 * 1000);
+    query = query.gte("created_at", start.toISOString()).lt("created_at", end.toISOString());
+  } else if (filters.days) {
+    query = query.gte(
+      "created_at",
+      new Date(Date.now() - filters.days * 24 * 3600 * 1000).toISOString(),
+    );
+  }
+
+  const { data, error } = await query.order("created_at", { ascending: true }).limit(1000);
+  if (error) throw new Error(`Chargement des produits demandés impossible : ${error.message}`);
+  return (data ?? []) as unknown as DemandRow[];
+}
+
+/** Classement des produits par quantité vendue. */
+export async function getTopProducts(filters: DemandFilters = {}, limit = 8): Promise<TopProduct[]> {
+  const rows = await fetchDemandOrders(filters);
+  const map = new Map<string, TopProduct>();
+
+  for (const o of rows) {
+    // Un produit peut occuper PLUSIEURS lignes d'un même ticket (deux parfums,
+    // un ajout après confirmation) : il ne compte qu'une commande.
+    const counted = new Set<string>();
+    for (const it of o.order_items ?? []) {
+      const key = it.product_id ?? it.product_name;
+      let t = map.get(key);
+      if (!t) {
+        t = {
+          productId: it.product_id ?? "",
+          name: it.product_name,
+          image: toWebp(it.image_url ?? IMG.food1),
+          qty: 0,
+          revenue: 0,
+          orders: 0,
+        };
+        map.set(key, t);
+      }
+      t.qty += it.qty;
+      t.revenue += (Number(it.unit_price) || 0) * it.qty;
+      if (!counted.has(key)) {
+        t.orders += 1;
+        counted.add(key);
+      }
+    }
+  }
+
+  return [...map.values()]
+    .sort((a, b) => b.qty - a.qty || b.revenue - a.revenue)
+    .slice(0, limit);
+}
+
+/** Demande détaillée d'UN produit : courbe, serveurs, totaux. */
+export async function getProductDemand(
+  productId: string,
+  filters: DemandFilters = {},
+): Promise<ProductDemand | null> {
+  if (!productId) return null;
+  const rows = await fetchDemandOrders(filters);
+
+  const single = Boolean(filters.day);
+  const buckets = new Map<string, number>();
+  const servers = new Map<string, { name: string; avatar: string; qty: number }>();
+  let name = "";
+  let image: string = IMG.food1;
+  let qty = 0;
+  let revenue = 0;
+  let orders = 0;
+
+  // Sur une période glissante, l'axe est prérempli : un jour sans vente doit
+  // se voir comme un creux, pas disparaître du graphique.
+  if (!single && filters.days) {
+    for (let i = filters.days - 1; i >= 0; i--) {
+      const d = new Date(Date.now() - i * 24 * 3600 * 1000);
+      buckets.set(d.toDateString(), 0);
+    }
+  }
+
+  for (const o of rows) {
+    const lines = (o.order_items ?? []).filter((it) => it.product_id === productId);
+    if (lines.length === 0) continue;
+    orders += 1;
+
+    const at = new Date(o.created_at);
+    const key = single ? `${at.getHours()}` : at.toDateString();
+    let sub = 0;
+    for (const it of lines) {
+      sub += it.qty;
+      revenue += (Number(it.unit_price) || 0) * it.qty;
+      if (!name) {
+        name = it.product_name;
+        image = toWebp(it.image_url ?? IMG.food1);
+      }
+    }
+    qty += sub;
+    buckets.set(key, (buckets.get(key) ?? 0) + sub);
+
+    const sName = o.servers?.profiles?.full_name ?? "Non assigné";
+    const cur = servers.get(sName) ?? {
+      name: sName,
+      avatar: toWebp(o.servers?.profiles?.avatar_url ?? IMG.avatarMan),
+      qty: 0,
+    };
+    cur.qty += sub;
+    servers.set(sName, cur);
+  }
+
+  if (!name) return null;
+
+  const entries = [...buckets.entries()];
+  if (single) entries.sort((a, b) => Number(a[0]) - Number(b[0]));
+  const max = Math.max(...entries.map(([, v]) => v), 1);
+  const perDay = entries.map(([key, v]) => ({
+    label: single ? `${key}h` : DAY_LABELS[new Date(key).getDay()],
+    qty: v,
+    h: Math.max(6, Math.round((v / max) * 150)),
+    hot: v > 0 && v === max,
+  }));
+
+  const maxServer = Math.max(...[...servers.values()].map((s) => s.qty), 1);
+  const perServer = [...servers.values()]
+    .sort((a, b) => b.qty - a.qty)
+    .map((s) => ({ ...s, pct: Math.round((s.qty / maxServer) * 100) }));
+
+  return { productId, name, image, qty, revenue, orders, perDay, perServer };
+}
+
+// ---------------------------------------------------------------------------
+// Messagerie CLIENT ↔ DIRECTION (/admin/messages)
+// ---------------------------------------------------------------------------
+
+export interface ClientThread {
+  id: string;
+  /** Le convive n'est PAS nommable : son profil n'est pas lisible par l'owner
+   *  (et il commande souvent sans compte). On l'identifie par son fil. */
+  label: string;
+  lastMessage: string;
+  lastAt: string;
+  /** Messages du client que la direction n'a pas encore lus. */
+  unread: number;
+}
+
+export interface ClientChatMessage {
+  id: string;
+  body: string;
+  /** Écrit par la DIRECTION (nous) plutôt que par le client. */
+  mine: boolean;
+  at: string;
+}
+
+/** Fils ouverts par des clients depuis le profil du restaurant. */
+export async function getClientThreads(): Promise<ClientThread[]> {
+  const supabase = await createClient();
+  const owner = await getOwner();
+
+  const { data, error } = await supabase
+    .from("chat_threads")
+    .select("id, created_at, client_id, chat_messages ( body, sender_id, created_at, read_at )")
+    .eq("restaurant_id", owner.restaurantId)
+    .eq("audience", "owner")
+    .order("created_at", { ascending: false })
+    .limit(100);
+  // Colonne `audience` absente : le patch chat-client-owner.sql n'est pas joué.
+  if (error) return [];
+
+  type Row = {
+    id: string;
+    created_at: string;
+    client_id: string | null;
+    chat_messages: { body: string; sender_id: string; created_at: string; read_at: string | null }[];
+  };
+
+  return ((data ?? []) as unknown as Row[])
+    .map((t) => {
+      const msgs = [...(t.chat_messages ?? [])].sort((a, b) => (a.created_at < b.created_at ? -1 : 1));
+      const last = msgs[msgs.length - 1];
+      return {
+        id: t.id,
+        label: "Client " + t.id.slice(0, 4).toUpperCase(),
+        lastMessage: last?.body ?? "",
+        lastAt: last?.created_at ?? t.created_at,
+        unread: msgs.filter((m) => m.sender_id === t.client_id && !m.read_at).length,
+      };
+    })
+    // Le fil qui vient de bouger passe en tête : c'est celui qui attend.
+    .sort((a, b) => (a.lastAt < b.lastAt ? 1 : -1));
+}
+
+/** Messages d'UN fil client, du plus ancien au plus récent. */
+export async function getClientThreadMessages(threadId: string): Promise<ClientChatMessage[]> {
+  if (!threadId) return [];
+  const supabase = await createClient();
+  const owner = await getOwner();
+
+  const { data: thread } = await supabase
+    .from("chat_threads")
+    .select("id, client_id")
+    .eq("id", threadId)
+    .eq("restaurant_id", owner.restaurantId)
+    .maybeSingle();
+  if (!thread) return [];
+
+  const { data } = await supabase
+    .from("chat_messages")
+    .select("id, body, sender_id, created_at")
+    .eq("thread_id", threadId)
+    .order("created_at", { ascending: true })
+    .limit(300);
+
+  const clientId = (thread as { client_id: string | null }).client_id;
+  return ((data ?? []) as { id: string; body: string; sender_id: string; created_at: string }[]).map(
+    (m) => ({ id: m.id, body: m.body, mine: m.sender_id !== clientId, at: m.created_at }),
+  );
+}
+
+// ---------------------------------------------------------------------------
 // Journal des commandes (/admin/commandes) — par serveur, avec les produits
 // ---------------------------------------------------------------------------
 
@@ -307,6 +604,8 @@ export async function getOrdersJournal(filters: {
   days?: number;
   /** Nombre maximal de lignes (pagination « Afficher plus »). */
   limit?: number;
+  /** Restreindre à UNE table. */
+  tableId?: string;
 } = {}): Promise<JournalOrder[]> {
   const supabase = await createClient();
   const owner = await getOwner();
@@ -330,6 +629,7 @@ export async function getOrdersJournal(filters: {
     .not("status", "in", "(selection,pending_confirmation)");
   if (filters.serverId) query = query.eq("server_id", filters.serverId);
   if (filters.status) query = query.eq("status", filters.status);
+  if (filters.tableId) query = query.eq("table_id", filters.tableId);
   if (filters.day && /^\d{4}-\d{2}-\d{2}$/.test(filters.day)) {
     // Bornes du jour en HEURE LOCALE du serveur (celle du restaurant).
     const start = new Date(`${filters.day}T00:00:00`);
@@ -523,10 +823,19 @@ const TABLE_STEP: Record<string, string> = {
   preparing: "En préparation",
   served: "Prête · non payée",
 };
+/** Étape lisible, ajustée au parcours : ce qui reste à faire, pas une étape
+ *  que ce restaurant a retirée. */
+const tableStep = (status: string, workflow: OrderWorkflow): string | undefined =>
+  readyToCash(status, workflow) && status !== "served"
+    ? "À encaisser"
+    : TABLE_STEP[status];
 
 export async function getAdminTables(): Promise<AdminTable[]> {
   const supabase = await createClient();
   const owner = await getOwner();
+
+  // La vignette de la table dit ce qu'il reste à faire, comme le bouton.
+  const workflow = await getOrderWorkflowFor(owner.restaurantId);
 
   const [tablesRes, ordersRes] = await Promise.all([
     supabase
@@ -581,7 +890,7 @@ export async function getAdminTables(): Promise<AdminTable[]> {
         order.status === "served"
           ? `${total.toLocaleString("fr-FR")} DT · à encaisser`
           : `${total.toLocaleString("fr-FR")} DT · #${order.order_number ?? "—"}`,
-      orderStep: TABLE_STEP[order.status],
+      orderStep: tableStep(order.status, workflow),
       qrToken: t.qr_token,
     };
   });
@@ -983,6 +1292,9 @@ export interface AdminCategory {
   count: number;
   /** Rang d'affichage dans l'app client — réordonnable depuis le back-office. */
   sortOrder: number;
+  /** Visible dans l'app client. Une catégorie inactive disparaît du menu du
+   *  convive AVEC ses produits, sans rien supprimer ni toucher à chaque fiche. */
+  active: boolean;
 }
 
 export interface AdminProduct {
@@ -1014,7 +1326,33 @@ export interface AdminProduct {
   /** Promo « À la une » PAR DÉFAUT de l'app client (une seule par restaurant).
    *  false partout tant que le patch supabase/offre-a-la-une.sql n'est pas appliqué. */
   featured: boolean;
+  /** Rang de l'offre chez le client — 0 = celle de l'accueil. null = non rangée
+   *  (ou patch supabase/offres-ordre.sql pas encore joué). */
+  offerRank: number | null;
 }
+
+/**
+ * Jeton QR de la table « En ligne » du restaurant, ou `null` si elle n'existe
+ * pas encore.
+ *
+ * C'est lui qui porte les liens partageables — menu sans table, et fiche d'un
+ * plat. Requête LÉGÈRE et à part : `getAdminTables()` ramènerait tout le plan
+ * de salle et ses commandes pour une seule colonne.
+ *
+ * `getOwner()` plutôt que `getOwnerScope()` : la page Menu l'a déjà résolu, et
+ * il est mémoïsé par rendu — cette lecture ne coûte donc qu'un aller-retour.
+ */
+export const getRemoteTableToken = cache(async (): Promise<string | null> => {
+  const supabase = await createClient();
+  const owner = await getOwner();
+  const { data } = await supabase
+    .from("tables")
+    .select("qr_token")
+    .eq("restaurant_id", owner.restaurantId)
+    .eq("label", REMOTE_TABLE_LABEL)
+    .maybeSingle();
+  return (data?.qr_token as string | undefined) ?? null;
+});
 
 export async function getAdminMenu(): Promise<{
   categories: AdminCategory[];
@@ -1023,10 +1361,23 @@ export async function getAdminMenu(): Promise<{
   const supabase = await createClient();
   const owner = await getOwner();
 
-  const [catsRes, prodsRes] = await Promise.all([
+  // LES SEPT LECTURES PARTENT ENSEMBLE.
+  //
+  // Elles étaient enchaînées : chacune attendait la précédente. À 120-200 ms
+  // l'aller-retour Supabase, la page Menu payait ~1,3 s d'attente pure là où
+  // 0,3 s suffisent — mesuré sur ce projet (518 produits, 83 catégories).
+  // Aucune ne dépend d'une autre : rien ne justifiait la file d'attente.
+  //
+  // Les cinq dernières sont DÉFENSIVES : chaque colonne vient d'un patch SQL
+  // qui peut ne pas avoir été joué (product-media, product-variants,
+  // product-supplements, offres-ordre, offre-a-la-une). Une colonne absente
+  // renvoie une erreur PostgREST, jamais une exception — on lit `error` et on
+  // continue sans elle. `Promise.all` est donc sûr ici : aucune de ces
+  // promesses ne rejette, elle ne pourrait pas emporter les autres.
+  const [catsRes, prodsRes, vidsRes, varsRes, supsRes, ranksRes, featRes] = await Promise.all([
     supabase
       .from("categories")
-      .select("id, name, emoji, image_url, sort_order")
+      .select("id, name, emoji, image_url, sort_order, is_active")
       .eq("restaurant_id", owner.restaurantId)
       .order("sort_order"),
     supabase
@@ -1036,75 +1387,68 @@ export async function getAdminMenu(): Promise<{
       )
       .eq("restaurant_id", owner.restaurantId)
       .order("sort_order"),
-  ]);
-
-  if (catsRes.error || prodsRes.error)
-    throw new Error(
-      `Chargement du menu impossible : ${(catsRes.error ?? prodsRes.error)!.message}`,
-    );
-
-  // Lecture DÉFENSIVE de `videos` (colonne ajoutée par supabase/product-media.sql).
-  // Requête séparée : si la colonne n'existe pas encore, on retombe sur {} sans
-  // faire échouer tout le chargement du menu.
-  const videosById = new Map<string, string[]>();
-  try {
-    const { data: vids, error: vErr } = await supabase
-      .from("products")
-      .select("id, videos")
-      .eq("restaurant_id", owner.restaurantId);
-    if (!vErr && vids)
-      for (const v of vids as { id: string; videos: string[] | null }[])
-        if (Array.isArray(v.videos)) videosById.set(v.id, v.videos);
-  } catch {
-    /* colonne `videos` absente (patch non appliqué) → dégradation gracieuse */
-  }
-
-  // Lecture DÉFENSIVE de `variants` (patch supabase/product-variants.sql) —
-  // même schéma que `videos` : le formulaire produit doit se pré-remplir, mais
-  // jamais empêcher le menu de charger si le patch n'a pas été joué.
-  const variantsById = new Map<string, string[]>();
-  try {
-    const { data: vars, error: vErr } = await supabase
+    // `videos` — supabase/product-media.sql
+    supabase.from("products").select("id, videos").eq("restaurant_id", owner.restaurantId),
+    // `variants` — supabase/product-variants.sql
+    supabase
       .from("products")
       .select("id, variants")
       .eq("restaurant_id", owner.restaurantId)
-      .not("variants", "is", null);
-    if (!vErr && vars)
-      for (const v of vars as { id: string; variants: string[] | null }[])
-        if (v.variants?.length) variantsById.set(v.id, v.variants);
-  } catch {
-    /* colonne `variants` absente → aucun produit à déclinaisons */
-  }
-
-  // Lecture DÉFENSIVE de `supplements` (patch product-supplements.sql).
-  const suppsById = new Map<string, { name: string; price: number }[]>();
-  try {
-    const { data: sup, error: sErr } = await supabase
+      .not("variants", "is", null),
+    // `supplements` — supabase/product-supplements.sql
+    supabase
       .from("products")
       .select("id, supplements")
       .eq("restaurant_id", owner.restaurantId)
-      .not("supplements", "is", null);
-    if (!sErr && sup)
-      for (const r of sup as { id: string; supplements: { name: string; price: number }[] | null }[])
-        if (r.supplements?.length) suppsById.set(r.id, r.supplements);
-  } catch {
-    /* colonne absente → aucun supplément */
-  }
-
-  // Lecture DÉFENSIVE de `featured` (patch supabase/offre-a-la-une.sql) : si
-  // la colonne n'existe pas encore, aucun produit n'est étoilé — le menu se
-  // charge normalement.
-  let featuredId: string | null = null;
-  {
-    const { data: feat, error: fErr } = await supabase
+      .not("supplements", "is", null),
+    // `offer_rank` — supabase/offres-ordre.sql (ordre des offres)
+    supabase
+      .from("products")
+      .select("id, offer_rank")
+      .eq("restaurant_id", owner.restaurantId)
+      .not("offer_rank", "is", null),
+    // `featured` — supabase/offre-a-la-une.sql (la promo de l'accueil)
+    supabase
       .from("products")
       .select("id")
       .eq("restaurant_id", owner.restaurantId)
       .eq("featured", true)
       .limit(1)
-      .maybeSingle();
-    if (!fErr && feat) featuredId = feat.id;
-  }
+      .maybeSingle(),
+  ]);
+
+  // Le menu lui-même, en revanche, ne se dégrade pas : sans catégories ni
+  // produits il n'y a rien à afficher, autant le dire.
+  if (catsRes.error || prodsRes.error)
+    throw new Error(
+      `Chargement du menu impossible : ${(catsRes.error ?? prodsRes.error)!.message}`,
+    );
+
+  const videosById = new Map<string, string[]>();
+  if (!vidsRes.error && vidsRes.data)
+    for (const v of vidsRes.data as { id: string; videos: string[] | null }[])
+      if (Array.isArray(v.videos)) videosById.set(v.id, v.videos);
+
+  const variantsById = new Map<string, string[]>();
+  if (!varsRes.error && varsRes.data)
+    for (const v of varsRes.data as { id: string; variants: string[] | null }[])
+      if (v.variants?.length) variantsById.set(v.id, v.variants);
+
+  const suppsById = new Map<string, { name: string; price: number }[]>();
+  if (!supsRes.error && supsRes.data)
+    for (const r of supsRes.data as {
+      id: string;
+      supplements: { name: string; price: number }[] | null;
+    }[])
+      if (r.supplements?.length) suppsById.set(r.id, r.supplements);
+
+  const rankById = new Map<string, number>();
+  if (!ranksRes.error && ranksRes.data)
+    for (const r of ranksRes.data as { id: string; offer_rank: number | null }[])
+      if (r.offer_rank !== null) rankById.set(r.id, r.offer_rank);
+
+  const featuredId: string | null =
+    !featRes.error && featRes.data ? ((featRes.data as { id: string }).id ?? null) : null;
 
   const products = (prodsRes.data ?? []).map((p) => ({
     id: p.id,
@@ -1126,6 +1470,7 @@ export async function getAdminMenu(): Promise<{
     ingredients: (p.ingredients ?? []) as string[],
     badge: p.badge ?? "",
     featured: p.id === featuredId,
+    offerRank: rankById.has(p.id) ? rankById.get(p.id)! : null,
   }));
 
   const categories = (catsRes.data ?? []).map((c) => ({
@@ -1135,6 +1480,7 @@ export async function getAdminMenu(): Promise<{
     imageUrl: c.image_url ?? "",
     count: products.filter((p) => p.categoryId === c.id).length,
     sortOrder: c.sort_order ?? 0,
+    active: c.is_active !== false,
   }));
 
   return { categories, products };
@@ -1167,6 +1513,12 @@ export interface AdminOrderDetail {
   total: number;
   guestCount: number;
   note: string;
+  /**
+   * Numéro laissé par le convive pour être rappelé (commandes « En ligne »).
+   * Vide s'il est sur place, ou tant que le patch
+   * supabase/commande-en-ligne-telephone.sql n'est pas joué.
+   */
+  contactPhone: string;
   time: string;
   server: { name: string; avatar: string } | null;
   items: {
@@ -1180,6 +1532,8 @@ export interface AdminOrderDetail {
     note: string;
     /** accepted | pending (ajout client à valider) | rejected (refusé). */
     itemStatus: string;
+    /** Consigne du convive pour CE plat (order-item-client-note.sql). */
+    clientNote: string;
   }[];
   participants: { name: string; isGuest: boolean }[];
   payments: { provider: string; amount: number; state: string; at: string }[];
@@ -1207,17 +1561,44 @@ export async function getOrderDetail(orderId: string): Promise<AdminOrderDetail 
 
   if (!o) return null;
 
-  // Lecture DÉFENSIVE de item_status (patch supabase/ajouts-a-valider.sql) :
-  // requête séparée pour que le détail s'affiche aussi AVANT le patch.
-  const itemStatusById = new Map<string, string>();
+  // Lecture DÉFENSIVE des colonnes OPTIONNELLES d'order_items :
+  // `item_status` (ajouts-a-valider.sql) et `client_note`
+  // (order-item-client-note.sql). Requête à part, et repli colonne par
+  // colonne : un patch non joué ne doit pas priver la caisse du détail.
+  const itemExtraById = new Map<string, { status: string | null; comment: string }>();
   {
-    const { data: st, error: stErr } = await supabase
+    type Extra = { id: string; item_status?: string | null; client_note?: string | null };
+    let rows: Extra[] = [];
+    const full = await supabase
       .from("order_items")
-      .select("id, item_status")
+      .select("id, item_status, client_note")
       .eq("order_id", orderId);
-    if (!stErr && st)
-      for (const r of st as { id: string; item_status: string | null }[])
-        if (r.item_status) itemStatusById.set(r.id, r.item_status);
+    if (!full.error && full.data) {
+      rows = full.data as unknown as Extra[];
+    } else {
+      const partial = await supabase
+        .from("order_items")
+        .select("id, item_status")
+        .eq("order_id", orderId);
+      if (!partial.error && partial.data) rows = partial.data as unknown as Extra[];
+    }
+    for (const r of rows)
+      itemExtraById.set(r.id, { status: r.item_status ?? null, comment: r.client_note ?? "" });
+  }
+
+  // Numéro de rappel : colonne optionnelle (patch
+  // commande-en-ligne-telephone.sql). Requête à part — un `select` qui la
+  // nomme ferait tomber TOUT le détail de la commande là où le patch n'est pas
+  // joué, pour un numéro facultatif.
+  let contactPhone = "";
+  {
+    const tel = await supabase
+      .from("orders")
+      .select("contact_phone")
+      .eq("id", orderId)
+      .maybeSingle();
+    if (!tel.error && tel.data)
+      contactPhone = ((tel.data as { contact_phone: string | null }).contact_phone ?? "").trim();
   }
 
   type DetailRow = {
@@ -1263,6 +1644,7 @@ export async function getOrderDetail(orderId: string): Promise<AdminOrderDetail 
     total: Number(row.total_amount),
     guestCount: row.guest_count,
     note: row.note ?? "",
+    contactPhone,
     time: timeOfDay(row.submitted_at ?? row.created_at),
     server: row.servers?.profiles
       ? {
@@ -1279,7 +1661,8 @@ export async function getOrderDetail(orderId: string): Promise<AdminOrderDetail 
       image: toWebp(it.image_url ?? IMG.food1),
       participant: (it.participant_id && participantName.get(it.participant_id)) || "—",
       note: it.note ?? "",
-      itemStatus: itemStatusById.get(it.id) ?? "accepted",
+      itemStatus: itemExtraById.get(it.id)?.status ?? "accepted",
+      clientNote: itemExtraById.get(it.id)?.comment ?? "",
     })),
     participants: row.order_participants.map((p) => ({
       name: p.display_name,
@@ -1306,6 +1689,88 @@ export async function getOrderDetail(orderId: string): Promise<AdminOrderDetail 
 // Thème du restaurant (personnalisation de l'app client)
 // ---------------------------------------------------------------------------
 
+// ---------------------------------------------------------------------------
+// Parcours de commande — quelles étapes ce restaurant veut réellement tenir
+// ---------------------------------------------------------------------------
+
+/**
+ * Les deux étapes que le cycle complet impose et dont un établissement peut se
+ * passer. Le CYCLE EN BASE reste le même dans tous les cas : c'est
+ * l'application qui enchaîne l'étape sautée (cf. supabase/parcours-commande.sql).
+ */
+// Les RÈGLES du parcours vivent dans `lib/order-workflow.ts` : les composants
+// clients en ont besoin, et ce fichier-ci importe `next/headers`. On les
+// ré-exporte pour que les appelants serveur n'aient rien à changer.
+export {
+  STAGE_ORDER,
+  FULL_WORKFLOW,
+  nextManualStep,
+  readyToCash,
+  type OrderWorkflow,
+} from "@/lib/order-workflow";
+
+/**
+ * Parcours d'un restaurant donné. Lecture DÉFENSIVE : sans le patch
+ * supabase/parcours-commande.sql, les colonnes n'existent pas et tout le monde
+ * garde le parcours complet — le comportement d'aujourd'hui.
+ *
+ * `cache()` : la page Commandes l'interroge pour l'en-tête ET pour chaque
+ * bouton d'étape ; une seule requête par rendu.
+ */
+export const getOrderWorkflowFor = cache(
+  async (restaurantId: string): Promise<OrderWorkflow> => {
+    const supabase = await createClient();
+    const { data, error } = await supabase
+      .from("restaurants")
+      .select("skip_server_confirmation, skip_preparing_step, skip_ready_step")
+      .eq("id", restaurantId)
+      .maybeSingle();
+    if (error || !data) return FULL_WORKFLOW;
+    const row = data as {
+      skip_server_confirmation?: boolean;
+      skip_preparing_step?: boolean;
+      skip_ready_step?: boolean;
+    };
+    return {
+      skipConfirmation: row.skip_server_confirmation === true,
+      skipPreparing: row.skip_preparing_step === true,
+      skipReady: row.skip_ready_step === true,
+    };
+  },
+);
+
+/**
+ * Libellé d'un statut, ajusté au parcours du restaurant.
+ *
+ * Sans étape « Prête », une commande `preparing` est encaissable : afficher
+ * « en préparation » à côté d'un bouton « Encaisser » disait deux choses
+ * contraires. On la nomme donc par ce qu'il reste à faire.
+ *
+ * Purement présentationnel : la base garde `preparing`, les statistiques et
+ * les horodatages ne bougent pas.
+ */
+export const displayStatus = (
+  status: OrderStatus,
+  workflow: OrderWorkflow,
+): OrderStatus => {
+  // Le libellé suit la même règle que le bouton : dès qu'il ne reste que le
+  // paiement, la commande s'annonce « à encaisser », qu'on soit arrivé là par
+  // « confirmée » ou par « en préparation ».
+  const brut =
+    status === "confirmée"
+      ? "confirmed"
+      : status === "en préparation"
+        ? "preparing"
+        : "";
+  return brut && readyToCash(brut, workflow) ? "à encaisser" : status;
+};
+
+/** Parcours du restaurant de l'owner connecté. */
+export const getOrderWorkflow = cache(async (): Promise<OrderWorkflow> => {
+  const owner = await getOwnerScope();
+  return getOrderWorkflowFor(owner.restaurantId);
+});
+
 export interface RestaurantTheme {
   primary: string;
   secondary: string;
@@ -1318,6 +1783,11 @@ export interface RestaurantTheme {
   restaurantName: string;
   /** Identité figée après la 1re publication — seul le superadmin peut rouvrir. */
   locked: boolean;
+  /** Liens publics proposés au client après paiement (patch
+   *  restaurant-social-links.sql). Vides tant qu'ils n'ont pas été posés. */
+  googleMapsUrl: string;
+  instagramUrl: string;
+  facebookUrl: string;
 }
 
 export async function getRestaurantTheme(): Promise<RestaurantTheme> {
@@ -1358,5 +1828,31 @@ export async function getRestaurantTheme(): Promise<RestaurantTheme> {
     gallery: row.gallery ?? [],
     restaurantName: row.name ?? "",
     locked: row.theme_locked === true,
+    ...(await readSocialLinks(owner.restaurantId)),
+  };
+}
+
+/**
+ * Liens publics du restaurant, en requête SÉPARÉE : ces colonnes n'existent
+ * qu'une fois `restaurant-social-links.sql` appliqué. Les mêler à la lecture
+ * du thème ferait échouer toute la page de personnalisation avant le patch.
+ */
+async function readSocialLinks(restaurantId: string): Promise<{
+  googleMapsUrl: string;
+  instagramUrl: string;
+  facebookUrl: string;
+}> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("restaurants")
+    .select("google_maps_url, instagram_url, facebook_url")
+    .eq("id", restaurantId)
+    .maybeSingle();
+  if (error || !data) return { googleMapsUrl: "", instagramUrl: "", facebookUrl: "" };
+  const r = data as { google_maps_url?: string | null; instagram_url?: string | null; facebook_url?: string | null };
+  return {
+    googleMapsUrl: r.google_maps_url ?? "",
+    instagramUrl: r.instagram_url ?? "",
+    facebookUrl: r.facebook_url ?? "",
   };
 }

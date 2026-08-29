@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { createClient, getAuthUser } from "@/lib/supabase/server";
 import { IMG, toWebp } from "./images";
 
@@ -35,6 +36,8 @@ export interface CartLine {
    *  pending = attend la validation du serveur, rejected = refusé (motif
    *  transmis par notification). accepted pour tous les articles normaux. */
   itemStatus: "accepted" | "pending" | "rejected";
+  /** Consigne libre du convive pour CE plat (patch order-item-client-note.sql). */
+  comment: string;
 }
 
 /** Le serveur en charge de la table, tel que présenté au client. */
@@ -69,6 +72,47 @@ type CartItemRow = {
   note: string | null;
   product: { slug: string; tagline: string | null } | null;
 };
+
+/**
+ * Nombre d'articles dans la commande en cours — juste le chiffre de la pastille
+ * posée sur l'icône panier.
+ *
+ * Requête à part, et volontairement MINUSCULE : `getCart()` ramène le serveur
+ * assigné, la table, les paiements en attente et les colonnes optionnelles de
+ * chaque ligne. L'appeler depuis la coque, sur chaque écran client, pour
+ * afficher un « 3 » aurait coûté cinq allers-retours Supabase par navigation.
+ *
+ * MÊME commande que `getCart()` : même filtre, même tri, même limite. Si les
+ * deux divergeaient, la pastille annoncerait un nombre que la page panier ne
+ * montrerait pas.
+ *
+ * `cache()` : la page panier et la coque partagent le rendu, une seule lecture.
+ */
+export const getCartCount = cache(async (): Promise<number> => {
+  const supabase = await createClient();
+  const user = await getAuthUser();
+  if (!user) return 0;
+
+  const { data: order } = await supabase
+    .from("orders")
+    .select("id")
+    .eq("created_by", user.id)
+    .in("status", ["selection", "pending_confirmation", "confirmed", "preparing", "served"])
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (!order) return 0;
+
+  const { data: lignes } = await supabase
+    .from("order_items")
+    .select("qty")
+    .eq("order_id", order.id);
+
+  return ((lignes ?? []) as { qty: number | null }[]).reduce(
+    (total, l) => total + (Number(l.qty) || 0),
+    0,
+  );
+});
 
 export async function getCart(): Promise<Cart | null> {
   const supabase = await createClient();
@@ -111,20 +155,31 @@ export async function getCart(): Promise<Cart | null> {
       .eq("state", "pending")
       .limit(1)
       .maybeSingle(),
-    // Lecture DÉFENSIVE de item_status (patch supabase/ajouts-a-valider.sql) :
-    // requête séparée pour que le panier fonctionne aussi AVANT le patch —
-    // tous les articles passent alors pour « accepted ».
-    supabase
-      .from("order_items")
-      .select("id, item_status")
-      .eq("order_id", order.id)
-      .then(({ data, error }) => {
-        const map = new Map<string, string>();
-        if (!error && data)
-          for (const r of data as { id: string; item_status: string | null }[])
-            if (r.item_status) map.set(r.id, r.item_status);
-        return map;
-      }),
+    // Lecture DÉFENSIVE des colonnes OPTIONNELLES d'order_items :
+    // `item_status` (ajouts-a-valider.sql) et `client_note`
+    // (order-item-client-note.sql). Requête séparée, et repli colonne par
+    // colonne : un patch non joué ne doit pas vider tout le panier.
+    (async () => {
+      type Extra = { id: string; item_status?: string | null; client_note?: string | null };
+      const map = new Map<string, { status: string | null; comment: string }>();
+      let rows: Extra[] = [];
+      const full = await supabase
+        .from("order_items")
+        .select("id, item_status, client_note")
+        .eq("order_id", order.id);
+      if (!full.error && full.data) {
+        rows = full.data as unknown as Extra[];
+      } else {
+        const partial = await supabase
+          .from("order_items")
+          .select("id, item_status")
+          .eq("order_id", order.id);
+        if (!partial.error && partial.data) rows = partial.data as unknown as Extra[];
+      }
+      for (const r of rows)
+        map.set(r.id, { status: r.item_status ?? null, comment: r.client_note ?? "" });
+      return map;
+    })(),
   ]);
 
   // Les jointures PostgREST arrivent en `unknown` : on les relit une fois,
@@ -157,7 +212,8 @@ export async function getCart(): Promise<Cart | null> {
       price: Number(row.unit_price),
       qty: row.qty,
       options: row.note ?? row.product?.tagline ?? "Portion normale",
-      itemStatus: (statusById.get(row.id) ?? "accepted") as CartLine["itemStatus"],
+      itemStatus: (statusById.get(row.id)?.status ?? "accepted") as CartLine["itemStatus"],
+      comment: statusById.get(row.id)?.comment ?? "",
     })),
   };
 }

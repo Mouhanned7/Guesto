@@ -1,8 +1,10 @@
+import Link from "next/link";
 import StatusBar from "@/components/device/StatusBar";
 import BackButton from "@/components/navigation/BackButton";
 import Icon from "@/components/ui/Icon";
 import StarRating from "@/components/ui/StarRating";
 import SocialLinks from "@/components/ui/SocialLinks";
+import RestaurantRating from "@/components/restaurant/RestaurantRating";
 import { colors } from "@/lib/theme";
 import { getRestaurant, getRestaurantReviews } from "@/data/restaurant";
 import { getProducts } from "@/data/products";
@@ -21,7 +23,7 @@ export default async function RestaurantProfilePage() {
   ]);
 
   // Photos du profil : la GALERIE DÉDIÉE du restaurant (back-office →
-  // Personnalisation → Photos du restaurant) en priorité ; tant qu'elle est
+  // Paramètres → Photos du restaurant) en priorité ; tant qu'elle est
   // vide, repli sur les photos des produits du menu pour ne jamais laisser la
   // section vide.
   const photos = restaurant.galleryPhotos.length
@@ -31,13 +33,15 @@ export default async function RestaurantProfilePage() {
         .slice(0, 12);
 
   return (
-    <div style={{ position: "absolute", inset: 0, background: "#F6F5F4", display: "flex", flexDirection: "column" }}>
+    <div style={{ position: "absolute", inset: 0, background: "transparent", display: "flex", flexDirection: "column" }}>
       <div className="noscroll" style={{ flex: 1, overflowY: "auto" }}>
         {/* ---- héros : photo de couverture -------------------------------- */}
         <div style={{ position: "relative", height: 210, background: "#15100C" }}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={restaurant.cover} alt="" style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover", opacity: 0.85 }} />
-          <div style={{ position: "absolute", inset: 0, background: "linear-gradient(180deg, rgba(15,9,6,.45) 0%, rgba(15,9,6,0) 40%, rgba(246,245,244,1) 100%)" }} />
+          {/* Le voile de la couverture se fond dans le FOND DE L'APP, qui est
+              teinté : un aplat opaque y laisserait une marche visible. */}
+          <div style={{ position: "absolute", inset: 0, background: "linear-gradient(180deg, rgba(15,9,6,.45) 0%, rgba(15,9,6,0) 40%, rgba(246,245,244,.86) 100%)" }} />
           <div style={{ position: "relative" }}>
             <StatusBar color="#fff" />
             <div style={{ padding: "14px 24px 0" }}>
@@ -65,17 +69,20 @@ export default async function RestaurantProfilePage() {
               {[restaurant.cuisine, restaurant.city].filter(Boolean).join(" · ")}
             </div>
           )}
-          <div style={{ display: "inline-flex", alignItems: "center", gap: 8, marginTop: 10, background: "#fff", borderRadius: 999, padding: "8px 16px", boxShadow: "0 6px 16px rgba(0,0,0,.06)" }}>
-            <Icon name="star" size={15} color={colors.star} />
-            <span style={{ font: "700 14px var(--font)", color: colors.ink }}>
-              {restaurant.reviewCount > 0 ? restaurant.rating.toFixed(1) : "Nouveau"}
-            </span>
-            <span style={{ font: "500 12px var(--font)", color: colors.inkMute }}>
-              {restaurant.reviewCount > 0
-                ? `· ${restaurant.reviewCount} avis`
-                : "· aucun avis pour l'instant"}
-            </span>
-          </div>
+          {/* Note du lieu ET saisie de la note : les étoiles se touchent ici
+              même, sans passer par l'écran de paiement. */}
+          <RestaurantRating rating={restaurant.rating} reviewCount={restaurant.reviewCount} />
+
+          {/* Écrire à la DIRECTION — pas au serveur de la table : une
+              réclamation ou une demande de réservation ne regarde pas
+              l'équipe en service. */}
+          <Link
+            href="/messages?dest=direction"
+            style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 8, marginTop: 14, height: 46, padding: "0 22px", borderRadius: 999, background: colors.brand, color: "#fff", font: "700 14px var(--font)", textDecoration: "none", boxShadow: "0 10px 24px rgba(23,19,28,.12)" }}
+          >
+            <Icon name="message" size={16} color="#fff" />
+            Écrire au restaurant
+          </Link>
         </div>
 
         {/* ---- réseaux sociaux, AVANT les photos --------------------------

@@ -22,6 +22,14 @@ export interface Product {
   name: string;
   categorySlug: string;
   price: number;
+  /**
+   * Prix d'OFFRE (`products.promo_price`), quand le back-office en a fixé un.
+   *
+   * C'est LUI que le convive paie : le prix normal ne reste affiché que barré,
+   * à côté. Absent = pas d'offre en cours. Il est toujours relu en base au
+   * moment de l'ajout au panier — jamais pris du navigateur.
+   */
+  promoPrice?: number;
   rating: number;
   reviewCount: number;
   image: string;

@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import SubmitButton from "@/components/ui/SubmitButton";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 import { logout } from "@/lib/auth-actions";
@@ -48,6 +49,15 @@ const NAV: { href: string; label: string; icon: ReactNode; badge?: string }[] = 
     ),
   },
   {
+    href: "/admin/messages",
+    label: "Messages clients",
+    icon: (
+      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9">
+        <path d="M21 11.5a8.4 8.4 0 01-9 8.4 8.5 8.5 0 01-3.8-.9L3 21l1.9-5.2A8.4 8.4 0 013.6 11 8.5 8.5 0 0112 3a8.4 8.4 0 019 8.5z" />
+      </svg>
+    ),
+  },
+  {
     href: "/admin/menu",
     label: "Menu",
     icon: (
@@ -70,7 +80,11 @@ const NAV: { href: string; label: string; icon: ReactNode; badge?: string }[] = 
   },
   {
     href: "/admin/theme",
-    label: "Thème",
+    // « Paramètres » et non « Thème » : la page ne règle plus seulement les
+    // couleurs — elle porte le parcours de commande, la galerie du profil et
+    // les liens publics. L'URL reste `/admin/theme` : elle est dans les
+    // favoris des restaurateurs, la renommer casserait leurs raccourcis.
+    label: "Paramètres",
     icon: (
       <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9">
         <path d="M12 3s6 6 6 11a6 6 0 01-12 0c0-5 6-11 6-11z" />
@@ -192,10 +206,17 @@ export default function AdminSidebar({ owner }: { owner: SidebarOwner }) {
           <div style={{ font: "500 11px var(--font)", color: "#8b8490" }}>{owner.role}</div>
         </div>
         <form action={logout}>
-          <button
-            type="submit"
+          {/* Confirmation avant de sortir : la caisse tourne toute la soirée
+              sur cet écran, et l'icône est à trois pixels du nom du
+              restaurant. Se reconnecter en plein service coûte plus cher que
+              le clic qu'on ajoute ici. */}
+          <SubmitButton
             title="Se déconnecter"
             aria-label="Se déconnecter"
+            confirmTitle="Se déconnecter ?"
+            confirm="Vous quitterez le back-office. Les commandes en cours ne sont pas affectées — il faudra vous reconnecter pour les suivre."
+            confirmLabel="Se déconnecter"
+            abortLabel="Rester"
             style={{
               display: "flex",
               alignItems: "center",
@@ -213,7 +234,7 @@ export default function AdminSidebar({ owner }: { owner: SidebarOwner }) {
               <path d="M15 3h4a2 2 0 012 2v14a2 2 0 01-2 2h-4" />
               <path d="M10 17l5-5-5-5M15 12H3" />
             </svg>
-          </button>
+          </SubmitButton>
         </form>
       </div>
     </div>

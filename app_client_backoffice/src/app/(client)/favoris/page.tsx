@@ -1,6 +1,5 @@
 import Link from "next/link";
 import StatusBar from "@/components/device/StatusBar";
-import BottomNav from "@/components/navigation/BottomNav";
 import FavoriteCard from "@/components/menu/FavoriteCard";
 import Icon from "@/components/ui/Icon";
 import { colors } from "@/lib/theme";
@@ -15,7 +14,7 @@ export default async function FavoritesPage() {
   ]);
 
   return (
-    <div style={{ position: "absolute", inset: 0, background: "linear-gradient(180deg,color-mix(in srgb, var(--brand, #F4682E) 24%, #fff) 0%,color-mix(in srgb, var(--brand, #F4682E) 12%, #fff) 17%,#F6F5F4 30%)" }}>
+    <div style={{ position: "absolute", inset: 0, background: "transparent" }}>
       <StatusBar />
 
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "14px 24px 0" }}>
@@ -68,7 +67,7 @@ export default async function FavoritesPage() {
                 background: colors.brand,
                 color: "#fff",
                 font: "600 15px var(--font)",
-                boxShadow: "0 10px 24px rgba(244,104,46,.32)",
+                boxShadow: "0 10px 24px rgba(23,19,28,.12)",
               }}
             >
               <Icon name="cart" size={18} color="#fff" strokeWidth={1.8} />
@@ -78,7 +77,6 @@ export default async function FavoritesPage() {
         )}
       </div>
 
-      <BottomNav />
     </div>
   );
 }

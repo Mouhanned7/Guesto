@@ -1,6 +1,5 @@
 import Link from "next/link";
 import StatusBar from "@/components/device/StatusBar";
-import BottomNav from "@/components/navigation/BottomNav";
 import { colors } from "@/lib/theme";
 import { price } from "@/lib/format";
 import { getRestaurant, getCurrentUser } from "@/data/restaurant";
@@ -8,6 +7,7 @@ import { getVisitHistory } from "@/data/loyalty";
 import { loyaltyTier } from "@/lib/loyalty";
 import { clientLogout } from "@/lib/client-auth-actions";
 import ProfileIdentity from "@/components/profile/ProfileIdentity";
+import Icon from "@/components/ui/Icon";
 
 export default async function ProfilePage() {
   const [restaurant, currentUser, history] = await Promise.all([
@@ -20,7 +20,7 @@ export default async function ProfilePage() {
   const visits = history.slice(0, 4);
 
   return (
-    <div style={{ position: "absolute", inset: 0, background: "linear-gradient(180deg,color-mix(in srgb, var(--brand, #F4682E) 24%, #fff) 0%,color-mix(in srgb, var(--brand, #F4682E) 12%, #fff) 17%,#F6F5F4 30%)" }}>
+    <div style={{ position: "absolute", inset: 0, background: "transparent" }}>
       <StatusBar />
 
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "14px 24px 0" }}>
@@ -53,7 +53,7 @@ export default async function ProfilePage() {
 
         <div style={{ padding: "18px 24px 0" }}>
           {/* rewards */}
-          <Link href="/points" style={{ display: "block", background: `linear-gradient(120deg, ${colors.brand} 0%, ${colors.brand2} 100%)`, borderRadius: 22, padding: "18px 20px", color: "#fff", boxShadow: "0 12px 26px color-mix(in srgb, var(--brand, #F4682E) 30%, transparent)", position: "relative", overflow: "hidden" }}>
+          <Link href="/points" style={{ display: "block", background: `linear-gradient(120deg, ${colors.brand} 0%, ${colors.brand2} 100%)`, borderRadius: 22, padding: "18px 20px", color: "#fff", boxShadow: "0 12px 26px rgba(23,19,28,.12)", position: "relative", overflow: "hidden" }}>
             <div style={{ position: "absolute", right: -26, top: -26, width: 120, height: 120, borderRadius: "50%", background: "rgba(255,255,255,.10)" }} />
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", position: "relative" }}>
               <span style={{ font: "500 13px var(--font)", opacity: 0.92 }}>Canari Rewards</span>
@@ -92,6 +92,25 @@ export default async function ProfilePage() {
           </div>
 
           {/* visit history */}
+          {/* MES FAVORIS — c'est ici qu'on les retrouve depuis que la barre du
+              bas a disparu. Placés avant l'historique : on revient chercher un
+              plat qu'on a aimé plus souvent qu'une commande passée. */}
+          <Link
+            href="/favoris"
+            style={{ display: "flex", alignItems: "center", gap: 14, background: "#fff", borderRadius: 18, boxShadow: "0 6px 16px rgba(0,0,0,.06)", padding: "14px 16px", marginTop: 24 }}
+          >
+            <span style={{ width: 44, height: 44, borderRadius: 14, flex: "none", background: "color-mix(in srgb, var(--brand, #F4682E) 12%, #fff)", display: "flex", alignItems: "center", justifyContent: "center" }}>
+              <Icon name="heart" size={21} color={colors.brand} strokeWidth={1.9} />
+            </span>
+            <span style={{ flex: 1, minWidth: 0 }}>
+              <span style={{ display: "block", font: "700 15px var(--font)", color: colors.ink }}>Mes favoris</span>
+              <span style={{ display: "block", font: "400 12.5px var(--font)", color: colors.inkMute, marginTop: 2 }}>
+                Les plats que vous avez aimés
+              </span>
+            </span>
+            <Icon name="chevronRight" size={18} color={colors.inkMute} strokeWidth={2} />
+          </Link>
+
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", margin: "24px 0 14px" }}>
             <span style={{ font: "700 17px var(--font)", color: colors.ink }}>Historique des achats</span>
             <Link href="/historique" style={{ font: "500 13px var(--font)", color: colors.brand }}>
@@ -129,7 +148,6 @@ export default async function ProfilePage() {
         </div>
       </div>
 
-      <BottomNav />
     </div>
   );
 }

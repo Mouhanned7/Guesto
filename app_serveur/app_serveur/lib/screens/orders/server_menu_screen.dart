@@ -306,10 +306,47 @@ class _MenuProductsScreenState extends State<MenuProductsScreen> {
     }
   }
 
+  /// Consignes écrites par le serveur pendant cette saisie, par produit.
+  ///
+  /// Elle sert à savoir QUELLE ligne le + et le − doivent viser : dès qu'un
+  /// produit porte une note, sa ligne ne se retrouve plus par « la ligne sans
+  /// note », et sans cette mémoire l'appui suivant en créerait une seconde.
+  final Map<String, String> _notes = {};
+
   /// Quantité affichée pour ce produit (articles refusés exclus).
   int _qtyOf(String productId) =>
       _order?.items
           .where((i) => i.productId == productId && !i.isRejected)
+          .fold<int>(0, (s, i) => s + i.qty) ??
+      0;
+
+  /// Note de la ligne que le serveur manipule pour ce produit.
+  ///
+  /// À défaut de saisie dans cette session, on la déduit de la commande — mais
+  /// SEULEMENT s'il n'y a qu'une ligne pour ce produit : elle est alors la
+  /// seule cible possible. Dès qu'il y en a plusieurs (le client a pris deux
+  /// parfums), on retombe sur la ligne sans note plutôt que d'en modifier une
+  /// au hasard.
+  String _noteOf(String productId) {
+    final saisie = _notes[productId];
+    if (saisie != null) return saisie;
+    final lignes =
+        _order?.items
+            .where((i) => i.productId == productId && !i.isRejected)
+            .toList() ??
+        const <OrderItem>[];
+    return lignes.length == 1 ? (lignes.first.note ?? '').trim() : '';
+  }
+
+  /// Quantité de la SEULE ligne visée (celle qui porte [note]).
+  int _qtyOfLine(String productId, String note) =>
+      _order?.items
+          .where(
+            (i) =>
+                i.productId == productId &&
+                !i.isRejected &&
+                (i.note ?? '').trim() == note,
+          )
           .fold<int>(0, (s, i) => s + i.qty) ??
       0;
 
@@ -319,9 +356,14 @@ class _MenuProductsScreenState extends State<MenuProductsScreen> {
     final order = _order;
     if (id == null || order == null) return;
     final next = qty < 0 ? 0 : qty;
+    final note = _noteOf(p.id);
 
-    // 1. L'écran répond tout de suite.
-    final lines = order.items.where((i) => i.productId != p.id).toList();
+    // 1. L'écran répond tout de suite. Seule la ligne VISÉE est remplacée :
+    //    les autres lignes du même produit (un autre parfum choisi par le
+    //    client) doivent rester telles quelles.
+    final lines = order.items
+        .where((i) => i.productId != p.id || (i.note ?? '').trim() != note)
+        .toList();
     if (next > 0) {
       lines.add(
         OrderItem(
@@ -331,6 +373,7 @@ class _MenuProductsScreenState extends State<MenuProductsScreen> {
           price: p.price,
           image: p.imageUrl ?? '',
           dinerName: 'client_anonyme',
+          note: note.isEmpty ? null : note,
         ),
       );
     }
@@ -345,6 +388,7 @@ class _MenuProductsScreenState extends State<MenuProductsScreen> {
       name: p.name,
       price: p.price,
       image: p.imageUrl,
+      note: note,
     );
     if (!mounted || err == null) return;
 
@@ -498,7 +542,7 @@ class _MenuProductsScreenState extends State<MenuProductsScreen> {
   String _tableTitle(String label) =>
       label.startsWith('T') ? 'Table ${label.substring(1)}' : 'Table $label';
 
-  /// Fiche du produit — LONG APPUI sur une ligne : la grande photo, la
+  /// Fiche du produit — bouton « Détails » de la ligne : la grande photo, la
   /// description, les ingrédients et les autres photos, pour que le serveur
   /// puisse répondre au client sans sortir de la saisie.
   void _showProductSheet(MenuItem p) {
@@ -677,73 +721,330 @@ class _MenuProductsScreenState extends State<MenuProductsScreen> {
     );
   }
 
-  Widget _productRow(MenuItem p) {
-    final qty = _qtyOf(p.id);
-    return GestureDetector(
-      // Long appui : la fiche complète du produit (photos, ingrédients…).
-      onLongPress: () => _showProductSheet(p),
-      child: Container(
-        padding: const EdgeInsets.all(11),
-        decoration: BoxDecoration(
-          color: AppColors.surface,
-          borderRadius: BorderRadius.circular(18),
-          // Liseré sur les produits retenus : d'un coup d'œil, le serveur voit
-          // ce qu'il a déjà pris dans la catégorie, sans relire les quantités.
-          border: qty == 0
-              ? null
-              : Border.all(color: AppColors.brand, width: 1.4),
+  /// CONSIGNE du client sur un plat : « sans oignons », « bien cuit », « à
+  /// part ». Elle s'écrit sur la ligne de commande, donc la cuisine et le
+  /// back-office la lisent — c'est le même champ que le type choisi par le
+  /// convive depuis son téléphone.
+  Future<void> _showNoteSheet(MenuItem p) async {
+    final id = widget.orderId;
+    final order = _order;
+    if (id == null || order == null) return;
+
+    final ancienne = _noteOf(p.id);
+    final champ = TextEditingController(text: ancienne);
+    final deja = _qtyOfLine(p.id, ancienne) > 0;
+
+    final saisie = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: AppColors.surface,
+      // Sans cela, le clavier recouvre le champ et la feuille déborde.
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
+      ),
+      builder: (sheet) => Padding(
+        padding: EdgeInsets.only(
+          bottom: MediaQuery.of(sheet).viewInsets.bottom,
         ),
-        child: Row(
-          children: [
-            AppImage(p.imageUrl ?? '', width: 54, height: 54, radius: 13),
-            const SizedBox(width: 13),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    p.name,
-                    style: const TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.textPrimary,
+        child: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(22, 16, 22, 18),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Center(
+                  child: Container(
+                    width: 40,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: AppColors.textMuted.withValues(alpha: .35),
+                      borderRadius: BorderRadius.circular(2),
                     ),
                   ),
-                  if (p.description.isNotEmpty)
-                    Text(
-                      p.description,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w500,
-                        color: AppColors.textMuted,
-                      ),
-                    ),
-                ],
-              ),
-            ),
-            const SizedBox(width: 8),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
+                ),
+                const SizedBox(height: 16),
                 Text(
-                  '${p.price.toStringAsFixed(2)} DT',
+                  p.name,
                   style: const TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w700,
+                    fontSize: 17,
+                    fontWeight: FontWeight.w800,
                     color: AppColors.textPrimary,
                   ),
                 ),
-                const SizedBox(height: 8),
-                qty == 0 ? _plusButton(() => _setQty(p, 1)) : _stepper(p, qty),
+                const SizedBox(height: 4),
+                const Text(
+                  'Consigne transmise à la cuisine',
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w500,
+                    color: AppColors.textMuted,
+                  ),
+                ),
+                const SizedBox(height: 14),
+                TextField(
+                  controller: champ,
+                  autofocus: true,
+                  minLines: 2,
+                  maxLines: 3,
+                  maxLength: 140,
+                  textCapitalization: TextCapitalization.sentences,
+                  style: const TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.textPrimary,
+                  ),
+                  decoration: InputDecoration(
+                    hintText: 'sans oignons, bien cuit, sauce à part…',
+                    hintStyle: const TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w500,
+                      color: AppColors.textMuted,
+                    ),
+                    filled: true,
+                    fillColor: AppColors.tint(AppColors.textMuted, .10),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(15),
+                      borderSide: BorderSide.none,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Row(
+                  children: [
+                    // Effacer : proposé seulement s'il y a une note à retirer.
+                    if (ancienne.isNotEmpty) ...[
+                      Material(
+                        color: AppColors.tint(AppColors.danger, .12),
+                        borderRadius: BorderRadius.circular(15),
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(15),
+                          onTap: () => Navigator.of(sheet).pop(''),
+                          child: const SizedBox(
+                            height: 52,
+                            width: 62,
+                            child: Icon(
+                              Icons.delete_outline,
+                              size: 22,
+                              color: AppColors.danger,
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                    ],
+                    Expanded(
+                      child: Material(
+                        color: AppColors.brand,
+                        borderRadius: BorderRadius.circular(15),
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(15),
+                          onTap: () => Navigator.of(sheet).pop(champ.text),
+                          child: SizedBox(
+                            height: 52,
+                            child: Center(
+                              child: Text(
+                                deja
+                                    ? 'Enregistrer'
+                                    : 'Ajouter avec cette note',
+                                style: const TextStyle(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w700,
+                                  color: Colors.white,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               ],
+            ),
+          ),
+        ),
+      ),
+    );
+
+    champ.dispose();
+    if (saisie == null || !mounted) return;
+    final nouvelle = saisie.trim();
+    if (nouvelle == ancienne) return;
+
+    // Le produit n'est pas encore dans la commande : la note l'y ajoute.
+    // Écrire une consigne sur un plat qu'on n'a pas pris n'aurait aucun sens.
+    _notes[p.id] = nouvelle;
+    if (!deja) {
+      await _setQty(p, 1);
+      return;
+    }
+
+    // Affichage immédiat, écriture derrière — comme les quantités.
+    setState(
+      () => _order = order.copyWithItems([
+        for (final i in order.items)
+          i.productId == p.id && (i.note ?? '').trim() == ancienne
+              ? i.copyWithNote(nouvelle.isEmpty ? null : nouvelle)
+              : i,
+      ]),
+    );
+
+    final err = await _repo.setOrderItemNote(
+      id,
+      productId: p.id,
+      from: ancienne,
+      to: nouvelle,
+    );
+    if (!mounted || err == null) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('Note non enregistrée : $err'),
+        backgroundColor: AppColors.danger,
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
+    _notes.remove(p.id);
+    await _reloadOrder();
+  }
+
+  Widget _productRow(MenuItem p) {
+    final qty = _qtyOf(p.id);
+    final note = _noteOf(p.id);
+    return Container(
+      padding: const EdgeInsets.all(11),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(18),
+        // Liseré sur les produits retenus : d'un coup d'œil, le serveur voit
+        // ce qu'il a déjà pris dans la catégorie, sans relire les quantités.
+        border: qty == 0
+            ? null
+            : Border.all(color: AppColors.brand, width: 1.4),
+      ),
+      child: Row(
+        children: [
+          AppImage(p.imageUrl ?? '', width: 54, height: 54, radius: 13),
+          const SizedBox(width: 13),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  p.name,
+                  style: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.textPrimary,
+                  ),
+                ),
+                if (p.description.isNotEmpty)
+                  Text(
+                    p.description,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w500,
+                      color: AppColors.textMuted,
+                    ),
+                  ),
+                // DEUX BOUTONS VISIBLES, au lieu du long appui : rien
+                // n'annonçait la fiche produit, et un geste qu'on ne voit pas
+                // n'existe pas pour le serveur qui débute.
+                const SizedBox(height: 7),
+                Row(
+                  children: [
+                    _ligneAction(
+                      Icons.info_outline,
+                      'Détails',
+                      () => _showProductSheet(p),
+                    ),
+                    // La note s'écrit SUR la commande : sans commande ouverte,
+                    // il n'y a pas de ligne où la poser.
+                    if (widget.orderId != null) ...[
+                      const SizedBox(width: 7),
+                      Flexible(
+                        child: _ligneAction(
+                          Icons.chat_bubble_outline,
+                          note.isEmpty ? 'Note' : note,
+                          () => _showNoteSheet(p),
+                          actif: note.isNotEmpty,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Text(
+                '${p.price.toStringAsFixed(2)} DT',
+                style: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.textPrimary,
+                ),
+              ),
+              const SizedBox(height: 8),
+              qty == 0 ? _plusButton(() => _setQty(p, 1)) : _stepper(p, qty),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Petit bouton d'action sous le nom du produit (détails, note).
+  ///
+  /// Discret quand il n'a rien à dire, à la couleur de la marque dès qu'une
+  /// note existe : le serveur repère alors les plats annotés en balayant la
+  /// liste, sans les ouvrir un par un.
+  Widget _ligneAction(
+    IconData icone,
+    String libelle,
+    VoidCallback onTap, {
+    bool actif = false,
+  }) => Material(
+    color: actif
+        ? AppColors.tint(AppColors.brand, .16)
+        : AppColors.tint(AppColors.textMuted, .12),
+    borderRadius: BorderRadius.circular(11),
+    child: InkWell(
+      borderRadius: BorderRadius.circular(11),
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              icone,
+              size: 15,
+              color: actif ? AppColors.brand : AppColors.textMuted,
+            ),
+            const SizedBox(width: 5),
+            Flexible(
+              child: Text(
+                libelle,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w700,
+                  color: actif ? AppColors.brand : AppColors.textMuted,
+                ),
+              ),
             ),
           ],
         ),
       ),
-    );
-  }
+    ),
+  );
 
   /// Premier appui : un gros carré « + ».
   ///
@@ -1013,11 +1314,30 @@ class _OrderCartSheetState extends State<_OrderCartSheet> {
     _order = widget.order;
   }
 
-  /// Lignes modifiables : uniquement tant que la commande n'est pas partie
-  /// (une fois confirmée, le ticket est en cuisine — on ne le retouche plus).
-  bool get _editable =>
-      _order?.status == OrderStatus.pendingConfirmation ||
-      _order?.status == OrderStatus.selection;
+  /// Lignes modifiables — jusqu'à « en préparation » incluse.
+  ///
+  /// Le serveur pouvait AJOUTER des produits à une commande déjà en cuisine
+  /// mais pas corriger une quantité : la seule issue à une erreur repérée
+  /// après l'envoi était d'annuler toute la commande et de la ressaisir.
+  ///
+  /// Après « Prête », c'est fermé : l'addition est présentée, la retoucher
+  /// serait un litige. La policy SQL applique exactement la même fenêtre
+  /// (supabase/serveur-edite-en-preparation.sql) — l'interface ne fait
+  /// qu'éviter un aller-retour perdu.
+  bool get _editable => switch (_order?.status) {
+    OrderStatus.selection ||
+    OrderStatus.pendingConfirmation ||
+    OrderStatus.confirmed ||
+    OrderStatus.preparing => true,
+    _ => false,
+  };
+
+  /// La commande est-elle DÉJÀ PARTIE en cuisine ? On le dit avant de laisser
+  /// modifier : retirer un plat que le cuisinier a commencé ne se répare pas
+  /// dans l'application.
+  bool get _dejaEnCuisine =>
+      _order?.status == OrderStatus.confirmed ||
+      _order?.status == OrderStatus.preparing;
 
   Future<void> _reload() async {
     final o = _order ?? widget.order;
@@ -1181,6 +1501,33 @@ class _OrderCartSheetState extends State<_OrderCartSheet> {
                 color: AppColors.textMuted,
               ),
             ),
+            // Le ticket est déjà parti : on le dit AVANT que le serveur ne
+            // touche aux quantités. Retirer un plat que le cuisinier a
+            // commencé ne se répare pas dans l'application.
+            if (_dejaEnCuisine) ...[
+              const SizedBox(height: 12),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 10,
+                ),
+                decoration: BoxDecoration(
+                  color: AppColors.tint(AppColors.amber, 0.14),
+                  borderRadius: BorderRadius.circular(13),
+                ),
+                child: const Text(
+                  'Commande déjà en cuisine — prévenez le cuisinier avant de '
+                  'modifier une quantité.',
+                  style: TextStyle(
+                    fontSize: 12,
+                    height: 1.4,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.amber,
+                  ),
+                ),
+              ),
+            ],
             const SizedBox(height: 14),
             if (items.isEmpty)
               const Padding(
@@ -1261,7 +1608,7 @@ class _OrderCartSheetState extends State<_OrderCartSheet> {
                   ),
                 ),
               ],
-              if (_editable) ...[
+              if (_editable && !_dejaEnCuisine) ...[
                 const SizedBox(height: 4),
                 Center(
                   child: _deleting

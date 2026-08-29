@@ -1,10 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
+import { useGoBack } from "@/lib/go-back";
 import type { Product, Review } from "@/lib/types";
 import { colors } from "@/lib/theme";
+import { useMenuOnly } from "@/lib/menu-only";
+import CartFab from "@/components/navigation/CartFab";
 import { price } from "@/lib/format";
 import { addToCart } from "@/lib/order-actions";
 import Icon from "@/components/ui/Icon";
@@ -30,23 +32,47 @@ export default function ProductDetails({
   similar: Similar[];
   initialFavorite?: boolean;
 }) {
-  const router = useRouter();
+  const goBack = useGoBack();
   const toast = useToast();
   const [cartError, setCartError] = useState<string | null>(null);
   const [qty, setQty] = useState(1);
+  // CARTE SEULE (fast-food) : on commande au comptoir. La fiche reste — photo,
+  // description, ingrédients, allergènes : c'est même tout son intérêt ici —
+  // mais elle ne propose plus rien à ajouter.
+  const menuOnly = useMenuOnly();
   // Type choisi (parfum…) pour un produit à déclinaisons. Pas de présélection :
   // « Milkshake aux choix » sans choix explicite, c'est le serveur qui repasse
   // à la table demander lequel — exactement ce qu'on veut éviter.
   const [variant, setVariant] = useState<string | null>(null);
   const variants = product.variants ?? [];
   const needsVariant = variants.length > 0 && !variant;
-  // Suppléments cochés (cumulables, optionnels). Seuls les NOMS partent au
-  // serveur : le prix est relu en base par addToCart — jamais celui affiché.
-  const [supps, setSupps] = useState<string[]>([]);
+  // Suppléments choisis, avec leur NOMBRE : « double Nutella » est une demande
+  // courante, et le simple oui/non obligeait le convive à commander deux
+  // crêpes ou à le dire au serveur. Seuls les NOMS partent au serveur (répétés
+  // autant de fois que demandé) : le prix est relu en base par addToCart —
+  // jamais celui affiché.
+  const [supps, setSupps] = useState<Record<string, number>>({});
   const supplements = product.supplements ?? [];
-  const suppsTotal = supplements
-    .filter((o) => supps.includes(o.name))
-    .reduce((sum, o) => sum + (o.price || 0), 0);
+  /** Nombre total d'unités choisies, toutes lignes confondues. */
+  const suppsCount = supplements.reduce((n, o) => n + (supps[o.name] ?? 0), 0);
+  const suppsTotal = supplements.reduce((sum, o) => sum + (o.price || 0) * (supps[o.name] ?? 0), 0);
+
+  /** Un même supplément ne se prend pas dix fois : au-delà, c'est une erreur
+   *  de manipulation, pas une commande. */
+  const SUPP_MAX = 9;
+  const changeSupp = (nom: string, delta: number) =>
+    setSupps((prev) => {
+      const suivant = Math.min(SUPP_MAX, Math.max(0, (prev[nom] ?? 0) + delta));
+      const copie = { ...prev };
+      if (suivant === 0) delete copie[nom];
+      else copie[nom] = suivant;
+      return copie;
+    });
+
+  /** Ce qui part au serveur : un nom par unité demandée. */
+  const suppsPourLeServeur = supplements.flatMap((o) =>
+    Array.from({ length: supps[o.name] ?? 0 }, () => o.name),
+  );
   const [adding, startAdding] = useTransition();
   const [descOpen, setDescOpen] = useState(false);
   // Les avis sont sous les « plats similaires » : les dérouler tous par défaut
@@ -63,7 +89,12 @@ export default function ProductDetails({
     }
     setCartError(null);
     startAdding(async () => {
-      const res = await addToCart(product.id, qty, variant ?? undefined, supps.length ? supps : undefined);
+      const res = await addToCart(
+        product.id,
+        qty,
+        variant ?? undefined,
+        suppsPourLeServeur.length ? suppsPourLeServeur : undefined,
+      );
       if (res.error) setCartError(res.error);
       else if (res.pendingValidation)
         // Commande déjà confirmée : l'ajout doit être validé par le serveur.
@@ -282,7 +313,10 @@ export default function ProductDetails({
           {/* barre du haut : retour (gauche) + favori (droite), flottants */}
           <div style={{ position: "absolute", top: 0, left: 0, right: 0, display: "flex", alignItems: "center", justifyContent: "space-between", padding: "max(env(safe-area-inset-top, 0px), 14px) 20px 0" }}>
             <button
-              onClick={() => router.back()}
+              // Repli sur le menu quand il n'y a rien derrière : la fiche est
+              // souvent le PREMIER écran ouvert (QR d'un plat, lien partagé),
+              // et `router.back()` seul n'y menait nulle part.
+              onClick={goBack}
               style={{ width: 44, height: 44, borderRadius: 15, background: "#fff", display: "flex", alignItems: "center", justifyContent: "center", boxShadow: "0 6px 16px rgba(0,0,0,.14)" }}
               aria-label="Retour"
             >
@@ -296,17 +330,11 @@ export default function ProductDetails({
             />
           </div>
 
-          {/* Bouton lecture : seulement sur une VIDÉO, et il ouvre CE média —
-              posé sur une photo, il promettait une lecture qui n'arrivait pas. */}
-          {media[heroActive]?.type === "video" && (
-            <button
-              onClick={() => openGallery(heroActive)}
-              aria-label="Lire la vidéo en plein écran"
-              style={{ position: "absolute", top: "50%", left: "50%", transform: "translate(-50%,-50%)", width: 66, height: 66, borderRadius: "50%", background: "rgba(255,255,255,.9)", display: "flex", alignItems: "center", justifyContent: "center", boxShadow: "0 10px 30px rgba(0,0,0,.3)", paddingLeft: 4, pointerEvents: "none" }}
-            >
-              <Icon name="play" size={26} color={colors.brand} />
-            </button>
-          )}
+          {/* Pas de bouton « lecture » : la vidéo démarre TOUTE SEULE (cf.
+              heroVideoRefs plus haut). Un triangle posé sur une image qui joue
+              déjà annonce une action qui n'a pas lieu d'être — il masquait le
+              plat au centre du cadre, et son `pointerEvents: none` le rendait
+              même intouchable. Le média se voit, c'est suffisant. */}
 
           {/* Pastilles + compteur : sans repère visible, rien n'indique qu'il y
               a d'autres médias à droite. */}
@@ -356,9 +384,18 @@ export default function ProductDetails({
           <div style={{ position: "relative", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, padding: "0 24px" }}>
             <div>
               <div style={{ font: "600 11px var(--font)", letterSpacing: ".08em", color: colors.inkMute }}>PRIX</div>
-              <div style={{ marginTop: 3, color: colors.brand }}>
-                <span style={{ font: "800 28px var(--font)" }}>{price(product.price).replace(" DT", "")}</span>
-                <span style={{ font: "600 14px var(--font)", marginLeft: 4 }}>DT</span>
+              <div style={{ marginTop: 3, color: colors.brand, display: "flex", alignItems: "baseline", gap: 8, flexWrap: "wrap" }}>
+                <span style={{ font: "800 28px var(--font)" }}>
+                  {price(product.promoPrice ?? product.price).replace(" DT", "")}
+                </span>
+                <span style={{ font: "600 14px var(--font)", marginLeft: -4 }}>DT</span>
+                {/* Prix normal barré : c'est ce qui transforme un chiffre en
+                    offre aux yeux du convive. */}
+                {product.promoPrice !== undefined && (
+                  <span style={{ font: "600 14px var(--font)", color: colors.inkMute, textDecoration: "line-through" }}>
+                    {price(product.price)}
+                  </span>
+                )}
               </div>
             </div>
 
@@ -393,7 +430,9 @@ export default function ProductDetails({
               <span style={{ width: 22, height: 4, borderRadius: 2, background: pull > PULL_OPEN ? "#fff" : colors.brand, transition: "background .15s" }} />
             </button>
 
-            <QtyStepper initial={1} onChange={setQty} />
+            {/* Le compteur ne sert qu'à l'ajout : sans panier, choisir « 3 »
+                ne mènerait nulle part. */}
+            {!menuOnly && <QtyStepper initial={1} onChange={setQty} />}
           </div>
 
           <div style={{ height: 1, background: colors.line, margin: "20px 24px 0" }} />
@@ -443,7 +482,7 @@ export default function ProductDetails({
                         background: on ? "#FFF1EA" : "#fff",
                         color: on ? colors.brand : colors.ink,
                         font: `${on ? 700 : 600} 13px var(--font)`,
-                        boxShadow: on ? "0 6px 14px color-mix(in srgb, var(--brand, #F4682E) 20%, transparent)" : "0 3px 8px rgba(0,0,0,.04)",
+                        boxShadow: on ? "0 6px 14px rgba(23,19,28,.12)" : "0 3px 8px rgba(0,0,0,.04)",
                       }}
                     >
                       {on ? "✓ " : ""}{v}
@@ -461,39 +500,92 @@ export default function ProductDetails({
             <div style={{ padding: "18px 24px 0" }}>
               <div style={{ font: "700 16px var(--font)", color: colors.ink, marginBottom: 4 }}>Suppléments</div>
               <div style={{ font: "500 12px var(--font)", color: colors.inkMute, marginBottom: 12 }}>
-                {supps.length
-                  ? `${supps.length} choisi${supps.length > 1 ? "s" : ""}${suppsTotal > 0 ? ` · +${price(suppsTotal)}` : ""}`
+                {suppsCount
+                  ? `${suppsCount} choisi${suppsCount > 1 ? "s" : ""}${suppsTotal > 0 ? ` · +${price(suppsTotal)}` : ""}`
                   : "Optionnels — ajoutez ce qui vous fait envie"}
               </div>
               <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
                 {supplements.map((o) => {
-                  const on = supps.includes(o.name);
+                  const n = supps[o.name] ?? 0;
+                  const on = n > 0;
+
+                  // Pas encore choisi : une pastille simple, un seul geste.
+                  if (!on)
+                    return (
+                      <button
+                        key={o.name}
+                        type="button"
+                        onClick={() => changeSupp(o.name, 1)}
+                        style={{
+                          display: "inline-flex",
+                          alignItems: "center",
+                          gap: 7,
+                          padding: "10px 14px",
+                          minHeight: 42,
+                          borderRadius: 21,
+                          border: "1.5px solid #EDEAE6",
+                          background: "#fff",
+                          color: colors.ink,
+                          font: "600 13px var(--font)",
+                          boxShadow: "0 3px 8px rgba(0,0,0,.04)",
+                        }}
+                      >
+                        + {o.name}
+                        <span style={{ font: "600 11.5px var(--font)", color: colors.inkMute }}>
+                          {o.price > 0 ? `+${price(o.price)}` : "Offert"}
+                        </span>
+                      </button>
+                    );
+
+                  // Choisi : la pastille devient un compteur. Le « − » porte
+                  // une corbeille à 1 — retirer le supplément et descendre à
+                  // zéro sont le même geste, autant le dire.
                   return (
-                    <button
+                    <div
                       key={o.name}
-                      type="button"
-                      onClick={() =>
-                        setSupps((prev) => (on ? prev.filter((n) => n !== o.name) : [...prev, o.name]))
-                      }
                       style={{
                         display: "inline-flex",
                         alignItems: "center",
-                        gap: 7,
-                        padding: "10px 14px",
+                        gap: 4,
+                        padding: "4px 6px 4px 12px",
                         minHeight: 42,
                         borderRadius: 21,
-                        border: `1.5px solid ${on ? colors.brand : "#EDEAE6"}`,
-                        background: on ? "#FFF1EA" : "#fff",
-                        color: on ? colors.brand : colors.ink,
-                        font: `${on ? 700 : 600} 13px var(--font)`,
-                        boxShadow: on ? "0 6px 14px color-mix(in srgb, var(--brand, #F4682E) 20%, transparent)" : "0 3px 8px rgba(0,0,0,.04)",
+                        border: `1.5px solid ${colors.brand}`,
+                        background: "#FFF1EA",
+                        color: colors.brand,
+                        font: "700 13px var(--font)",
+                        boxShadow: "0 6px 14px rgba(23,19,28,.12)",
                       }}
                     >
-                      {on ? "✓ " : "+ "}{o.name}
-                      <span style={{ font: "600 11.5px var(--font)", color: on ? colors.brand : colors.inkMute }}>
-                        {o.price > 0 ? `+${price(o.price)}` : "Offert"}
+                      {o.name}
+                      <span style={{ font: "600 11.5px var(--font)", marginRight: 2 }}>
+                        {o.price > 0 ? `+${price(o.price * n)}` : "Offert"}
                       </span>
-                    </button>
+                      <button
+                        type="button"
+                        onClick={() => changeSupp(o.name, -1)}
+                        aria-label={n === 1 ? `Retirer ${o.name}` : `Un ${o.name} de moins`}
+                        style={{ width: 32, height: 32, borderRadius: 11, background: "#fff", color: colors.brand, font: "700 16px var(--font)", lineHeight: 0, display: "flex", alignItems: "center", justifyContent: "center" }}
+                      >
+                        {n === 1 ? (
+                          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                            <path d="M3 6h18M8 6V4a1 1 0 011-1h6a1 1 0 011 1v2M6 6l1 15a1 1 0 001 1h8a1 1 0 001-1l1-15" />
+                          </svg>
+                        ) : (
+                          "−"
+                        )}
+                      </button>
+                      <span style={{ minWidth: 18, textAlign: "center", font: "800 14px var(--font)" }}>{n}</span>
+                      <button
+                        type="button"
+                        onClick={() => changeSupp(o.name, 1)}
+                        disabled={n >= SUPP_MAX}
+                        aria-label={`Un ${o.name} de plus`}
+                        style={{ width: 32, height: 32, borderRadius: 11, background: n >= SUPP_MAX ? "#EFE7E2" : colors.brand, color: "#fff", font: "700 16px var(--font)", lineHeight: 0, display: "flex", alignItems: "center", justifyContent: "center" }}
+                      >
+                        +
+                      </button>
+                    </div>
                   );
                 })}
               </div>
@@ -609,7 +701,10 @@ export default function ProductDetails({
         </div>
       </div>
 
-      {/* Barre d'action épinglée : toujours visible au-dessus du contenu qui défile dessous. */}
+      {/* Barre d'action épinglée : toujours visible au-dessus du contenu qui
+          défile dessous. Absente en carte seule — deux boutons inertes en bas
+          d'écran se lisent comme une panne, pas comme un choix. */}
+      {!menuOnly && (
       <div
         style={{
           position: "absolute",
@@ -624,26 +719,21 @@ export default function ProductDetails({
           boxShadow: "0 -8px 24px rgba(23,19,28,.08)",
         }}
       >
-        {/* Deux actions côte à côte : ajouter (plein) et voir le panier
-            (contour orange) — le client enchaîne les plats sans détour. */}
-        <div style={{ display: "flex", gap: 10 }}>
+        {/* « Ajouter » prend la largeur, le panier tient à sa droite — le même
+            bouton rond que sur les autres écrans, sa pastille comprise, mais
+            posé dans la barre plutôt que flottant au-dessus d'elle. */}
+        <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
           <button
             onClick={handleAddToCart}
             disabled={adding}
-            style={{ flex: 1, minWidth: 0, height: 58, borderRadius: 30, border: "none", background: colors.brand, color: "#fff", font: "700 14px var(--font)", display: "flex", alignItems: "center", justifyContent: "center", gap: 7, boxShadow: "0 12px 26px color-mix(in srgb, var(--brand, #F4682E) 35%, transparent)", opacity: adding || needsVariant ? 0.6 : 1 }}
+            style={{ flex: 1, minWidth: 0, height: 58, borderRadius: 30, border: "none", background: colors.brand, color: "#fff", font: "700 15px var(--font)", display: "flex", alignItems: "center", justifyContent: "center", gap: 8, boxShadow: "0 12px 26px rgba(23,19,28,.12)", opacity: adding || needsVariant ? 0.6 : 1 }}
           >
             {adding ? "Ajout…" : needsVariant ? "Choisissez un type" : "Ajouter au panier"}
           </button>
-          <button
-            onClick={() => router.push("/panier")}
-            aria-label="Voir le panier"
-            style={{ flex: 1, minWidth: 0, height: 58, borderRadius: 30, border: `2px solid ${colors.brand}`, background: "#fff", color: colors.brand, font: "700 14px var(--font)", display: "flex", alignItems: "center", justifyContent: "center", gap: 7 }}
-          >
-            <Icon name="cart" size={18} color={colors.brand} strokeWidth={2} />
-            Voir le panier
-          </button>
+          <CartFab inline />
         </div>
       </div>
+      )}
 
       {cartError && (
         <div

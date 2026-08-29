@@ -14,13 +14,28 @@ import {
  * Aucune installation ni compte requis : c'est l'entrée normale de l'App
  * Client. Un jeton inconnu (QR périmé après régénération) renvoie vers
  * l'accueil avec un indicateur d'erreur plutôt qu'une page 404.
+ *
+ * `?next=/produit/<slug>` change la destination APRÈS la pose des cookies :
+ * c'est ce qui permet à un QR collé sur une vitrine ou un flyer d'ouvrir
+ * directement la fiche d'un plat, contexte du restaurant déjà en place.
+ *
+ * DESTINATION STRICTEMENT INTERNE : on n'accepte qu'un chemin commençant par
+ * `/`, jamais `//` ni `/\`. Sans ce filtre, `?next=//exemple.tn` ferait de ce
+ * QR une redirection ouverte vers un site tiers — une jolie machine à
+ * hameçonnage, signée par notre domaine.
  */
+function destinationSure(brut: string | null): string | null {
+  if (!brut || !brut.startsWith("/")) return null;
+  if (brut.startsWith("//") || brut.startsWith("/\\")) return null;
+  return brut;
+}
 export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ token: string }> },
 ) {
   const { token } = await params;
-  const { origin } = new URL(request.url);
+  const { origin, searchParams } = new URL(request.url);
+  const suite = destinationSure(searchParams.get("next"));
 
   const supabase = await createClient();
   const { data: table } = await supabase
@@ -39,7 +54,7 @@ export async function GET(
     return NextResponse.redirect(`${origin}/bienvenue?qr=inconnu`);
   }
 
-  const response = NextResponse.redirect(`${origin}/bienvenue`);
+  const response = NextResponse.redirect(`${origin}${suite ?? "/bienvenue"}`);
   const options = {
     path: "/",
     maxAge: SCAN_COOKIE_MAX_AGE,

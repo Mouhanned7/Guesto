@@ -16,6 +16,16 @@ import 'package:flutter/services.dart';
 /// les trois derniers restent des jingles courts (WAV). Le volume suit le média
 /// du téléphone. Chaque lecture est best-effort : un souci audio ne doit jamais
 /// casser le fil des commandes — on retombe alors sur le bip système.
+///
+/// ⚠️ CECI NE JOUE QUE L'APPLICATION OUVERTE. Téléphone en poche ou app fermée,
+/// c'est Android qui affiche la notification, et le son vient alors du CANAL —
+/// déclaré côté natif dans `android/app/src/main/kotlin/tn/guesto/serveur/
+/// GuestoApplication.kt`, avec les mêmes fichiers recopiés dans
+/// `android/app/src/main/res/raw/`. Le canal est choisi par l'Edge Function
+/// `supabase/functions/push-notification/index.ts`, qui recopie la table de
+/// correspondance de [NotificationSounds.forNotification]. **Les trois doivent
+/// rester alignés**, sinon un même événement sonne différemment selon que
+/// l'application est ouverte ou non.
 enum NotifSound {
   nouvelleCommande('sounds/commande_a_confirmer.mp3'),
   pret('sounds/pret.mp3'),

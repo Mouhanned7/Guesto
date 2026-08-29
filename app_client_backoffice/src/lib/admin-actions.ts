@@ -3,7 +3,7 @@
 import { revalidatePath, updateTag } from "next/cache";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { getOwner, getOwnerScope } from "@/data/admin";
+import { getOwner, getOwnerScope, getOrderWorkflowFor, readyToCash, STAGE_ORDER } from "@/data/admin";
 import { menuTag } from "@/data/categories";
 import { restaurantTag } from "@/data/restaurant";
 import { REMOTE_TABLE_LABEL } from "@/lib/qr-config";
@@ -30,6 +30,26 @@ const slugify = (s: string) =>
 // Commandes — avancement du cycle de vie + encaissement espèces
 // ---------------------------------------------------------------------------
 
+/**
+ * Réponse de la DIRECTION à un client, dans son fil ouvert depuis le profil
+ * du restaurant. La RLS fait l'arbitrage (`is_owner_of` sur chat_threads) :
+ * on ne peut écrire que dans un fil de son propre restaurant.
+ */
+export async function replyToClient(formData: FormData): Promise<void> {
+  const threadId = String(formData.get("threadId") ?? "");
+  const body = String(formData.get("body") ?? "").trim();
+  if (!threadId || !body) return;
+
+  const supabase = await createClient();
+  const owner = await getOwnerScope();
+  const { error } = await supabase
+    .from("chat_messages")
+    .insert({ thread_id: threadId, sender_id: owner.userId, body: body.slice(0, 2000) });
+  if (error) throw new Error(`Envoi impossible : ${error.message}`);
+
+  revalidatePath("/admin/messages");
+}
+
 /** confirmed → preparing → served. Le trigger SQL rejette tout saut d'étape. */
 export async function advanceOrder(formData: FormData): Promise<void> {
   const id = String(formData.get("id") ?? "");
@@ -42,13 +62,34 @@ export async function advanceOrder(formData: FormData): Promise<void> {
   // 400-700 ms par clic, pour une information dont la RLS n'a pas besoin —
   // les policies owner filtrent déjà sur owner_id = auth.uid().
   // `select("id")` sert de contrôle : 0 ligne = commande hors périmètre.
-  const { data: updated, error } = await supabase
+  const { data: current, error: readError } = await supabase
     .from("orders")
-    .update({ status: next })
+    .select("id, status")
     .eq("id", id)
-    .select("id")
     .maybeSingle();
-  if (error) throw new Error(`Changement de statut impossible : ${error.message}`);
+  if (readError) throw new Error(`Changement de statut impossible : ${readError.message}`);
+  if (!current) throw new Error("Commande introuvable pour ce restaurant.");
+
+  // Le bouton vise l'étape suivante VISIBLE ; les étapes retirées sont
+  // franchies ici, une par une. Le trigger `enforce_order_transition` refuse
+  // tout saut, et chaque horodatage (`preparing_at`, `served_at`) reste
+  // renseigné — les temps moyens du dashboard restent comparables d'un
+  // restaurant à l'autre.
+  const from = STAGE_ORDER.indexOf(current.status as (typeof STAGE_ORDER)[number]);
+  const to = STAGE_ORDER.indexOf(next as (typeof STAGE_ORDER)[number]);
+  if (from < 0 || to <= from) return; // déjà passée, ou transition illégale
+
+  let updated: { id: string } | null = null;
+  for (const etape of STAGE_ORDER.slice(from + 1, to + 1)) {
+    const { data, error } = await supabase
+      .from("orders")
+      .update({ status: etape })
+      .eq("id", id)
+      .select("id")
+      .maybeSingle();
+    if (error) throw new Error(`Changement de statut impossible : ${error.message}`);
+    updated = data;
+  }
   if (!updated) throw new Error("Commande introuvable pour ce restaurant.");
 
   revalidatePath("/admin/tables");
@@ -97,8 +138,27 @@ export async function settleCashOrder(formData: FormData): Promise<void> {
     .eq("id", id)
     .maybeSingle();
   if (!order) throw new Error("Commande introuvable.");
-  if (order.status !== "served")
-    throw new Error("Seule une commande prête peut être encaissée.");
+
+  if (order.status !== "served") {
+    // Restaurant dont les étapes intermédiaires ont été retirées : on les
+    // franchit ici, à l'encaissement. Le cycle en base reste complet —
+    // `enforce_order_transition` refuse les sauts, et les horodatages
+    // (`preparing_at`, `served_at`) restent renseignés, donc les temps moyens
+    // du dashboard restent comparables d'un restaurant à l'autre.
+    const workflow = await getOrderWorkflowFor(order.restaurant_id as string);
+    if (!readyToCash(order.status as string, workflow))
+      throw new Error("Cette commande n'est pas encore prête à être encaissée.");
+
+    const from = STAGE_ORDER.indexOf(order.status as (typeof STAGE_ORDER)[number]);
+    for (const etape of STAGE_ORDER.slice(from + 1, STAGE_ORDER.indexOf("served") + 1)) {
+      const { error: stepError } = await supabase
+        .from("orders")
+        .update({ status: etape })
+        .eq("id", id);
+      if (stepError)
+        throw new Error(`Clôture de la commande impossible : ${stepError.message}`);
+    }
+  }
 
   const paid = ((order.payments ?? []) as { amount: number | string; state: string }[])
     .filter((p) => p.state === "succeeded")
@@ -363,21 +423,27 @@ export async function updateCategory(_prev: ActionState, formData: FormData): Pr
 }
 
 /**
- * Réordonne une catégorie d'un cran (`direction` = "up" | "down").
+ * Enregistre l'ORDRE COMPLET des catégories, tel que l'owner vient de le poser
+ * en les faisant glisser.
  *
- * C'est l'ordre du menu vu par le client : mettre les entrées avant les
- * desserts change ce qu'il commande.
+ * Elle remplace l'ancien « un cran par clic » : réordonner une carte de vingt
+ * catégories demandait autant d'allers-retours que de crans à franchir, chacun
+ * avec son rechargement. Ici, un seul appel — le geste est déjà terminé à
+ * l'écran quand la requête part.
  *
- * Toute la liste est renumérotée 0..n-1 après permutation, plutôt que
- * d'échanger les deux `sort_order` concernés. Les valeurs héritées d'un import
- * ou d'un seed sont souvent espacées (1, 5, 9) voire nulles ou en double : un
- * simple échange produirait alors deux catégories au même rang, donc un ordre
- * indéterminé côté client. La renumérotation répare la liste au passage.
+ * On n'écrit QUE les lignes dont le rang change : sur une carte de trente-cinq
+ * catégories, déplacer la dernière d'un cran n'en touche que deux.
+ *
+ * Les identifiants inconnus sont ignorés et les manquants conservent leur
+ * place : une liste envoyée depuis un onglet resté ouvert pendant qu'une
+ * catégorie était créée ailleurs ne peut pas en faire disparaître une.
  */
-export async function moveCategory(formData: FormData): Promise<void> {
-  const id = String(formData.get("id") ?? "");
-  const direction = String(formData.get("direction") ?? "");
-  if (!id || (direction !== "up" && direction !== "down")) return;
+export async function reorderCategories(formData: FormData): Promise<void> {
+  const voulu = String(formData.get("ids") ?? "")
+    .split(",")
+    .map((v) => v.trim())
+    .filter(Boolean);
+  if (voulu.length < 2) return;
 
   const supabase = await createClient();
   const owner = await getOwnerScope();
@@ -386,24 +452,33 @@ export async function moveCategory(formData: FormData): Promise<void> {
     .from("categories")
     .select("id, sort_order")
     .eq("restaurant_id", owner.restaurantId)
-    .order("sort_order")
     // Départage stable des ex æquo : sans ce second critère, l'ordre lu
-    // pourrait changer d'un appel à l'autre et le déplacement « sauter ».
+    // pourrait changer d'un appel à l'autre.
+    .order("sort_order")
     .order("id");
-  const list = ((rows ?? []) as { id: string }[]).map((c) => c.id);
 
-  const index = list.indexOf(id);
-  const target = index + (direction === "up" ? -1 : 1);
-  if (index < 0 || target < 0 || target >= list.length) return; // déjà au bout
+  const actuel = (rows ?? []) as { id: string; sort_order: number | null }[];
+  const connus = new Set(actuel.map((c) => c.id));
 
-  [list[index], list[target]] = [list[target], list[index]];
+  // L'ordre voulu d'abord, puis ce que l'appelant ne connaissait pas — à la
+  // fin, dans leur ordre actuel.
+  const ordonne = [
+    ...voulu.filter((id) => connus.has(id)),
+    ...actuel.map((c) => c.id).filter((id) => !voulu.includes(id)),
+  ];
+
+  const rangActuel = new Map(actuel.map((c) => [c.id, c.sort_order ?? 0]));
+  const aEcrire = ordonne
+    .map((id, rang) => ({ id, rang }))
+    .filter(({ id, rang }) => rangActuel.get(id) !== rang);
+  if (aEcrire.length === 0) return;
 
   await Promise.all(
-    list.map((catId, rank) =>
+    aEcrire.map(({ id, rang }) =>
       supabase
         .from("categories")
-        .update({ sort_order: rank })
-        .eq("id", catId)
+        .update({ sort_order: rang })
+        .eq("id", id)
         .eq("restaurant_id", owner.restaurantId),
     ),
   );
@@ -431,6 +506,37 @@ export async function deleteCategory(formData: FormData): Promise<void> {
   // modification du menu doit révoquer le tag pour être visible immédiatement.
   updateTag(menuTag(owner.restaurantId));
   redirect("/admin/menu");
+}
+
+/**
+ * Met une catégorie en sommeil, ou la réveille.
+ *
+ * Une catégorie inactive DISPARAÎT du menu du convive — avec ses produits — mais
+ * rien n'est supprimé : la carte d'été se range en octobre et revient en juin,
+ * sans retoucher les 30 fiches produits une par une.
+ *
+ * Côté back-office elle reste visible, grisée : c'est le seul endroit d'où on
+ * peut la faire revenir.
+ */
+export async function toggleCategoryActive(formData: FormData): Promise<void> {
+  const id = String(formData.get("id") ?? "");
+  const active = String(formData.get("active") ?? "") === "true";
+  if (!id) return;
+
+  const supabase = await createClient();
+  const { data: updated, error } = await supabase
+    .from("categories")
+    .update({ is_active: active })
+    .eq("id", id)
+    .select("restaurant_id")
+    .maybeSingle();
+  if (error) throw new Error(`Modification impossible : ${error.message}`);
+  if (!updated) throw new Error("Catégorie introuvable pour ce restaurant.");
+
+  revalidatePath("/admin/menu");
+  // Le menu du client est servi depuis le cache de données Next : sans cette
+  // révocation, la catégorie resterait visible jusqu'à 5 minutes.
+  updateTag(menuTag(updated.restaurant_id as string));
 }
 
 const PHOTO_MAX = 5 * 1024 * 1024; // 5 Mo
@@ -490,6 +596,122 @@ const isUndefinedColumn = (e: { code?: string; message?: string } | null): boole
     e.code === "PGRST204" ||
     /column .* does not exist/i.test(e.message ?? "") ||
     /could not find the .* column/i.test(e.message ?? ""));
+
+export type SupplementBulkState = { error?: string; ok?: string };
+
+/**
+ * Propage des suppléments à TOUS les produits d'une catégorie.
+ *
+ * « Sauce harissa · 1,000 » vaut pour les douze pizzas de la carte : le poser
+ * douze fois à la main, c'est douze occasions d'écrire un prix différent — et
+ * c'est le genre de tâche qu'un restaurateur ne fait jamais deux fois avant
+ * d'abandonner la fonctionnalité.
+ *
+ * FUSION, jamais remplacement : les suppléments déjà posés sur un plat sont
+ * conservés ; un supplément de même nom (à la casse et aux espaces près) voit
+ * seulement son PRIX aligné. Un plat qui a déjà « Nutella » à 1,500 passe donc
+ * au nouveau tarif au lieu de se retrouver avec deux lignes Nutella.
+ *
+ * Écritures en PARALLÈLE : une catégorie de vingt plats, ce sont vingt
+ * aller-retours de 150 ms — trois secondes en série, deux cents millisecondes
+ * ensemble.
+ */
+export async function applySupplementsToCategory(
+  categoryId: string,
+  supplements: { name: string; price: number }[],
+): Promise<SupplementBulkState> {
+  const propres = supplements
+    .map((s) => ({ name: s.name.trim(), price: Number(s.price) || 0 }))
+    .filter((s) => s.name);
+  if (!categoryId) return { error: "Choisissez d'abord une catégorie." };
+  if (!propres.length) return { error: "Aucun supplément à appliquer." };
+
+  const supabase = await createClient();
+
+  // La catégorie donne le restaurant — nécessaire pour révoquer le bon cache.
+  // La RLS fait le reste : un owner ne voit que ses propres catégories.
+  const { data: categorie } = await supabase
+    .from("categories")
+    .select("id, name, restaurant_id")
+    .eq("id", categoryId)
+    .maybeSingle();
+  if (!categorie) return { error: "Catégorie introuvable." };
+
+  const { data: produits, error } = await supabase
+    .from("products")
+    .select("id, supplements")
+    .eq("category_id", categoryId);
+
+  if (error) {
+    // 42703 : la colonne n'existe pas — patch supabase/product-supplements.sql
+    // pas encore joué. On le dit, plutôt que d'échouer sans raison lisible.
+    if (error.code === "42703")
+      return {
+        error:
+          "Les suppléments ne sont pas encore activés en base " +
+          "(patch product-supplements.sql à exécuter).",
+      };
+    return { error: error.message };
+  }
+
+  const lignes = (produits ?? []) as {
+    id: string;
+    supplements: { name: string; price: number }[] | null;
+  }[];
+  if (!lignes.length) return { error: "Cette catégorie ne contient aucun produit." };
+
+  const cle = (n: string) => n.trim().toLowerCase();
+
+  const resultats = await Promise.all(
+    lignes.map(async (p) => {
+      const existants = (p.supplements ?? []).filter(
+        (s) => s && typeof s.name === "string" && s.name.trim(),
+      );
+      const parCle = new Map(existants.map((s) => [cle(s.name), s]));
+      let change = false;
+
+      for (const s of propres) {
+        const deja = parCle.get(cle(s.name));
+        if (!deja) {
+          parCle.set(cle(s.name), s);
+          change = true;
+        } else if (Number(deja.price) !== s.price) {
+          parCle.set(cle(s.name), { name: deja.name, price: s.price });
+          change = true;
+        }
+      }
+
+      // Rien à écrire : ce plat avait déjà exactement ces suppléments.
+      if (!change) return "inchange" as const;
+
+      const { error: err } = await supabase
+        .from("products")
+        .update({ supplements: [...parCle.values()] })
+        .eq("id", p.id);
+      return err ? ("echec" as const) : ("modifie" as const);
+    }),
+  );
+
+  const modifies = resultats.filter((r) => r === "modifie").length;
+  const echecs = resultats.filter((r) => r === "echec").length;
+
+  updateTag(menuTag(categorie.restaurant_id as string));
+  revalidatePath("/admin/menu");
+
+  if (echecs && !modifies) return { error: "Aucun plat n'a pu être mis à jour." };
+
+  const quoi =
+    propres.length === 1
+      ? `« ${propres[0].name} »`
+      : `${propres.length} suppléments`;
+  const ou = `« ${categorie.name as string} »`;
+  return {
+    ok: modifies
+      ? `${quoi} appliqué${propres.length > 1 ? "s" : ""} à ${modifies} plat${modifies > 1 ? "s" : ""} de ${ou}.` +
+        (echecs ? ` ${echecs} refusé${echecs > 1 ? "s" : ""}.` : "")
+      : `Tous les plats de ${ou} avaient déjà ${quoi}.`,
+  };
+}
 
 /**
  * Création / mise à jour d'un produit. Règle métier (CLAUDE.md) : un produit ne
@@ -551,7 +773,13 @@ export async function saveProduct(_prev: ActionState, formData: FormData): Promi
     return { error: "Le prix promo doit être inférieur au prix normal." };
   // Un prix promo sans badge → badge « -X% » automatique : le produit apparaît
   // aussitôt dans « À la une » / la page Offres de l'app client.
-  if (promoPrice !== null && !badge)
+  //
+  // Un badge « -27% » DÉJÀ POSÉ est recalculé quand on change le prix d'offre :
+  // il a été généré ici, pas écrit par l'owner, et laisser l'ancien
+  // pourcentage à côté du nouveau prix afficherait une remise fausse en salle.
+  // Un badge rédigé à la main (« Menu du jour ») n'est jamais touché.
+  const badgeAutomatique = /^-\d+\s*%$/.test(badge ?? "");
+  if (promoPrice !== null && (!badge || badgeAutomatique))
     badge = `-${Math.round((1 - promoPrice / price) * 100)}%`;
 
   const supabase = await createClient();
@@ -643,59 +871,187 @@ export async function saveProduct(_prev: ActionState, formData: FormData): Promi
 }
 
 /**
- * Choisit LE produit promo « À la une » PAR DÉFAUT de l'app client (étoile sur
- * la page Menu, produits en offre uniquement). Exclusif : étoiler un produit
- * dé-étoile automatiquement l'ancien — l'index unique du patch
- * supabase/offre-a-la-une.sql le garantit aussi en base.
+ * Pourquoi ces actions n'appellent PLUS `getOwnerScope()`.
+ *
+ * Il coûtait DEUX allers-retours séquentiels avant même de commencer :
+ * `auth.getUser()` interroge le serveur Auth par le réseau, puis un `select`
+ * cherche le restaurant. Depuis une salle, à 250-400 ms l'aller-retour, un
+ * simple interrupteur coûtait près d'une seconde — le temps qu'il faut pour
+ * appuyer une seconde fois.
+ *
+ * Rien n'est perdu côté sécurité : la RLS EST l'arbitre. Les policies
+ * « products : owner gère » et « categories : owner gère » filtrent sur
+ * `is_owner_of(restaurant_id)` — un owner ne peut toucher que ses lignes,
+ * que l'application le redemande ou non. Le `.eq("restaurant_id", …)` qu'on
+ * retire était une ceinture par-dessus des bretelles.
+ *
+ * Ce que la ligne mise à jour nous rend en prime : son `restaurant_id`, dont
+ * on a besoin pour révoquer le cache du menu. Zéro ligne renvoyée = la
+ * commande n'appartient pas à cet owner, et on le dit.
  */
-export async function setFeaturedProduct(formData: FormData): Promise<void> {
-  const id = String(formData.get("id") ?? "");
-  const featured = String(formData.get("featured") ?? "") === "true";
-  if (!id) return;
-
-  const supabase = await createClient();
-  const owner = await getOwnerScope();
-
-  const { error: clearError } = await supabase
-    .from("products")
-    .update({ featured: false })
-    .eq("restaurant_id", owner.restaurantId)
-    .eq("featured", true);
-  if (isUndefinedColumn(clearError))
-    throw new Error(
-      "Sélection « À la une » indisponible : exécutez le patch SQL supabase/offre-a-la-une.sql dans Supabase, puis réessayez.",
-    );
-  if (clearError) throw new Error(`Sélection impossible : ${clearError.message}`);
-
-  if (featured) {
-    const { error } = await supabase
-      .from("products")
-      .update({ featured: true })
-      .eq("id", id)
-      .eq("restaurant_id", owner.restaurantId);
-    if (error) throw new Error(`Sélection impossible : ${error.message}`);
-  }
-
-  revalidatePath("/admin/menu");
-  updateTag(menuTag(owner.restaurantId));
-}
-
 export async function toggleProductAvailability(formData: FormData): Promise<void> {
   const id = String(formData.get("id") ?? "");
   const available = String(formData.get("available") ?? "") === "true";
   if (!id) return;
 
   const supabase = await createClient();
-  const owner = await getOwnerScope();
-  await supabase
+  const { data: updated, error } = await supabase
     .from("products")
     .update({ is_available: available })
     .eq("id", id)
-    .eq("restaurant_id", owner.restaurantId);
+    .select("restaurant_id")
+    .maybeSingle();
+  if (error) throw new Error(`Modification impossible : ${error.message}`);
+  if (!updated) throw new Error("Produit introuvable pour ce restaurant.");
 
   revalidatePath("/admin/menu");
-  // L'app client sert les catégories depuis le cache de données Next → toute
-  // modification du menu doit révoquer le tag pour être visible immédiatement.
+  // L'app client sert le menu depuis le cache de données Next → toute
+  // modification doit révoquer le tag pour être visible immédiatement.
+  updateTag(menuTag(updated.restaurant_id as string));
+}
+
+/**
+ * Fait entrer un produit dans les « Offres », ou l'en retire — d'un seul appui
+ * depuis la carte du menu.
+ *
+ * Ce qui définit une offre est INCHANGÉ : un prix promo, ou un badge. Entrer
+ * dans les offres pose donc le badge « Offre » et ne touche PAS au prix — le
+ * back-office reste seul juge d'une remise, et un appui malheureux ne peut pas
+ * brader un plat. Pour afficher un prix barré, ouvrez la fiche et renseignez le
+ * prix promo.
+ *
+ * En sortir efface le badge ET le prix promo (sinon le produit resterait une
+ * offre) : le plat revient à son prix normal. Il perd aussi, le cas échéant,
+ * son statut « À la une », qui n'a de sens que pour une offre.
+ */
+export async function toggleProductOffer(formData: FormData): Promise<void> {
+  const id = String(formData.get("id") ?? "");
+  const offer = String(formData.get("offer") ?? "") === "true";
+  if (!id) return;
+
+  const supabase = await createClient();
+
+  const patch: Record<string, unknown> = offer
+    ? { badge: "Offre" }
+    : { badge: null, promo_price: null };
+
+  const { data: updated, error } = await supabase
+    .from("products")
+    .update(patch)
+    .eq("id", id)
+    .select("restaurant_id")
+    .maybeSingle();
+  if (error) throw new Error(`Modification impossible : ${error.message}`);
+  if (!updated) throw new Error("Produit introuvable pour ce restaurant.");
+  const restaurantId = updated.restaurant_id as string;
+
+  // Sortie des offres : le rang est libéré, sinon le produit reviendrait à sa
+  // place d'avant s'il était remis en offre plus tard. Best-effort (colonne
+  // ajoutée par supabase/offres-ordre.sql). Une NOUVELLE offre reste sans rang
+  // et se range donc en fin de liste — à l'owner de la remonter s'il le veut.
+  {
+    const { error: rankError } = await supabase
+      .from("products")
+      .update({ offer_rank: null })
+      .eq("id", id);
+    if (rankError && !isUndefinedColumn(rankError))
+      throw new Error(`Modification impossible : ${rankError.message}`);
+  }
+
+  // « À la une » ne survit pas à la sortie des offres. Best-effort : la colonne
+  // n'existe que si supabase/offre-a-la-une.sql a été joué.
+  if (!offer) {
+    const { error: featError } = await supabase
+      .from("products")
+      .update({ featured: false })
+      .eq("id", id);
+    if (featError && !isUndefinedColumn(featError))
+      throw new Error(`Modification impossible : ${featError.message}`);
+  }
+
+  revalidatePath("/admin/menu");
+  updateTag(menuTag(restaurantId));
+}
+
+/**
+ * Enregistre l'ORDRE COMPLET des offres, tel que l'owner vient de le poser en
+ * faisant glisser les cartes.
+ *
+ * Le RANG 0 est la promo que le convive voit sur l'accueil de l'app client.
+ * `featured` suit toujours ce rang : les deux notions restent une seule et même
+ * chose, il n'y a pas deux réglages qui peuvent se contredire.
+ *
+ * Comme pour les catégories, on n'écrit QUE les lignes dont le rang change, et
+ * l'ensemble ordonné est exactement celui affiché (badge ou prix promo, produit
+ * inactif compris) : sans cela un produit retiré du menu créerait un trou.
+ */
+export async function reorderOffers(formData: FormData): Promise<void> {
+  const voulu = String(formData.get("ids") ?? "")
+    .split(",")
+    .map((v) => v.trim())
+    .filter(Boolean);
+  if (voulu.length < 2) return;
+
+  const supabase = await createClient();
+  const owner = await getOwnerScope();
+
+  const { data: rows, error } = await supabase
+    .from("products")
+    .select("id, offer_rank")
+    .eq("restaurant_id", owner.restaurantId)
+    .or("badge.not.is.null,promo_price.not.is.null")
+    .order("offer_rank", { ascending: true, nullsFirst: false })
+    .order("sort_order")
+    .order("name");
+  if (isUndefinedColumn(error))
+    throw new Error(
+      "Ordre des offres indisponible : exécutez le patch SQL supabase/offres-ordre.sql dans Supabase, puis réessayez.",
+    );
+  if (error) throw new Error(`Déplacement impossible : ${error.message}`);
+
+  const actuel = (rows ?? []) as { id: string; offer_rank: number | null }[];
+  const connus = new Set(actuel.map((p) => p.id));
+
+  // L'ordre voulu d'abord, puis ce que l'appelant ne connaissait pas — à la
+  // fin, dans leur ordre actuel. Une liste envoyée depuis un onglet resté
+  // ouvert pendant qu'une offre était créée ailleurs ne peut pas l'effacer.
+  const ordonne = [
+    ...voulu.filter((id) => connus.has(id)),
+    ...actuel.map((p) => p.id).filter((id) => !voulu.includes(id)),
+  ];
+
+  const rangActuel = new Map(actuel.map((p) => [p.id, p.offer_rank]));
+  const aEcrire = ordonne
+    .map((id, rang) => ({ id, rang }))
+    .filter(({ id, rang }) => rangActuel.get(id) !== rang);
+
+  if (aEcrire.length) {
+    await Promise.all(
+      aEcrire.map(({ id, rang }) =>
+        supabase
+          .from("products")
+          .update({ offer_rank: rang })
+          .eq("id", id)
+          .eq("restaurant_id", owner.restaurantId),
+      ),
+    );
+  }
+
+  // « À la une » = le rang 0, toujours. Best-effort : la colonne `featured`
+  // n'existe que si supabase/offre-a-la-une.sql a été joué.
+  const { error: clearError } = await supabase
+    .from("products")
+    .update({ featured: false })
+    .eq("restaurant_id", owner.restaurantId)
+    .eq("featured", true);
+  if (!clearError || isUndefinedColumn(clearError))
+    await supabase
+      .from("products")
+      .update({ featured: true })
+      .eq("id", ordonne[0])
+      .eq("restaurant_id", owner.restaurantId);
+
+  revalidatePath("/admin/menu");
   updateTag(menuTag(owner.restaurantId));
 }
 
@@ -953,6 +1309,121 @@ export async function assignTables(formData: FormData): Promise<void> {
 // ---------------------------------------------------------------------------
 // Thème — personnalisation de l'app client
 // ---------------------------------------------------------------------------
+
+/**
+ * Liens publics (Google Maps, Instagram, Facebook) — proposés au client après
+ * paiement, sur l'écran de notation.
+ *
+ * L'owner peut les poser LUI-MÊME, mais UNE SEULE FOIS : un lien déjà
+ * renseigné n'est plus modifiable ici. C'est le même principe que l'identité
+ * visuelle — ces adresses partent chez les clients, elles ne se changent pas
+ * en plein service. Ensuite, seule l'équipe Guesto peut les corriger.
+ *
+ * Volontairement SÉPARÉ de `saveTheme` : un restaurant déjà lancé a
+ * `theme_locked = true` et ne pourrait donc plus jamais poser ses liens.
+ */
+export async function savePublicLinks(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const supabase = await createClient();
+  const owner = await getOwnerScope();
+
+  const { data: current, error: readError } = await supabase
+    .from("restaurants")
+    .select("slug, google_maps_url, instagram_url, facebook_url")
+    .eq("id", owner.restaurantId)
+    .maybeSingle();
+  if (readError)
+    return {
+      error: "Liens publics non activés — exécutez supabase/restaurant-social-links.sql.",
+    };
+
+  const before = (current ?? {}) as Record<string, string | null>;
+  const FIELDS: { form: string; col: string; label: string }[] = [
+    { form: "googleMapsUrl", col: "google_maps_url", label: "Google Maps" },
+    { form: "instagramUrl", col: "instagram_url", label: "Instagram" },
+    { form: "facebookUrl", col: "facebook_url", label: "Facebook" },
+  ];
+
+  const patch: Record<string, string> = {};
+  for (const f of FIELDS) {
+    // Déjà posé : on ignore la valeur envoyée plutôt que de la refuser — le
+    // champ est en lecture seule dans l'interface, seul un envoi forgé
+    // arriverait ici.
+    if ((before[f.col] ?? "").trim()) continue;
+    const value = String(formData.get(f.form) ?? "").trim();
+    if (!value) continue;
+    if (!/^https?:\/\//i.test(value))
+      return { error: `Le lien ${f.label} doit commencer par https://` };
+    if (value.length > 500) return { error: `Le lien ${f.label} est trop long.` };
+    patch[f.col] = value;
+  }
+
+  if (Object.keys(patch).length === 0)
+    return { error: "Aucun nouveau lien à enregistrer." };
+
+  const { error } = await supabase
+    .from("restaurants")
+    .update(patch)
+    .eq("id", owner.restaurantId);
+  if (error) return { error: error.message };
+
+  revalidatePath("/admin/theme");
+  // Le cache de l'App Client est indexé par SLUG, pas par id.
+  updateTag(restaurantTag(String(before.slug ?? "")));
+  return { success: "Liens publics enregistrés. Contactez Guesto pour les modifier." };
+}
+
+/**
+ * Choix du PARCOURS DE COMMANDE du restaurant — deux étapes que tout le monde
+ * ne tient pas :
+ *
+ *   · la confirmation du serveur en salle ;
+ *   · l'étape « Prête ».
+ *
+ * Ce réglage ne touche PAS au cycle en base : les six statuts et leur trigger
+ * restent en place, l'application enchaîne l'étape sautée
+ * (cf. supabase/parcours-commande.sql). Un restaurant peut donc rebrancher une
+ * étape à tout moment sans laisser de commande dans un état impossible.
+ */
+export async function saveOrderWorkflow(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const skipConfirmation = formData.get("skipConfirmation") === "on";
+  const skipPreparing = formData.get("skipPreparing") === "on";
+  const skipReady = formData.get("skipReady") === "on";
+
+  const supabase = await createClient();
+  const owner = await getOwnerScope();
+
+  const { error } = await supabase
+    .from("restaurants")
+    .update({
+      skip_server_confirmation: skipConfirmation,
+      skip_preparing_step: skipPreparing,
+      skip_ready_step: skipReady,
+    })
+    .eq("id", owner.restaurantId);
+
+  if (isUndefinedColumn(error))
+    return {
+      error:
+        "Réglage indisponible : exécutez le patch SQL supabase/parcours-commande.sql dans Supabase, puis réessayez.",
+    };
+  if (error) return { error: `Enregistrement impossible : ${error.message}` };
+
+  // Toutes les vues qui proposent une étape suivante.
+  revalidatePath("/admin");
+  revalidatePath("/admin/commandes");
+  revalidatePath("/admin/tables");
+  revalidatePath("/admin/theme");
+
+  return {
+    success:
+      skipConfirmation || skipPreparing || skipReady
+        ? "Parcours enregistré — les étapes retirées n'apparaissent plus en salle."
+        : "Parcours complet enregistré — les six étapes sont actives.",
+  };
+}
 
 export async function saveTheme(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const name = String(formData.get("name") ?? "").trim();

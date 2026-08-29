@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 import { superLogout } from "@/lib/superadmin-actions";
+import SubmitButton from "@/components/ui/SubmitButton";
 
 const ACCENT = "#8A4FBE"; // violet Guesto — distingue le superadmin de l'owner
 
@@ -139,17 +140,23 @@ export default function SuperAdminSidebar({ admin }: { admin: { name: string } }
           <div style={{ font: "500 11px var(--font)", color: "#8b8490" }}>Équipe Guesto</div>
         </div>
         <form action={superLogout}>
-          <button
-            type="submit"
+          {/* Une session superadmin ouvre TOUS les restaurants : on ne la
+              referme pas d'un clic distrait, et on ne la rouvre pas d'un
+              claquement de doigts non plus. */}
+          <SubmitButton
             title="Se déconnecter"
             aria-label="Se déconnecter"
+            confirmTitle="Quitter le superadmin ?"
+            confirm="Vous serez déconnecté de l'espace équipe Guesto. Il faudra vous reconnecter pour revenir."
+            confirmLabel="Se déconnecter"
+            abortLabel="Rester"
             style={{ display: "flex", alignItems: "center", justifyContent: "center", width: 34, height: 34, borderRadius: 10, border: "none", background: "transparent", color: "#8b8490", cursor: "pointer" }}
           >
             <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
               <path d="M15 3h4a2 2 0 012 2v14a2 2 0 01-2 2h-4" />
               <path d="M10 17l5-5-5-5M15 12H3" />
             </svg>
-          </button>
+          </SubmitButton>
         </form>
       </div>
     </div>

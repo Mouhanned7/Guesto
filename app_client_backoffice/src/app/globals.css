@@ -247,6 +247,19 @@ img {
   display: none;
 }
 
+/* Au-dessus de 1024 px, la loupe de la recherche n'a pas lieu d'être : le
+   champ lui-même est affiché.
+
+   ⚠️ CETTE RÈGLE DOIT RESTER AVANT la media query ci-dessous. Une media query
+   n'ajoute AUCUNE spécificité : entre deux règles `.admin-search-btn` de même
+   poids, c'est la DERNIÈRE écrite qui gagne, quelle que soit la largeur de
+   l'écran. Placée après, elle masquait la loupe partout — et comme la media
+   query masque le champ, la recherche disparaissait complètement du
+   back-office sur téléphone et tablette. */
+.admin-search-btn {
+  display: none;
+}
+
 @media (max-width: 1024px) {
   .admin-burger {
     display: flex;
@@ -305,6 +318,36 @@ img {
 
   .admin-hide-sm {
     display: none !important;
+  }
+
+  /* RECHERCHE DU BACK-OFFICE sur tablette et téléphone.
+     Elle portait `admin-hide-sm` : purement et simplement absente en dessous
+     de 1024 px, alors que c'est justement là — un owner debout en salle avec
+     sa tablette — qu'on cherche une commande sans parcourir la liste.
+     Le champ de 260 px ne tient pas dans cet en-tête : il devient une loupe,
+     et s'ouvre en pleine largeur au moment où l'on cherche. */
+  .admin-search {
+    display: none;
+  }
+  .admin-search-btn {
+    display: flex;
+  }
+  .admin-search-deplie {
+    display: block;
+    position: fixed;
+    top: 12px;
+    left: 12px;
+    right: 12px;
+    width: auto !important;
+    z-index: 89;
+  }
+  /* Le panneau de résultats suit la largeur du champ : ses 380 px fixes
+     débordaient de l'écran d'un téléphone. */
+  .admin-search-deplie .admin-search-panel {
+    width: auto !important;
+    left: 0;
+    right: 0;
+    max-height: 70dvh !important;
   }
 }
 

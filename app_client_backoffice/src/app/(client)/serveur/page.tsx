@@ -15,7 +15,7 @@ export default async function ServerProfilePage() {
   const rating = server ? await getServerPublicReviews(server.id) : null;
 
   return (
-    <div style={{ position: "absolute", inset: 0, background: "#F6F5F4", display: "flex", flexDirection: "column" }}>
+    <div style={{ position: "absolute", inset: 0, background: "transparent", display: "flex", flexDirection: "column" }}>
       <StatusBar />
       <div style={{ display: "flex", alignItems: "center", gap: 12, padding: "10px 24px 12px" }}>
         <BackButton size={40} />

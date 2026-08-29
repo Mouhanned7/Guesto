@@ -26,3 +26,14 @@ next-env.d.ts
 *.pem
 *-debug.log*
 .vercel
+
+# Dumps de base : contiennent des donnees personnelles
+supabase/dump/
+
+# SIGNATURE DE L'APP SERVEUR. La cle de release signe les mises a jour :
+# quiconque la possede peut publier un APK que les telephones des serveurs
+# accepteront comme une mise a jour officielle de Guesto.
+# Le modele a remplir est android/key.properties.exemple.
+*.jks
+*.keystore
+app_serveur/app_serveur/android/key.properties

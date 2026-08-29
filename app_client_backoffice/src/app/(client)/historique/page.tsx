@@ -1,18 +1,21 @@
 import Link from "next/link";
 import StatusBar from "@/components/device/StatusBar";
-import BottomNav from "@/components/navigation/BottomNav";
 import Icon from "@/components/ui/Icon";
 import { colors } from "@/lib/theme";
 import { price } from "@/lib/format";
 import { getCurrentUser } from "@/data/restaurant";
 import { getVisitHistory } from "@/data/loyalty";
+import { requireOrdering } from "@/lib/features";
 
 /** Historique complet des visites (commandes servies et payées) du client. */
 export default async function HistoryPage() {
+  // Carte seule (fast-food) : cet écran n'a pas de sens sans commande.
+  await requireOrdering();
+
   const [currentUser, history] = await Promise.all([getCurrentUser(), getVisitHistory()]);
 
   return (
-    <div style={{ position: "absolute", inset: 0, background: "linear-gradient(180deg,color-mix(in srgb, var(--brand, #F4682E) 24%, #fff) 0%,color-mix(in srgb, var(--brand, #F4682E) 12%, #fff) 17%,#F6F5F4 30%)" }}>
+    <div style={{ position: "absolute", inset: 0, background: "transparent" }}>
       <StatusBar />
 
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "14px 24px 0" }}>
@@ -83,7 +86,7 @@ export default async function HistoryPage() {
                 background: colors.brand,
                 color: "#fff",
                 font: "600 15px var(--font)",
-                boxShadow: "0 10px 24px color-mix(in srgb, var(--brand, #F4682E) 32%, transparent)",
+                boxShadow: "0 10px 24px rgba(23,19,28,.12)",
               }}
             >
               {currentUser.isGuest ? "Se connecter" : "Découvrir le menu"}
@@ -92,7 +95,6 @@ export default async function HistoryPage() {
         )}
       </div>
 
-      <BottomNav />
     </div>
   );
 }

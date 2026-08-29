@@ -31,6 +31,16 @@ class PushService {
 
   static bool _started = false;
 
+  /// `true` quand l'espace de travail est affiché : il écoute déjà Supabase en
+  /// temps réel, joue son propre jingle et ouvre la pop-up « nouvelle
+  /// commande ».
+  ///
+  /// APP FERMÉE OU EN ARRIÈRE-PLAN, c'est le système qui affiche et sonne (via
+  /// les canaux de `GuestoApplication.kt`). Les deux mécanismes se recouvrent
+  /// dans un seul cas : l'app au premier plan — et le serveur entendrait alors
+  /// le jingle DEUX FOIS, décalé. Ce drapeau dit lequel des deux se tait.
+  static bool inAppAlertsActive = false;
+
   /// Navigateur de l'application, nécessaire pour ouvrir un écran depuis un
   /// clic sur une notification — c'est-à-dire hors de l'arbre de widgets.
   static final GlobalKey<NavigatorState> navigatorKey =
@@ -56,6 +66,12 @@ class PushService {
       OneSignal.Notifications.addClickListener((event) {
         debugPrint('Push ouvert : ${event.notification.additionalData}');
         openFrom(event.notification.additionalData);
+      });
+      // Notification reçue APP OUVERTE : l'écran de travail annonce déjà
+      // l'événement à sa façon (pop-up + jingle). Laisser en plus le système
+      // poser sa bannière ferait sonner le même événement deux fois.
+      OneSignal.Notifications.addForegroundWillDisplayListener((event) {
+        if (inAppAlertsActive) event.preventDefault();
       });
     } catch (e) {
       debugPrint('OneSignal indisponible : $e');

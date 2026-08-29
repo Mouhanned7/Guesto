@@ -134,7 +134,11 @@ export default async function WelcomePage() {
             margin: "0 0 20px",
             textAlign: "center",
             font: "800 34px/1.12 var(--font)",
-            color: colors.brand,
+            // Blanc, et non la couleur du restaurant : le titre est posé sur la
+            // photo d'arrière-plan, dont la teinte varie d'un établissement à
+            // l'autre. Le blanc tient sur n'importe laquelle ; une couleur de
+            // marque sombre disparaissait sur une photo sombre.
+            color: "#fff",
             textShadow: "0 2px 20px rgba(0,0,0,.45)",
           }}
         >

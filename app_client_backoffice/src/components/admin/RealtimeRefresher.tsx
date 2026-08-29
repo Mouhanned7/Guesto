@@ -31,13 +31,21 @@ export default function RealtimeRefresher({
     const supabase = createClient();
     let timer: ReturnType<typeof setTimeout> | null = null;
 
+    // L'écho de NOTRE propre écriture : la Server Action révoque déjà la
+    // route, son re-rendu arrive dans la réponse du POST. Rafraîchir en plus
+    // rendrait la même page lourde deux fois, en concurrence sur la file de
+    // transitions du routeur — c'est ce qui faisait durer le spinner.
+    //
+    // Fenêtre de 2,5 s et non le drapeau `data-busy` seul : celui-ci reste
+    // levé jusqu'à 12 s (filet d'ActionProgress), ce qui figeait l'écran bien
+    // après la fin du geste.
+    const selfWrite = () => {
+      if (document.body.dataset.busy !== "1") return false;
+      return Date.now() - Number(document.body.dataset.busyAt ?? 0) < 2500;
+    };
+
     const refresh = () => {
-      // Un geste de l'owner est en vol (ActionProgress pose data-busy) : la
-      // Server Action révoque déjà la route courante, son re-rendu arrive
-      // dans la réponse du POST. Rafraîchir en plus ferait rendre la même
-      // page lourde deux fois, en concurrence sur la file de transitions du
-      // routeur — c'est ce qui faisait durer le spinner APRÈS l'écriture.
-      if (document.body.dataset.busy === "1") return;
+      if (selfWrite()) return;
       if (timer) clearTimeout(timer);
       timer = setTimeout(() => router.refresh(), 250);
     };
@@ -72,9 +80,9 @@ export default function RealtimeRefresher({
           .limit(30);
         if (data) {
           const next = data.map((o) => `${o.id}:${o.status}:${o.payment_status}`).join("|");
-          // L'empreinte se met à jour SANS rafraîchir tant qu'une action est
-          // en vol — le rendu de la Server Action apporte déjà l'état neuf.
-          if (fingerprint && next !== fingerprint && document.body.dataset.busy !== "1") refresh();
+          // L'empreinte se met à jour SANS rafraîchir pendant la fenêtre de
+          // l'action — le rendu de la Server Action apporte déjà l'état neuf.
+          if (fingerprint && next !== fingerprint && !selfWrite()) refresh();
           fingerprint = next;
         }
       } catch {

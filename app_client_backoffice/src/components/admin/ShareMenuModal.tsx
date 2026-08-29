@@ -16,10 +16,13 @@ export default function ShareMenuModal({
   url,
   restaurantName,
   restaurantLogo,
+  restaurantColor,
 }: {
   url: string;
   restaurantName: string;
   restaurantLogo: string;
+  /** Couleur principale — fond de l'étiquette QR. */
+  restaurantColor: string;
 }) {
   const [copied, setCopied] = useState(false);
 
@@ -42,7 +45,7 @@ export default function ShareMenuModal({
   return (
     <div style={{ position: "fixed", inset: 0, zIndex: 70, display: "flex", alignItems: "center", justifyContent: "center" }}>
       <Link href="/admin/tables" aria-label="Fermer" style={{ position: "absolute", inset: 0, background: "rgba(23,19,28,.32)" }} />
-      <div style={{ position: "relative", width: 400, maxWidth: "92vw", background: "#fff", borderRadius: 22, boxShadow: "0 30px 70px rgba(23,19,28,.3)", padding: 28, textAlign: "center", fontFamily: "var(--font)" }}>
+      <div style={{ position: "relative", width: 620, maxWidth: "92vw", background: "#fff", borderRadius: 22, boxShadow: "0 30px 70px rgba(23,19,28,.3)", padding: 28, textAlign: "center", fontFamily: "var(--font)" }}>
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
           <div style={{ font: "700 19px var(--font)", color: "#1A1520" }}>Partager le menu</div>
           <Link href="/admin/tables" aria-label="Fermer" style={{ width: 32, height: 32, borderRadius: 10, background: "#F5F3F1", display: "flex", alignItems: "center", justifyContent: "center" }}>
@@ -55,13 +58,14 @@ export default function ShareMenuModal({
           flyer. Les commandes passées via ce lien arrivent directement sur la table «&nbsp;En ligne&nbsp;».
         </div>
 
-        <div style={{ display: "inline-block", padding: 18, borderRadius: 18, border: "1.5px solid #ECE8E4", marginTop: 18 }}>
+        <div style={{ display: "block", padding: 18, borderRadius: 18, border: "1.5px solid #ECE8E4", marginTop: 18 }}>
           <QrCode
             value={url}
             downloadName="qr-menu-en-ligne"
             title={restaurantName}
             subtitle="Menu en ligne"
             restaurantLogo={restaurantLogo}
+            restaurantColor={restaurantColor}
           />
         </div>
         <div style={{ font: "500 12px var(--font)", color: "#9A9299", marginTop: 14, wordBreak: "break-all" }}>{url}</div>

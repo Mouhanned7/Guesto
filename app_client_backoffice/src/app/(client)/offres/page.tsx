@@ -1,5 +1,4 @@
 import StatusBar from "@/components/device/StatusBar";
-import BottomNav from "@/components/navigation/BottomNav";
 import BackButton from "@/components/navigation/BackButton";
 import DishCard from "@/components/menu/DishCard";
 import { colors } from "@/lib/theme";
@@ -15,7 +14,7 @@ export default async function OffersPage() {
       style={{
         position: "absolute",
         inset: 0,
-        background: "linear-gradient(180deg,color-mix(in srgb, var(--brand, #F4682E) 24%, #fff) 0%,color-mix(in srgb, var(--brand, #F4682E) 12%, #fff) 17%,#F6F5F4 30%)",
+        background: "transparent",
         display: "flex",
         flexDirection: "column",
       }}
@@ -54,7 +53,6 @@ export default async function OffersPage() {
         )}
       </div>
 
-      <BottomNav />
     </div>
   );
 }

@@ -2,8 +2,12 @@ import RatingView from "@/components/cart/RatingView";
 import { getLatestOrder } from "@/data/orders";
 import { getPopularProducts } from "@/data/products";
 import { getRestaurant } from "@/data/restaurant";
+import { requireOrdering } from "@/lib/features";
 
 export default async function RatingPage() {
+  // Carte seule (fast-food) : cet écran n'a pas de sens sans commande.
+  await requireOrdering();
+
   const [order, restaurant] = await Promise.all([getLatestOrder(), getRestaurant()]);
 
   // Plats réellement commandés ; sinon (aucune commande) repli sur le menu.

@@ -4,6 +4,8 @@ import 'package:flutter/services.dart';
 import 'package:app_serveur/data/server_repository.dart';
 import 'package:app_serveur/data/push_service.dart';
 import 'package:app_serveur/data/notification_sounds.dart';
+import 'package:app_serveur/data/update_service.dart';
+import 'package:app_serveur/screens/updates/update_sheet.dart';
 import 'package:app_serveur/models/models.dart';
 import 'package:app_serveur/theme/app_colors.dart';
 import 'package:app_serveur/screens/tables/tables_screen.dart';
@@ -43,16 +45,37 @@ class _MainShellState extends State<MainShell> {
   @override
   void initState() {
     super.initState();
+    // À partir d'ici, c'est CET écran qui annonce les événements (pop-up +
+    // jingle) : le push met sa propre bannière en veilleuse tant qu'il est
+    // monté, sinon le même événement sonnerait deux fois.
+    PushService.inAppAlertsActive = true;
     _ordersSub = ServerRepo.instance.ordersStream().listen(_onOrders);
-    _notifSub = ServerRepo.instance
-        .notificationRowsStream()
-        .listen(_onNotificationRows);
+    _notifSub = ServerRepo.instance.notificationRowsStream().listen(
+      _onNotificationRows,
+    );
     // L'app vient peut-être d'être RÉVEILLÉE par un clic sur une notification :
     // le clic a été traité avant que le navigateur n'existe. On ouvre la
     // commande en attente une fois l'interface montée.
-    WidgetsBinding.instance.addPostFrameCallback(
-      (_) => PushService.consumePendingOrder(),
-    );
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      PushService.consumePendingOrder();
+      // Mise à jour de l'application : elle n'est pas sur le Play Store, donc
+      // personne ne la lui proposera à sa place. La vérification est
+      // best-effort et silencieuse quand tout va bien — un serveur qui prend
+      // son service ne doit voir cet écran que s'il y a vraiment du neuf.
+      _verifierMiseAJour();
+    });
+  }
+
+  /// Propose la mise à jour s'il y en a une. Aucune erreur n'est remontée :
+  /// site injoignable, 4G capricieuse, manifeste malformé — l'application
+  /// démarre normalement, le service passe avant.
+  Future<void> _verifierMiseAJour() async {
+    final maj = await UpdateService.chercher();
+    if (!mounted || maj == null) return;
+    // Pas par-dessus la pop-up « nouvelle commande » : une commande qui arrive
+    // passe avant une mise à jour, toujours.
+    if (_alertOpen) return;
+    await afficherMiseAJour(context, maj);
   }
 
   /// Joue le jingle correspondant à chaque notification FRAÎCHE.
@@ -136,6 +159,9 @@ class _MainShellState extends State<MainShell> {
 
   @override
   void dispose() {
+    // L'écran s'en va (déconnexion) : le système reprend la main sur
+    // l'affichage et le son des notifications.
+    PushService.inAppAlertsActive = false;
     _ordersSub?.cancel();
     _notifSub?.cancel();
     super.dispose();

@@ -1,15 +1,31 @@
-import Link from "next/link";
-import Icon from "@/components/ui/Icon";
-import { colors } from "@/lib/theme";
+"use client";
 
-/** Floating messaging button with unread badge. */
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import Icon from "@/components/ui/Icon";
+import { FAB_BAS_MESSAGES, FAB_TAILLE } from "@/lib/fab";
+
+/**
+ * Bouton MESSAGES flottant, avec sa pastille de messages non lus.
+ *
+ * Il s'efface sur l'écran de conversation lui-même : un raccourci vers la page
+ * où l'on se trouve déjà ne mène nulle part, et il recouvrirait la saisie du
+ * message. Le garde vit ICI, dans le composant, et non au point de montage :
+ * c'est la seule place qui tienne quel que soit l'écran où on l'ajoutera —
+ * la même leçon que le masque du bouton panier.
+ */
+const MASQUE = ["/messages"];
+
 export default function MessagingFab({
   count = 3,
-  bottom = 100,
+  bottom = FAB_BAS_MESSAGES,
 }: {
   count?: number;
   bottom?: number;
 }) {
+  const path = usePathname();
+  if (MASQUE.some((p) => path === p || path.startsWith(p + "/"))) return null;
+
   return (
     <Link
       href="/messages"
@@ -17,14 +33,16 @@ export default function MessagingFab({
         position: "absolute",
         right: 18,
         bottom,
-        width: 56,
-        height: 56,
+        width: FAB_TAILLE,
+        height: FAB_TAILLE,
         borderRadius: "50%",
-        background: colors.brand,
+        // Même couleur secondaire que le panier : les deux boutons flottants
+        // forment une pile, ils doivent se lire comme une famille.
+        background: "var(--brand-2, #F8964F)",
         display: "flex",
         alignItems: "center",
         justifyContent: "center",
-        boxShadow: "0 10px 24px color-mix(in srgb, var(--brand, #F4682E) 45%, transparent)",
+        boxShadow: "0 10px 24px rgba(23,19,28,.12)",
         zIndex: 5,
       }}
       aria-label="Messages"

@@ -5,18 +5,38 @@ import ChatThread from "@/components/chat/ChatThread";
 import { colors } from "@/lib/theme";
 import { getRestaurant } from "@/data/restaurant";
 import { getThreadMessages } from "@/data/messages";
+import { requireOrdering } from "@/lib/features";
 
-export default async function MessagesPage() {
-  const [restaurant, thread] = await Promise.all([getRestaurant(), getThreadMessages()]);
+export default async function MessagesPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
+}) {
+  // Carte seule (fast-food) : cet écran n'a pas de sens sans commande.
+  await requireOrdering();
+
+  // `?dest=direction` ouvre le fil avec la DIRECTION (profil du restaurant) ;
+  // sans lui, c'est le fil de salle, avec le serveur de la table.
+  const params = await searchParams;
+  const toOwner = params.dest === "direction";
+
+  const [restaurant, thread] = await Promise.all([
+    getRestaurant(),
+    getThreadMessages(toOwner ? "owner" : "server"),
+  ]);
 
   // En-tête : le serveur assigné à la table si connu, sinon le restaurant.
-  const title = thread.server?.name ?? restaurant.name;
-  const subtitle = thread.server ? "Votre serveur · en ligne" : "En ligne";
-  const avatar = thread.server?.avatar ?? restaurant.logo;
-  const avatarIsLogo = !thread.server?.avatar;
+  const title = toOwner ? restaurant.name : (thread.server?.name ?? restaurant.name);
+  const subtitle = toOwner
+    ? "Direction · vous répond dès que possible"
+    : thread.server
+      ? "Votre serveur · en ligne"
+      : "En ligne";
+  const avatar = toOwner ? restaurant.logo : (thread.server?.avatar ?? restaurant.logo);
+  const avatarIsLogo = toOwner || !thread.server?.avatar;
 
   return (
-    <div style={{ position: "absolute", inset: 0, background: "#F6F5F4" }}>
+    <div style={{ position: "absolute", inset: 0, background: "transparent" }}>
       {/* white header band */}
       <div style={{ position: "absolute", top: 0, left: 0, right: 0, height: 118, background: "#fff", boxShadow: "0 4px 18px rgba(0,0,0,.05)" }} />
 
@@ -26,8 +46,8 @@ export default async function MessagesPage() {
           <BackButton size={40} />
           {/* Taper sur le serveur ouvre son PROFIL (note + contenu des avis). */}
           <Link
-            href={thread.server ? "/serveur" : "/menu"}
-            aria-label={thread.server ? `Voir le profil de ${title}` : undefined}
+            href={toOwner ? "/restaurant" : thread.server ? "/serveur" : "/menu"}
+            aria-label={thread.server && !toOwner ? `Voir le profil de ${title}` : undefined}
             style={{ display: "flex", alignItems: "center", gap: 12, flex: 1, minWidth: 0, textDecoration: "none" }}
           >
             <div style={{ width: 44, height: 44, borderRadius: "50%", overflow: "hidden", background: "#1f1f1f", display: "flex", alignItems: "center", justifyContent: "center", flex: "none" }}>
@@ -39,7 +59,7 @@ export default async function MessagesPage() {
               <div style={{ display: "flex", alignItems: "center", gap: 5, marginTop: 1 }}>
                 <span style={{ width: 7, height: 7, borderRadius: "50%", background: "#1F8A5B" }} />
                 <span style={{ font: "400 12px var(--font)", color: "#1F8A5B" }}>{subtitle}</span>
-                {thread.server && (
+                {thread.server && !toOwner && (
                   <span style={{ font: "600 12px var(--font)", color: colors.brand, marginLeft: 4 }}>· Voir le profil ›</span>
                 )}
               </div>
@@ -58,7 +78,11 @@ export default async function MessagesPage() {
         </div>
       </div>
 
-      <ChatThread initialMessages={thread.messages} initialThreadId={thread.threadId} />
+      <ChatThread
+        initialMessages={thread.messages}
+        initialThreadId={thread.threadId}
+        audience={toOwner ? "owner" : "server"}
+      />
     </div>
   );
 }

@@ -57,6 +57,26 @@ class _TableOrdersScreenState extends State<TableOrdersScreen> {
   _Filter _filter = _Filter.all;
   bool _creating = false;
   bool _paying = false;
+  bool _confirming = false;
+  bool _cancelling = false;
+
+  /// Parcours du restaurant — l'étape « Prête » peut avoir été retirée depuis
+  /// le back-office. Repli sur le parcours complet tant qu'il n'est pas chargé.
+  OrderWorkflow _workflow = OrderWorkflow.full;
+
+  @override
+  void initState() {
+    super.initState();
+    ServerRepo.instance.workflow().then((w) {
+      if (mounted) setState(() => _workflow = w);
+    });
+  }
+
+  /// Une commande prête à être encaissée : il ne reste plus aucune étape à
+  /// poser à la main. Sans cela, dans un restaurant qui a retiré les étapes
+  /// intermédiaires, la salle n'aurait plus aucune issue — seule la caisse
+  /// pourrait clore la commande.
+  bool _encaissable(Order o) => _workflow.readyToCash(o.status);
 
   /// Ouvre une commande à la place du client (commande de vive voix, client
   /// sans téléphone…), enchaîne sur le menu pour saisir les produits, puis
@@ -251,11 +271,25 @@ class _TableOrdersScreenState extends State<TableOrdersScreen> {
     try {
       if (choice == 'confirm') {
         await repo.advanceOrder(o.id, OrderStatus.confirmed);
+
+        // Restaurant SANS étape de confirmation : le serveur qui saisit la
+        // commande EST la confirmation. La laisser en « confirmée » la ferait
+        // attendre un geste que ce restaurant a justement supprimé — elle
+        // passe donc à l'étape valide suivante, la préparation.
+        final directe = _workflow.skipConfirmation;
+        if (directe) {
+          final suite = _workflow.nextManualStep(OrderStatus.confirmed);
+          if (suite != null) {
+            await repo.advanceOrderTo(o.id, OrderStatus.confirmed, suite);
+          }
+        }
+
         messenger.showSnackBar(
           SnackBar(
             content: Text(
-              'Commande confirmée · ${o.itemCount} article'
-              '${o.itemCount > 1 ? 's' : ''} — envoyée en cuisine',
+              'Commande enregistrée · ${o.itemCount} article'
+              '${o.itemCount > 1 ? 's' : ''} — '
+              '${directe ? 'en préparation' : 'envoyée en cuisine'}',
             ),
             backgroundColor: AppColors.success,
             behavior: SnackBarBehavior.floating,
@@ -309,18 +343,57 @@ class _TableOrdersScreenState extends State<TableOrdersScreen> {
                   color: AppColors.textMuted,
                 ),
               ),
-              // Type et suppléments choisis (« Fraise, + Nutella ») : le
-              // serveur doit les relire AVANT de confirmer.
+              // TYPE ET SUPPLÉMENTS (« Fraise, + 2 × Nutella ») : c'est ce
+              // qu'il faut préparer. En 11 px sur une seule ligne tronquée, un
+              // supplément passait à la trappe — et il revient en salle.
               if ((it.note ?? '').trim().isNotEmpty)
-                Text(
-                  it.note!,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontSize: 11,
-                    fontStyle: FontStyle.italic,
-                    fontWeight: FontWeight.w600,
-                    color: AppColors.brand,
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text(
+                    it.note!,
+                    style: const TextStyle(
+                      fontSize: 13.5,
+                      height: 1.35,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.brand,
+                    ),
+                  ),
+                ),
+              // CONSIGNE DU CONVIVE : à relire AVANT de confirmer, c'est là
+              // qu'une allergie doit être vue. Encadrée, et non plus une
+              // ligne de texte parmi d'autres.
+              if (it.clientNote.trim().isNotEmpty)
+                Container(
+                  margin: const EdgeInsets.only(top: 6),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 7,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppColors.tint(AppColors.amber, 0.16),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Icon(
+                        Icons.warning_amber_rounded,
+                        size: 16,
+                        color: AppColors.amber,
+                      ),
+                      const SizedBox(width: 7),
+                      Expanded(
+                        child: Text(
+                          it.clientNote,
+                          style: const TextStyle(
+                            fontSize: 13,
+                            height: 1.35,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.amber,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
             ],
@@ -346,7 +419,10 @@ class _TableOrdersScreenState extends State<TableOrdersScreen> {
         stream: _stream,
         builder: (context, snap) {
           final all = snap.data ?? const <Order>[];
-          final shown = all.where(_filter.matches).toList();
+          final filtreActif = _workflow.skipReady && _filter == _Filter.served
+              ? _Filter.all
+              : _filter;
+          final shown = all.where(filtreActif.matches).toList();
           final unpaid = all
               .where(
                 (o) =>
@@ -355,47 +431,171 @@ class _TableOrdersScreenState extends State<TableOrdersScreen> {
               )
               .fold<double>(0, (s, o) => s + o.subtotal);
 
-          return Column(
+          final aConfirmer = _aConfirmer(all);
+          final encaissable = all.isNotEmpty && all.every(_encaissable);
+
+          // Une PILE : la liste occupe tout l'écran, les deux raccourcis
+          // flottent par-dessus. Ils étaient des barres pleine largeur en haut
+          // — trois barres empilées repoussaient les produits hors de l'écran,
+          // et le geste le plus fréquent du service se trouvait le plus loin
+          // du pouce.
+          return Stack(
             children: [
-              _header(all.length, unpaid),
-              _newOrderButton(),
-              // Toutes les commandes de la table sont « Prêtes » : on propose
-              // d'encaisser la table entière en un geste.
-              if (all.isNotEmpty &&
-                  all.every((o) => o.status == OrderStatus.served))
-                _payAllButton(all),
-              _filters(all),
-              if (snap.connectionState == ConnectionState.waiting)
-                const Expanded(
-                  child: Center(
-                    child: CircularProgressIndicator(color: AppColors.brand),
+              Column(
+                children: [
+                  _header(all.length, unpaid),
+                  _newOrderButton(),
+                  // Vider une table d'un geste : erreur de saisie sur toute la
+                  // tablée, groupe qui repart. Discret et en dernier — c'est le
+                  // seul de ces boutons qu'on ne rattrape pas.
+                  if (_annulables(all).isNotEmpty)
+                    _cancelAllButton(_annulables(all)),
+                  _filters(all),
+                  if (snap.connectionState == ConnectionState.waiting)
+                    const Expanded(
+                      child: Center(
+                        child: CircularProgressIndicator(
+                          color: AppColors.brand,
+                        ),
+                      ),
+                    )
+                  else if (shown.isEmpty)
+                    Expanded(
+                      child: EmptyState(
+                        icon: Icons.receipt_long_outlined,
+                        title: filtreActif == _Filter.all
+                            ? 'Aucune commande en cours'
+                            : 'Aucune commande « ${filtreActif.label.toLowerCase()} »',
+                        subtitle: filtreActif == _Filter.all
+                            ? 'Cette table est libre. Les commandes déjà réglées '
+                                  'sont dans l\'historique, depuis votre profil.'
+                            : 'Changez de filtre pour voir les autres commandes.',
+                      ),
+                    )
+                  else
+                    // LES PRODUITS DIRECTEMENT, groupés par commande. Le serveur
+                    // qui ouvre une table veut savoir ce qu'il doit porter, pas
+                    // combien de tickets la table a produits : passer par la liste
+                    // des commandes puis par chaque commande faisait deux écrans
+                    // avant la première assiette.
+                    Expanded(
+                      child: ListView(
+                        padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
+                        children: [
+                          for (final o in shown) ...[
+                            _orderGroupHeader(o),
+                            const SizedBox(height: 8),
+                            if (o.items.isEmpty)
+                              const Padding(
+                                padding: EdgeInsets.symmetric(vertical: 10),
+                                child: Text(
+                                  'Aucun article — commande vide.',
+                                  style: TextStyle(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w500,
+                                    color: AppColors.textMuted,
+                                  ),
+                                ),
+                              )
+                            else
+                              for (final it in o.items) ...[
+                                _itemRow(it),
+                                const SizedBox(height: 8),
+                              ],
+                            const SizedBox(height: 14),
+                          ],
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+
+              // RACCOURCIS FLOTTANTS, à portée de pouce. Ils n'apparaissent
+              // que lorsqu'ils ont quelque chose à faire : un bouton toujours
+              // présent mais inerte se fait ignorer, puis rate le jour où il
+              // comptait.
+              if (aConfirmer.isNotEmpty)
+                Positioned(
+                  left: 20,
+                  bottom: MediaQuery.of(context).padding.bottom + 20,
+                  child: _raccourci(
+                    libelle: 'Confirmer ${aConfirmer.length}',
+                    icone: Icons.done_all,
+                    couleur: AppColors.brand,
+                    occupe: _confirming,
+                    onTap: () => _confirmAll(aConfirmer),
                   ),
-                )
-              else if (shown.isEmpty)
-                Expanded(
-                  child: EmptyState(
-                    icon: Icons.receipt_long_outlined,
-                    title: _filter == _Filter.all
-                        ? 'Aucune commande en cours'
-                        : 'Aucune commande « ${_filter.label.toLowerCase()} »',
-                    subtitle: _filter == _Filter.all
-                        ? 'Cette table est libre. Les commandes déjà réglées '
-                              'sont dans l\'historique, depuis votre profil.'
-                        : 'Changez de filtre pour voir les autres commandes.',
-                  ),
-                )
-              else
-                Expanded(
-                  child: ListView.separated(
-                    padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
-                    itemCount: shown.length,
-                    separatorBuilder: (_, _) => const SizedBox(height: 11),
-                    itemBuilder: (context, i) => _orderCard(shown[i]),
+                ),
+              if (encaissable)
+                Positioned(
+                  right: 20,
+                  bottom: MediaQuery.of(context).padding.bottom + 20,
+                  child: _raccourci(
+                    libelle: 'Encaisser ${unpaid.toStringAsFixed(2)} DT',
+                    icone: Icons.payments_outlined,
+                    couleur: AppColors.success,
+                    occupe: _paying,
+                    onTap: () => _payAll(all),
                   ),
                 ),
             ],
           );
         },
+      ),
+    );
+  }
+
+  /// Raccourci flottant : pastille allongée, ombre portée, à portée de pouce.
+  ///
+  /// Allongée et non ronde : « Encaisser 51.00 DT » doit se lire AVANT
+  /// l'appui. Une pastille ronde aurait obligé le serveur à ouvrir la table
+  /// pour connaître le montant qu'il s'apprête à encaisser.
+  Widget _raccourci({
+    required String libelle,
+    required IconData icone,
+    required Color couleur,
+    required bool occupe,
+    required VoidCallback onTap,
+  }) {
+    return Material(
+      color: couleur,
+      borderRadius: BorderRadius.circular(28),
+      elevation: 6,
+      shadowColor: Colors.black54,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(28),
+        onTap: occupe ? null : onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 18),
+          child: SizedBox(
+            height: 52,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (occupe)
+                  const SizedBox(
+                    width: 19,
+                    height: 19,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2.2,
+                      color: Colors.white,
+                    ),
+                  )
+                else
+                  Icon(icone, size: 20, color: Colors.white),
+                const SizedBox(width: 9),
+                Text(
+                  libelle,
+                  style: const TextStyle(
+                    fontSize: 14.5,
+                    fontWeight: FontWeight.w700,
+                    color: Colors.white,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -479,59 +679,6 @@ class _TableOrdersScreenState extends State<TableOrdersScreen> {
                           Text(
                             'Prendre la commande',
                             style: TextStyle(
-                              fontSize: 15,
-                              fontWeight: FontWeight.w700,
-                              color: Colors.white,
-                            ),
-                          ),
-                        ],
-                      ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  /// « Payer tout » — visible quand TOUTES les commandes de la table sont
-  /// prêtes : le récapitulatif complet s'affiche, puis un geste encaisse tout.
-  Widget _payAllButton(List<Order> orders) {
-    final total = orders.fold<double>(0, (s, o) => s + o.subtotal);
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(24, 0, 24, 14),
-      child: SizedBox(
-        width: double.infinity,
-        child: Material(
-          color: AppColors.success,
-          borderRadius: BorderRadius.circular(15),
-          child: InkWell(
-            borderRadius: BorderRadius.circular(15),
-            onTap: _paying ? null : () => _payAll(orders),
-            child: SizedBox(
-              height: 50,
-              child: Center(
-                child: _paying
-                    ? const SizedBox(
-                        width: 20,
-                        height: 20,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2.2,
-                          color: Colors.white,
-                        ),
-                      )
-                    : Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          const Icon(
-                            Icons.payments_outlined,
-                            size: 19,
-                            color: Colors.white,
-                          ),
-                          const SizedBox(width: 8),
-                          Text(
-                            'Payer tout · ${total.toStringAsFixed(2)} DT',
-                            style: const TextStyle(
                               fontSize: 15,
                               fontWeight: FontWeight.w700,
                               color: Colors.white,
@@ -682,7 +829,8 @@ class _TableOrdersScreenState extends State<TableOrdersScreen> {
       // Encaissements SÉQUENTIELS : si l'un échoue (transition refusée), les
       // suivants ne partent pas et l'erreur dit où on en est.
       for (final o in orders) {
-        await repo.advanceOrder(o.id, OrderStatus.paid);
+        // Les étapes retirées du parcours sont franchies au passage.
+        await repo.advanceOrderTo(o.id, o.status, OrderStatus.paid);
       }
       messenger.showSnackBar(
         SnackBar(
@@ -777,10 +925,13 @@ class _TableOrdersScreenState extends State<TableOrdersScreen> {
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.fromLTRB(24, 0, 24, 0),
         children: [
-          for (final f in _Filter.values) ...[
-            _chip(f, all.where(f.matches).length),
-            const SizedBox(width: 9),
-          ],
+          // Restaurant sans etape « Prete » : le filtre correspondant ne
+          // renverrait jamais rien — il annoncerait une etape retiree.
+          for (final f in _Filter.values)
+            if (!(_workflow.skipReady && f == _Filter.served)) ...[
+              _chip(f, all.where(f.matches).length),
+              const SizedBox(width: 9),
+            ],
         ],
       ),
     );
@@ -811,79 +962,393 @@ class _TableOrdersScreenState extends State<TableOrdersScreen> {
     );
   }
 
-  Widget _orderCard(Order o) {
+  /// Les commandes qui attendent la confirmation du serveur.
+  List<Order> _aConfirmer(List<Order> all) =>
+      all.where((o) => o.status == OrderStatus.pendingConfirmation).toList();
+
+  /// Confirme toutes les commandes en attente de la table.
+  ///
+  /// CONFIRMATIONS SÉQUENTIELLES : si l'une est refusée (elle vient d'être
+  /// confirmée par un collègue, annulée par le client), les suivantes ne
+  /// partent pas et l'erreur dit où on en est. En parallèle, on ne saurait pas
+  /// lesquelles ont abouti.
+  ///
+  /// Rien n'est demandé avant : confirmer est réversible (la commande
+  /// s'annule), contrairement à un encaissement. C'est le geste qu'un serveur
+  /// pose vingt fois par service — un dialogue à chaque fois serait un péage.
+  Future<void> _confirmAll(List<Order> orders) async {
+    if (_confirming) return;
+    final messenger = ScaffoldMessenger.of(context);
+    final repo = ServerRepo.instance;
+
+    setState(() => _confirming = true);
+    try {
+      for (final o in orders) {
+        await repo.advanceOrder(o.id, OrderStatus.confirmed);
+        // Restaurant SANS étape de confirmation : la commande ne doit pas
+        // s'arrêter là — elle rejoint l'étape suivante encore active.
+        if (_workflow.skipConfirmation) {
+          final suite = _workflow.nextManualStep(OrderStatus.confirmed);
+          if (suite != null) {
+            await repo.advanceOrderTo(o.id, OrderStatus.confirmed, suite);
+          }
+        }
+      }
+      await repo.refreshAll();
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            '${orders.length} commande${orders.length > 1 ? 's' : ''} '
+            'confirmée${orders.length > 1 ? 's' : ''} — en cuisine',
+          ),
+          backgroundColor: AppColors.success,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    } catch (e) {
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text('Confirmation impossible : $e'),
+          backgroundColor: AppColors.danger,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _confirming = false);
+    }
+  }
+
+  /// Les commandes encore annulables : tout sauf payé et déjà annulé.
+  /// Une commande encaissée ne s'annule pas — elle se rembourse.
+  List<Order> _annulables(List<Order> all) => all
+      .where(
+        (o) =>
+            o.status != OrderStatus.paid && o.status != OrderStatus.cancelled,
+      )
+      .toList();
+
+  /// « Annuler tout » — volontairement en retrait : bordé, pas rempli.
+  ///
+  /// Les deux autres gestes de masse font avancer le service ; celui-ci le
+  /// défait. Lui donner le même poids visuel qu'« Encaisser » inviterait à
+  /// l'appuyer par réflexe.
+  Widget _cancelAllButton(List<Order> orders) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(24, 0, 24, 14),
+      child: SizedBox(
+        width: double.infinity,
+        child: Material(
+          color: Colors.transparent,
+          borderRadius: BorderRadius.circular(15),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(15),
+            onTap: _cancelling ? null : () => _cancelAll(orders),
+            child: Container(
+              height: 46,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(15),
+                border: Border.all(
+                  color: AppColors.tint(AppColors.danger, 0.45),
+                ),
+              ),
+              child: Center(
+                child: _cancelling
+                    ? const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2.2,
+                          color: AppColors.danger,
+                        ),
+                      )
+                    : Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          const Icon(
+                            Icons.close,
+                            size: 17,
+                            color: AppColors.danger,
+                          ),
+                          const SizedBox(width: 8),
+                          Flexible(
+                            child: Text(
+                              'Annuler tout · ${orders.length} commande'
+                              '${orders.length > 1 ? 's' : ''}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w700,
+                                color: AppColors.danger,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Annule toutes les commandes en cours de la table.
+  ///
+  /// LE MOTIF EST DEMANDÉ, pas optionnel : il remplit `orders.cancel_reason`,
+  /// que le back-office agrège dans ses statistiques. Une tablée annulée sans
+  /// motif, c'est une soirée qu'on ne saura pas expliquer le lendemain.
+  ///
+  /// Le choix du motif VAUT confirmation : un second dialogue « êtes-vous
+  /// sûr ? » après avoir choisi « Client parti » ne ferait qu'apprendre à
+  /// appuyer sans lire.
+  Future<void> _cancelAll(List<Order> orders) async {
+    if (_cancelling) return;
+    final messenger = ScaffoldMessenger.of(context);
+    final repo = ServerRepo.instance;
+
+    final motif = await showDialog<String>(
+      context: context,
+      builder: (dialog) => SimpleDialog(
+        backgroundColor: AppColors.surface,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+        title: Text(
+          'Annuler les ${orders.length} commandes '
+          'de la table ${widget.tableLabel.replaceFirst('T', '')} ?',
+          style: const TextStyle(
+            fontSize: 16.5,
+            fontWeight: FontWeight.w700,
+            color: AppColors.textPrimary,
+          ),
+        ),
+        children: [
+          const Padding(
+            padding: EdgeInsets.fromLTRB(24, 0, 24, 12),
+            child: Text(
+              'Choisissez le motif — il part dans les statistiques du '
+              'back-office. Les plats déjà en cuisine ne reviendront pas.',
+              style: TextStyle(
+                fontSize: 12.5,
+                height: 1.45,
+                fontWeight: FontWeight.w500,
+                color: AppColors.textMuted,
+              ),
+            ),
+          ),
+          for (final r in ServerRepo.cancelReasons)
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(dialog, r),
+              child: Text(
+                r,
+                style: const TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.textPrimary,
+                ),
+              ),
+            ),
+          SimpleDialogOption(
+            onPressed: () => Navigator.pop(dialog),
+            child: const Text(
+              'Retour',
+              style: TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
+                color: AppColors.textMuted,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+    if (motif == null || !mounted) return;
+
+    setState(() => _cancelling = true);
+    try {
+      // Séquentiel : si l'une est refusée (encaissée entre-temps), les
+      // suivantes ne partent pas et l'erreur dit où on en est.
+      for (final o in orders) {
+        await repo.cancelOrder(o.id, motif);
+      }
+      await repo.refreshAll();
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            '${orders.length} commande${orders.length > 1 ? 's' : ''} '
+            'annulée${orders.length > 1 ? 's' : ''} · $motif',
+          ),
+          backgroundColor: AppColors.danger,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    } catch (e) {
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text('Annulation impossible : $e'),
+          backgroundColor: AppColors.danger,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _cancelling = false);
+    }
+  }
+
+  /// En-tête d'un groupe de produits : DE QUI vient cette commande.
+  ///
+  /// Le nom des convives passe avant le numéro : quand trois téléphones ont
+  /// commandé sur la même table, c'est « Sonia » qui permet de poser la bonne
+  /// assiette devant la bonne personne — pas « #47 ». Un appui ouvre le détail,
+  /// où se trouvent les actions (accepter, encaisser, annuler).
+  Widget _orderGroupHeader(Order o) {
+    final noms = o.participants
+        .map((p) => p.name.trim())
+        .where((n) => n.isNotEmpty)
+        .toList();
+    final titre = noms.isEmpty ? 'Commande #${o.number}' : noms.join(' · ');
+
     return Material(
       color: AppColors.surface,
-      borderRadius: BorderRadius.circular(18),
+      borderRadius: BorderRadius.circular(15),
       child: InkWell(
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(15),
         onTap: () => Navigator.push(
           context,
           MaterialPageRoute(builder: (_) => OrderDetailScreen(orderId: o.id)),
         ),
         child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+          padding: const EdgeInsets.fromLTRB(13, 11, 11, 11),
+          child: Row(
             children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      'Commande #${o.number}',
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      titre,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
                         fontSize: 14.5,
                         fontWeight: FontWeight.w700,
                         color: AppColors.textPrimary,
                       ),
                     ),
-                  ),
-                  StatusBadge(o.status),
-                ],
-              ),
-              const SizedBox(height: 6),
-              Text(
-                '${o.itemCount} article${o.itemCount > 1 ? 's' : ''} · ${_timeAgo(o.placedAt)}',
-                style: const TextStyle(
-                  fontSize: 11.5,
-                  fontWeight: FontWeight.w500,
-                  color: AppColors.textMuted,
-                ),
-              ),
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 9,
-                      vertical: 4,
-                    ),
-                    decoration: BoxDecoration(
-                      color: AppColors.tint(o.paymentStatus.color, 0.14),
-                      borderRadius: BorderRadius.circular(9),
-                    ),
-                    child: Text(
-                      o.paymentStatus.label,
-                      style: TextStyle(
-                        fontSize: 10.5,
-                        fontWeight: FontWeight.w700,
-                        color: o.paymentStatus.color,
+                    const SizedBox(height: 2),
+                    Text(
+                      '#${o.number} · ${o.itemCount} article'
+                      '${o.itemCount > 1 ? 's' : ''} · '
+                      '${o.subtotal.toStringAsFixed(2)} DT · '
+                      '${_timeAgo(o.placedAt)}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w500,
+                        color: AppColors.textMuted,
                       ),
                     ),
-                  ),
-                  const Spacer(),
-                  Text(
-                    '${o.subtotal.toStringAsFixed(2)} DT',
-                    style: const TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w800,
-                      color: AppColors.brand,
-                    ),
-                  ),
-                ],
+                  ],
+                ),
+              ),
+              const SizedBox(width: 10),
+              StatusBadge(o.status, workflow: _workflow),
+              const Icon(
+                Icons.chevron_right,
+                size: 19,
+                color: AppColors.textMuted,
               ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+
+  /// Une ligne de produit : la photo, la quantité, les consignes.
+  Widget _itemRow(OrderItem item) {
+    // Consignes empilées : la note de saisie (variante, supplément) puis celle
+    // du convive (« sans oignons », une allergie) — c'est la seconde qui peut
+    // renvoyer une assiette en cuisine.
+    final consignes = [
+      if ((item.note ?? '').trim().isNotEmpty) item.note!.trim(),
+      if (item.clientNote.trim().isNotEmpty) '💬 ${item.clientNote.trim()}',
+    ];
+
+    return Opacity(
+      opacity: item.isRejected ? 0.45 : 1,
+      child: Container(
+        padding: const EdgeInsets.all(9),
+        decoration: BoxDecoration(
+          color: AppColors.surface,
+          borderRadius: BorderRadius.circular(15),
+          // Ajout du client en attente de décision : cadre ambre, comme dans
+          // le détail de la commande.
+          border: item.isPending
+              ? Border.all(color: AppColors.amber, width: 1.3)
+              : null,
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            AppImage(item.image, width: 46, height: 46, radius: 12),
+            const SizedBox(width: 11),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '${item.qty} × ${item.name}',
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w600,
+                      color: item.isRejected
+                          ? AppColors.textMuted
+                          : AppColors.textPrimary,
+                      decoration: item.isRejected
+                          ? TextDecoration.lineThrough
+                          : null,
+                    ),
+                  ),
+                  // Le convive, quand la commande en compte plusieurs : deux
+                  // personnes sur un même ticket, ce nom dit devant qui poser
+                  // l'assiette.
+                  if (item.dinerName.trim().isNotEmpty) ...[
+                    const SizedBox(height: 1),
+                    Text(
+                      item.dinerName,
+                      style: const TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w500,
+                        color: AppColors.textMuted,
+                      ),
+                    ),
+                  ],
+                  for (final c in consignes) ...[
+                    const SizedBox(height: 3),
+                    Text(
+                      c,
+                      style: const TextStyle(
+                        fontSize: 11.5,
+                        height: 1.35,
+                        fontWeight: FontWeight.w500,
+                        color: AppColors.amber,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            Text(
+              '${item.total.toStringAsFixed(2)} DT',
+              style: const TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w700,
+                color: AppColors.brand,
+              ),
+            ),
+          ],
         ),
       ),
     );

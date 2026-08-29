@@ -1,10 +1,11 @@
 import Link from "next/link";
-import { getAllServers, isBackofficeSchemaReady } from "@/data/superadmin";
+import { getAllServers, getRestaurantOptions, isBackofficeSchemaReady } from "@/data/superadmin";
 import { reviewServerIdentity } from "@/lib/superadmin-actions";
 import { colors } from "@/lib/theme";
 import CreateServerAccount from "@/components/superadmin/CreateServerAccount";
 import AccountCredentials from "@/components/superadmin/AccountCredentials";
 import ServerAvatar from "@/components/superadmin/ServerAvatar";
+import ServerTransfer from "@/components/superadmin/ServerTransfer";
 
 const ACCENT = "#8A4FBE";
 
@@ -25,7 +26,9 @@ export default async function SuperServersPage({
   // Patch SQL absent : le layout affiche l'écran d'installation.
   if (!(await isBackofficeSchemaReady())) return null;
 
-  const servers = await getAllServers();
+  // Les deux ensemble : la liste des établissements alimente le menu de
+  // transfert de chaque fiche.
+  const [servers, restaurants] = await Promise.all([getAllServers(), getRestaurantOptions()]);
   const pending = servers.filter((s) => s.verificationStatus === "pending").length;
   const shown = filter ? servers.filter((s) => s.verificationStatus === filter) : servers;
 
@@ -143,6 +146,16 @@ export default async function SuperServersPage({
               )}
 
               <AccountCredentials userId={s.id} email={s.email} kind="server" label={s.name} />
+
+              {/* Muter le serveur : le chemin normal reste l'invitation par
+                  l'owner, celui-ci sert quand ce chemin est bloqué. */}
+              <ServerTransfer
+                serverId={s.id}
+                serverName={s.name}
+                currentTeams={s.activeTeams}
+                currentIds={s.activeTeamIds}
+                restaurants={restaurants}
+              />
             </div>
           );
         })}

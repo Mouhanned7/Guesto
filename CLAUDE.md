@@ -174,11 +174,34 @@ téléphones disent la même chose s'apprend en un service.
 | Message du client | `message.mp3` | ✅ | — |
 | Passage en cuisine, autres avancements | jingle court (`.wav`) | ✅ | ✅ |
 
-Sources : `app_serveur/app_serveur/assets/sounds/` (référence) et
-`app_client_backoffice/public/sounds/` (copie servie par le web). **Les deux
-dossiers doivent rester synchronisés.** Les noms de fichiers restent en ASCII
-sans espace : accents et apostrophes cassent les chemins d'assets Flutter comme
-les URL.
+Sources : `app_serveur/app_serveur/assets/sounds/` (référence),
+`app_client_backoffice/public/sounds/` (copie servie par le web) et
+`app_serveur/app_serveur/android/app/src/main/res/raw/` (copie lue par Android,
+voir ci-dessous). **Les trois dossiers doivent rester synchronisés.** Les noms
+de fichiers restent en ASCII sans espace : accents et apostrophes cassent les
+chemins d'assets Flutter, les URL, et sont carrément interdits dans `res/raw`.
+
+#### Application fermée : ce sont les canaux qui sonnent
+
+`notification_sounds.dart` ne joue que **l'application ouverte**. Écran éteint
+ou app fermée — la situation normale d'un serveur en salle — c'est Android qui
+affiche la notification, et depuis Android 8 le son appartient au **canal**, pas
+au message (`android_sound` n'a plus aucun effet).
+
+Trois pièces, à garder alignées :
+
+1. `android/app/src/main/kotlin/tn/guesto/serveur/GuestoApplication.kt` déclare
+   un canal par famille d'événement, avec son fichier de `res/raw/` ;
+2. `supabase/functions/push-notification/index.ts` choisit le canal
+   (`existing_android_channel_id`) — sa table de correspondance **recopie**
+   `NotificationSounds.forNotification` ;
+3. `PushService.inAppAlertsActive` fait taire la bannière système tant que
+   l'espace de travail est affiché, sinon l'événement sonne deux fois.
+
+> ⚠️ **Un canal Android est immuable.** Une fois créé, changer son son ou son
+> importance dans le code ne produit RIEN — Android ignore la redéfinition. Pour
+> modifier un son, il faut un nouvel identifiant : incrémentez le suffixe `_v1`
+> **des deux côtés** (Kotlin et Edge Function).
 
 ---
 
@@ -281,7 +304,14 @@ correspondant n'est **pas** encore dans le dépôt).
   preparing → served → paid` (+ `cancelled`). Le trigger
   `enforce_order_transition` refuse tout saut d'étape ; l'interface ne propose
   jamais que la transition légale suivante.
-- **Rien n'atteint la cuisine sans la confirmation manuelle du serveur.**
+- **Rien n'atteint la cuisine sans la confirmation manuelle du serveur** —
+  sauf si l'owner a retiré l'étape (back-office → Personnalisation → Parcours
+  de commande, `restaurants.skip_server_confirmation`). Idem pour l'étape
+  « Prête » (`skip_ready_step`). **Les deux sont `false` par défaut**, et le
+  cycle en base ne change JAMAIS : l'application enchaîne l'étape retirée pour
+  rester dans une transition légale (`supabase/parcours-commande.sql`). Le
+  convive, lui, ne peut toujours pas confirmer sa commande — sa policy RLS le
+  lui interdit, seule la fonction `auto_confirm_if_configured` le peut.
 - Le statut `served` s'affiche « **Prête** » partout (client, back-office,
   app serveur). La valeur en base reste `served` — c'est un libellé, pas une
   migration.
@@ -359,3 +389,7 @@ conclure qu'un correctif est « en production ».
 - `DEPLOIEMENT.md` — mise en production pas à pas
 - `AUTH-GOOGLE.md` — configuration OAuth
 - `app_serveur/app_serveur/NOTIFICATIONS_ET_OAUTH.md` — push et auth côté Flutter
+- `app_serveur/app_serveur/LIVRAISON.md` — **publier une mise à jour de l'App
+  Serveur** : clé de signature, incrément de version, `public/app/version.json`.
+  L'app se met à jour elle-même hors Play Store ; le numéro de version et le
+  manifeste doivent bouger **dans le même commit** que l'APK.

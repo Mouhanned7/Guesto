@@ -4,7 +4,9 @@ import RealtimeRefresher from "@/components/admin/RealtimeRefresher";
 import { colors } from "@/lib/theme";
 import { price } from "@/lib/format";
 import ReviewsPanel from "@/components/admin/ReviewsPanel";
-import { getOwner, getDashboardStats, getAdminReviews, getAdminServers, getServerTotals, getOrdersJournal, type StageTiming, type JournalOrder } from "@/data/admin";
+import { getOwner, getDashboardStats, getAdminReviews, getAdminServers, getServerTotals, getOrdersJournal, getAdminTables, getOrderDetail, getTopProducts, getProductDemand, type StageTiming, type JournalOrder, type AdminTable, type AdminOrderDetail, type ProductDemand } from "@/data/admin";
+import { getOrderWorkflow, displayStatus, type OrderStatus } from "@/data/admin";
+import OrderPanel from "@/components/admin/OrderPanel";
 
 const card: React.CSSProperties = { background: "#fff", borderRadius: 18, boxShadow: "0 8px 24px rgba(23,19,28,.05)" };
 
@@ -21,12 +23,34 @@ export default async function DashboardPage({
   const srvDay = typeof params.sj === "string" ? params.sj : "";
   const srvPeriod = srvDay ? "" : typeof params.sp === "string" ? params.sp : "7";
   // Panneau « commandes d'un serveur » (clic sur une ligne des totaux) :
-  // srvd (id serveur), sds (statut), sdj (jour précis), sdp (période).
+  // srvd (id serveur), sds (statut), sdj (jour précis), sdp (période),
+  // sdt (table), srvo (commande dont le détail est ouvert par-dessus).
   const detailId = typeof params.srvd === "string" ? params.srvd : "";
   const detailStatus = typeof params.sds === "string" ? params.sds : "";
+  const detailTable = typeof params.sdt === "string" ? params.sdt : "";
+  const detailOrderId = typeof params.srvo === "string" ? params.srvo : "";
   const detailDay = typeof params.sdj === "string" ? params.sdj : "";
   const detailPeriod = detailDay ? "" : typeof params.sdp === "string" ? params.sdp : "7";
-  const [owner, stats, reviews, team, serverTotals, detailOrders] = await Promise.all([
+  // Section « Produits les plus demandés » : pj (jour précis), pp (période),
+  // psrv (serveur), prd (produit dont le détail est ouvert). Les MÊMES filtres
+  // servent la liste ET le panneau — un seul jeu, pas deux à tenir d'accord.
+  const prdDay = typeof params.pj === "string" ? params.pj : "";
+  const prdPeriod = prdDay ? "" : typeof params.pp === "string" ? params.pp : "7";
+  const prdServer = typeof params.psrv === "string" ? params.psrv : "";
+  const prdOpen = typeof params.prd === "string" ? params.prd : "";
+  const prdFilters = {
+    serverId: prdServer || undefined,
+    day: prdDay || (prdPeriod === "jour" ? new Date().toLocaleDateString("sv-SE") : undefined),
+    days: prdPeriod === "7" ? 7 : prdPeriod === "30" ? 30 : undefined,
+  };
+  const prdLabel = prdDay
+    ? "Journée du " + new Date(prdDay + "T12:00:00").toLocaleDateString("fr-FR", { day: "numeric", month: "long" })
+    : prdPeriod === "jour"
+      ? "Aujourd'hui"
+      : prdPeriod === "30"
+        ? "30 derniers jours"
+        : "7 derniers jours";
+  const [owner, stats, reviews, team, serverTotals, detailOrders, roomTables, orderDetail, topProducts, productDemand, workflow] = await Promise.all([
     getOwner(),
     getDashboardStats(days as 7 | 30),
     getAdminReviews(),
@@ -40,10 +64,20 @@ export default async function DashboardPage({
       ? getOrdersJournal({
           serverId: detailId,
           status: detailStatus || undefined,
+          tableId: detailTable || undefined,
           day: detailDay || (detailPeriod === "jour" ? new Date().toLocaleDateString("sv-SE") : undefined),
           days: detailPeriod === "7" ? 7 : detailPeriod === "30" ? 30 : undefined,
         })
       : Promise.resolve([] as JournalOrder[]),
+    // Chargés SEULEMENT quand le panneau est ouvert : le tableau de bord se
+    // rend à chaque action, inutile de payer ces lectures le reste du temps.
+    detailId ? getAdminTables() : Promise.resolve([] as AdminTable[]),
+    detailOrderId ? getOrderDetail(detailOrderId) : Promise.resolve(null as AdminOrderDetail | null),
+    getTopProducts(prdFilters, 8),
+    prdOpen ? getProductDemand(prdOpen, prdFilters) : Promise.resolve(null as ProductDemand | null),
+    // Parcours de commande : le panneau de détail ne doit proposer que les
+    // étapes que ce restaurant tient réellement.
+    getOrderWorkflow(),
   ]);
   // Liens de la section, en conservant les autres filtres posés.
   const srvHref = (patch: { srv?: string; sj?: string; sp?: string }) => {
@@ -57,8 +91,10 @@ export default async function DashboardPage({
     return "/admin" + (qs ? "?" + qs : "") + "#serveurs";
   };
   // Liens du panneau détail — conservent les filtres de la section derrière.
-  const srvdHref = (patch: { srvd?: string; sds?: string; sdj?: string; sdp?: string }) => {
-    const next = { srvd: detailId, sds: detailStatus, sdj: detailDay, sdp: detailPeriod, ...patch };
+  const srvdHref = (patch: { srvd?: string; sds?: string; sdj?: string; sdp?: string; sdt?: string; srvo?: string }) => {
+    // `srvo` n'est PAS repris de l'état courant : changer un filtre referme le
+    // détail d'une commande, seul un patch explicite l'ouvre.
+    const next = { srvd: detailId, sds: detailStatus, sdj: detailDay, sdp: detailPeriod, sdt: detailTable, srvo: "", ...patch };
     const q = new URLSearchParams();
     if (srvId) q.set("srv", srvId);
     if (srvDay) q.set("sj", srvDay);
@@ -67,12 +103,32 @@ export default async function DashboardPage({
     if (next.srvd) {
       q.set("srvd", next.srvd);
       if (next.sds) q.set("sds", next.sds);
+      if (next.sdt) q.set("sdt", next.sdt);
       if (next.sdj) q.set("sdj", next.sdj);
       else if (next.sdp && next.sdp !== "7") q.set("sdp", next.sdp);
+      if (next.srvo) q.set("srvo", next.srvo);
     }
     const qs = q.toString();
     return "/admin" + (qs ? "?" + qs : "") + "#serveurs";
   };
+  // Liens de la section « Produits les plus demandés ».
+  const prdHref = (patch: { pp?: string; pj?: string; psrv?: string; prd?: string }) => {
+    const next = { pp: prdPeriod, pj: prdDay, psrv: prdServer, prd: prdOpen, ...patch };
+    const q = new URLSearchParams();
+    if (params.periode === "30") q.set("periode", "30");
+    if (next.pj) q.set("pj", next.pj);
+    else if (next.pp && next.pp !== "7") q.set("pp", next.pp);
+    if (next.psrv) q.set("psrv", next.psrv);
+    if (next.prd) q.set("prd", next.prd);
+    const qs = q.toString();
+    return "/admin" + (qs ? "?" + qs : "") + "#produits";
+  };
+  const prdHidden: Record<string, string> = {};
+  if (params.periode === "30") prdHidden.periode = "30";
+  if (!prdDay && prdPeriod && prdPeriod !== "7") prdHidden.pp = prdPeriod;
+  if (prdServer) prdHidden.psrv = prdServer;
+  if (prdOpen) prdHidden.prd = prdOpen;
+
   // Champs cachés du formulaire « jour précis » du panneau (GET) : tout ce qui
   // doit survivre au submit, sauf sdj que le champ date porte lui-même.
   const panelHidden: Record<string, string> = {};
@@ -82,6 +138,7 @@ export default async function DashboardPage({
   if (params.periode === "30") panelHidden.periode = "30";
   if (detailId) panelHidden.srvd = detailId;
   if (detailStatus) panelHidden.sds = detailStatus;
+  if (detailTable) panelHidden.sdt = detailTable;
   const live = stats.liveOrders.slice(0, 3);
 
   const split = stats.paymentSplit;
@@ -293,7 +350,7 @@ export default async function DashboardPage({
               // Une ligne avec serveur s'ouvre en PANNEAU : toutes ses
               // commandes, détaillées et filtrables.
               return t.serverId ? (
-                <Link key={t.serverId} href={srvdHref({ srvd: t.serverId, sds: "", sdj: "", sdp: "7" })} style={rowStyle}>
+                <Link key={t.serverId} href={srvdHref({ srvd: t.serverId, sds: "", sdj: "", sdp: "7", sdt: "" })} style={rowStyle}>
                   {row}
                 </Link>
               ) : (
@@ -302,6 +359,87 @@ export default async function DashboardPage({
                 </div>
               );
             })}
+          </div>
+        )}
+      </div>
+
+      {/* ---- Produits les plus demandés -----------------------------------
+          Le « Top produit » du bandeau ne donne qu'un nom : ici le classement
+          complet, et le détail de la demande plat par plat. */}
+      <div id="produits" style={{ ...card, padding: 22, marginTop: 22 }}>
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
+          <div>
+            <div style={{ font: "700 16px var(--font)", color: "#1A1520" }}>Produits les plus demandés</div>
+            <div style={{ font: "500 12px var(--font)", color: "#9A9299", marginTop: 2 }}>
+              {prdLabel}
+              {prdServer ? " · " + (team.find((t) => t.id === prdServer)?.name ?? "serveur") : " · toute l'équipe"}
+            </div>
+          </div>
+          <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+            {([["jour", "Aujourd'hui"], ["7", "7 j"], ["30", "30 j"]] as const).map(([value, label]) => (
+              <Link key={value} href={prdHref({ pp: value, pj: "" })} style={srvChip(!prdDay && prdPeriod === value)}>
+                {label}
+              </Link>
+            ))}
+            <form method="get" action="/admin" style={{ display: "flex", gap: 6 }}>
+              {Object.entries(prdHidden).map(([k, v]) => (
+                <input key={k} type="hidden" name={k} value={v} />
+              ))}
+              <input
+                type="date"
+                name="pj"
+                defaultValue={prdDay}
+                max={new Date().toLocaleDateString("sv-SE")}
+                aria-label="Choisir un jour precis"
+                style={{ height: 34, borderRadius: 10, border: "1px solid #E4DFDA", background: prdDay ? "#FCEAE2" : "#fff", color: "#5C5560", font: "600 12px var(--font)", padding: "0 8px" }}
+              />
+              <button type="submit" style={{ ...srvChip(false), border: "none", cursor: "pointer" }}>OK</button>
+            </form>
+          </div>
+        </div>
+
+        {/* filtre par serveur */}
+        <div className="noscroll" style={{ display: "flex", gap: 8, overflowX: "auto", marginTop: 14, paddingBottom: 2 }}>
+          <Link href={prdHref({ psrv: "" })} style={{ ...srvChip(!prdServer), flex: "none" }}>Tous</Link>
+          {team.filter((t) => t.status === "actif").map((t) => (
+            <Link key={t.id} href={prdHref({ psrv: t.id })} style={{ ...srvChip(prdServer === t.id), flex: "none" }}>
+              {t.name.split(" ")[0]}
+            </Link>
+          ))}
+        </div>
+
+        {topProducts.length === 0 ? (
+          <div style={{ padding: "26px 16px", font: "500 13px var(--font)", color: "#9A9299", textAlign: "center" }}>
+            Aucune vente sur cette periode.
+          </div>
+        ) : (
+          <div style={{ marginTop: 16, display: "flex", flexDirection: "column", gap: 8 }}>
+            {topProducts.map((p, i) => (
+              <div key={p.productId || p.name} style={{ display: "flex", alignItems: "center", gap: 12, padding: "10px 12px", borderRadius: 13, background: "#FAF8F6", flexWrap: "wrap" }}>
+                <span style={{ width: 24, height: 24, borderRadius: 8, background: i === 0 ? colors.brand : "#EFEAE5", color: i === 0 ? "#fff" : "#5C5560", font: "700 12px var(--font)", display: "grid", placeItems: "center", flex: "none" }}>
+                  {i + 1}
+                </span>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={p.image} alt="" style={{ width: 38, height: 38, borderRadius: 10, objectFit: "cover", flex: "none" }} />
+                <div style={{ flex: "1 1 130px", minWidth: 0 }}>
+                  <div style={{ font: "600 13.5px var(--font)", color: "#1A1520", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                    {p.name}
+                  </div>
+                  <div style={{ font: "500 11.5px var(--font)", color: "#9A9299", marginTop: 1 }}>
+                    {p.orders} commande{p.orders > 1 ? "s" : ""}
+                  </div>
+                </div>
+                <SrvStat label="vendus" value={String(p.qty)} />
+                <div style={{ font: "700 14px var(--font)", color: colors.success, minWidth: 88, textAlign: "right" }}>
+                  {price(p.revenue)}
+                </div>
+                {p.productId && (
+                  <Link href={prdHref({ prd: p.productId })} style={{ flex: "none", height: 32, padding: "0 12px", borderRadius: 10, border: "1px solid #E4DFDA", background: "#fff", color: "#1A1520", font: "600 12px var(--font)", display: "inline-flex", alignItems: "center", textDecoration: "none" }}>
+                    Plus de detail ›
+                  </Link>
+                )}
+              </div>
+            ))}
           </div>
         )}
       </div>
@@ -365,6 +503,20 @@ export default async function DashboardPage({
                   </Link>
                 ))}
               </div>
+              {/* Filtre par TABLE — rangée défilante : une salle peut compter
+                  vingt tables, elles ne tiennent pas sur trois lignes. */}
+              {roomTables.length > 0 && (
+                <div className="noscroll" style={{ display: "flex", gap: 6, overflowX: "auto", paddingBottom: 2 }}>
+                  <Link href={srvdHref({ sdt: "" })} style={{ ...srvChip(!detailTable), height: 30, padding: "0 11px", flex: "none" }}>
+                    Toutes les tables
+                  </Link>
+                  {roomTables.map((t) => (
+                    <Link key={t.id} href={srvdHref({ sdt: t.id })} style={{ ...srvChip(detailTable === t.id), height: 30, padding: "0 11px", flex: "none" }}>
+                      {t.label}
+                    </Link>
+                  ))}
+                </div>
+              )}
             </div>
 
             {/* Les commandes, détaillées produit par produit */}
@@ -375,14 +527,18 @@ export default async function DashboardPage({
                 </div>
               )}
               {detailOrders.map((o) => (
-                <div key={o.id} style={{ borderRadius: 13, background: "#FAF8F6", padding: "12px 14px" }}>
+                <Link
+                  key={o.id}
+                  href={srvdHref({ srvo: o.id })}
+                  style={{ display: "block", borderRadius: 13, background: "#FAF8F6", padding: "12px 14px", textDecoration: "none" }}
+                >
                   <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                     <div style={{ font: "700 13.5px var(--font)", color: "#1A1520" }}>#{o.number}</div>
                     <div style={{ font: "500 11.5px var(--font)", color: "#9A9299" }}>
                       Table {o.table} · {o.date} {o.time}
                     </div>
                     <div style={{ marginLeft: "auto", font: "700 11px var(--font)", color: o.statusRaw === "cancelled" ? colors.danger : o.statusRaw === "paid" || o.statusRaw === "served" ? colors.success : colors.info, background: "#fff", borderRadius: 8, padding: "3px 8px" }}>
-                      {o.status}
+                      {displayStatus(o.status as OrderStatus, workflow)}
                     </div>
                   </div>
                   <div style={{ marginTop: 8, display: "flex", flexDirection: "column", gap: 4 }}>
@@ -400,12 +556,115 @@ export default async function DashboardPage({
                     <span>Total</span>
                     <span style={{ color: o.statusRaw === "cancelled" ? colors.danger : colors.success }}>{price(o.total)}</span>
                   </div>
-                </div>
+                </Link>
               ))}
             </div>
           </div>
         </div>
       )}
+
+      {/* ---- Demande d'UN produit : courbe, serveurs, totaux --------------- */}
+      {productDemand && (
+        <div style={{ position: "fixed", inset: 0, zIndex: 60 }}>
+          <Link href={prdHref({ prd: "" })} aria-label="Fermer" style={{ position: "absolute", inset: 0, background: "rgba(23,19,28,.45)" }} />
+          <div style={{ position: "absolute", top: 0, right: 0, bottom: 0, width: "min(520px, 100vw)", background: "#fff", boxShadow: "-12px 0 40px rgba(23,19,28,.2)", display: "flex", flexDirection: "column" }}>
+            <div style={{ padding: "18px 20px 14px", borderBottom: "1px solid #F0EDEA", display: "flex", alignItems: "center", gap: 12 }}>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={productDemand.image} alt="" style={{ width: 46, height: 46, borderRadius: 12, objectFit: "cover", flex: "none" }} />
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ font: "700 16px var(--font)", color: "#1A1520", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                  {productDemand.name}
+                </div>
+                <div style={{ font: "500 12px var(--font)", color: "#9A9299", marginTop: 2 }}>{prdLabel}</div>
+              </div>
+              <Link href={prdHref({ prd: "" })} aria-label="Fermer" style={{ width: 34, height: 34, borderRadius: 10, background: "#F5F3F1", display: "grid", placeItems: "center", color: "#5C5560", font: "700 15px var(--font)", textDecoration: "none" }}>
+                ✕
+              </Link>
+            </div>
+
+            {/* Filtres — les mêmes que la section, atteignables panneau ouvert */}
+            <div style={{ padding: "12px 20px", borderBottom: "1px solid #F0EDEA", display: "flex", flexDirection: "column", gap: 8 }}>
+              <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
+                {([["jour", "Aujourd'hui"], ["7", "7 j"], ["30", "30 j"]] as const).map(([value, label]) => (
+                  <Link key={value} href={prdHref({ pp: value, pj: "" })} style={{ ...srvChip(!prdDay && prdPeriod === value), height: 30, padding: "0 11px" }}>
+                    {label}
+                  </Link>
+                ))}
+                <form method="get" action="/admin" style={{ display: "flex", gap: 6 }}>
+                  {Object.entries(prdHidden).map(([k, v]) => (
+                    <input key={k} type="hidden" name={k} value={v} />
+                  ))}
+                  <input
+                    type="date"
+                    name="pj"
+                    defaultValue={prdDay}
+                    max={new Date().toLocaleDateString("sv-SE")}
+                    aria-label="Choisir un jour precis"
+                    style={{ height: 30, borderRadius: 10, border: "1px solid #E4DFDA", background: prdDay ? "#FCEAE2" : "#fff", color: "#5C5560", font: "600 12px var(--font)", padding: "0 8px" }}
+                  />
+                  <button type="submit" style={{ ...srvChip(false), height: 30, padding: "0 11px", border: "none", cursor: "pointer" }}>OK</button>
+                </form>
+              </div>
+              <div className="noscroll" style={{ display: "flex", gap: 6, overflowX: "auto", paddingBottom: 2 }}>
+                <Link href={prdHref({ psrv: "" })} style={{ ...srvChip(!prdServer), height: 30, padding: "0 11px", flex: "none" }}>Tous</Link>
+                {team.filter((t) => t.status === "actif").map((t) => (
+                  <Link key={t.id} href={prdHref({ psrv: t.id })} style={{ ...srvChip(prdServer === t.id), height: 30, padding: "0 11px", flex: "none" }}>
+                    {t.name.split(" ")[0]}
+                  </Link>
+                ))}
+              </div>
+            </div>
+
+            <div className="noscroll" style={{ flex: 1, overflowY: "auto", padding: "16px 20px 22px" }}>
+              {/* Trois chiffres, dans l'ordre où on se les demande */}
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0,1fr))", gap: 10 }}>
+                <PrdStat label="vendus" value={String(productDemand.qty)} color={colors.brand} />
+                <PrdStat label="commandes" value={String(productDemand.orders)} color={colors.info} />
+                <PrdStat label="chiffre" value={price(productDemand.revenue)} color={colors.success} />
+              </div>
+
+              {/* Courbe de la demande — mêmes barres que le graphique des ventes */}
+              <div style={{ font: "700 13px var(--font)", color: "#1A1520", margin: "20px 0 10px" }}>
+                {prdDay ? "Par heure" : "Par jour"}
+              </div>
+              <div style={{ display: "flex", alignItems: "flex-end", gap: 6, height: 170, padding: "0 2px" }}>
+                {productDemand.perDay.map((b, i) => (
+                  <div key={`${b.label}-${i}`} style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", alignItems: "center", gap: 8 }} title={`${b.qty} vendus`}>
+                    <span style={{ font: "700 10.5px var(--font)", color: b.qty ? "#5C5560" : "transparent" }}>{b.qty}</span>
+                    <div style={{ width: "100%", height: b.h, background: b.hot ? colors.brand : "#F0DED4", borderRadius: 8 }} />
+                    <span style={{ font: "500 10.5px var(--font)", color: "#B0A8AE", whiteSpace: "nowrap", overflow: "hidden" }}>{b.label}</span>
+                  </div>
+                ))}
+              </div>
+
+              {/* Qui le sert — un même plat ne part pas au même rythme partout */}
+              <div style={{ font: "700 13px var(--font)", color: "#1A1520", margin: "22px 0 10px" }}>Par serveur</div>
+              <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+                {productDemand.perServer.map((s) => (
+                  <div key={s.name} style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={s.avatar} alt="" style={{ width: 30, height: 30, borderRadius: "50%", objectFit: "cover", flex: "none" }} />
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div style={{ display: "flex", justifyContent: "space-between", gap: 8, font: "600 12.5px var(--font)", color: "#1A1520" }}>
+                        <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{s.name}</span>
+                        <span style={{ flex: "none", color: "#5C5560" }}>{s.qty}</span>
+                      </div>
+                      <div style={{ height: 7, borderRadius: 4, background: "#F0EDEA", marginTop: 5, overflow: "hidden" }}>
+                        <div style={{ width: `${s.pct}%`, height: "100%", background: colors.brand, borderRadius: 4 }} />
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Détail complet d'une commande, PAR-DESSUS le panneau du serveur —
+          le même composant que /admin/commandes et /admin/tables, avec ses
+          actions. Rendu après, donc au-dessus à z-index égal. */}
+      {orderDetail && <OrderPanel detail={orderDetail} closeHref={srvdHref({ srvo: "" })} workflow={workflow} />}
     </div>
   );
 }
@@ -543,6 +802,16 @@ function SrvStat({ label, value, color }: { label: string; value: string; color?
     <div style={{ textAlign: "center", minWidth: 72 }}>
       <div style={{ font: "700 14px var(--font)", color: color ?? "#1A1520" }}>{value}</div>
       <div style={{ font: "500 10.5px var(--font)", color: "#9A9299" }}>{label}</div>
+    </div>
+  );
+}
+
+/** Tuile de chiffre du panneau « demande d'un produit ». */
+function PrdStat({ label, value, color }: { label: string; value: string; color: string }) {
+  return (
+    <div style={{ padding: "12px 10px", borderRadius: 13, background: "#FAF8F6", textAlign: "center" }}>
+      <div style={{ font: "700 17px var(--font)", color }}>{value}</div>
+      <div style={{ font: "500 11px var(--font)", color: "#9A9299", marginTop: 2 }}>{label}</div>
     </div>
   );
 }

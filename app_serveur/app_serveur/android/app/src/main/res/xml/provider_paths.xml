@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Chemins que le FileProvider de Guesto accepte de partager.
+
+  UNIQUEMENT le cache de l'application, où l'APK de mise à jour est
+  téléchargé. Rien d'autre n'a besoin d'être exposé : plus la liste est
+  courte, moins il y a de fichiers qu'une autre application pourrait se faire
+  ouvrir en devinant un nom.
+-->
+<paths>
+    <cache-path name="mises-a-jour" path="." />
+</paths>

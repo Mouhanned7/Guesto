@@ -1,7 +1,6 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import StatusBar from "@/components/device/StatusBar";
-import BottomNav from "@/components/navigation/BottomNav";
 import MessagingFab from "@/components/navigation/MessagingFab";
 import MenuArrivalToast from "@/components/menu/MenuArrivalToast";
 import SectionHeader from "@/components/ui/SectionHeader";
@@ -27,8 +26,11 @@ export default async function MenuHomePage() {
     getOfferProducts(),
   ]);
 
+  // Carte seule : la page masque elle-même ce qui mène à la commande.
+  const menuOnly = restaurant.menuOnly;
+
   return (
-    <div style={{ position: "absolute", inset: 0, background: "#fff", display: "flex", flexDirection: "column" }}>
+    <div style={{ position: "absolute", inset: 0, background: "transparent", display: "flex", flexDirection: "column" }}>
       <Suspense fallback={null}>
         <MenuArrivalToast />
       </Suspense>
@@ -84,15 +86,28 @@ export default async function MenuHomePage() {
               {/* méta : table + note — cliquables (panier / notation), avec
                   retour visuel au tap et passage à la ligne sur petit écran. */}
               <div style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 9, marginTop: 7, flexWrap: "wrap" }}>
-                <Link
-                  href="/panier"
-                  className="tap"
-                  aria-label={`Table ${restaurant.table} — voir ma commande`}
-                  style={{ display: "inline-flex", alignItems: "center", gap: 5, padding: "4px 11px", borderRadius: 999, background: "color-mix(in srgb, var(--brand, #F4682E) 12%, #fff)" }}
-                >
-                  <Icon name="utensils" size={12} color={colors.brand} strokeWidth={2} />
-                  <span style={{ font: "600 12px var(--font)", color: colors.brand }}>Table {restaurant.table}</span>
-                </Link>
+                {/* CARTE SEULE : la pastille reste — elle dit à quelle table
+                    on est assis — mais elle ne mène plus au panier, qui
+                    n'existe pas. Un lien vers un écran fermé renverrait le
+                    client sur le menu, ce qui ressemble à un bug. */}
+                {menuOnly ? (
+                  <span
+                    style={{ display: "inline-flex", alignItems: "center", gap: 5, padding: "4px 11px", borderRadius: 999, background: "color-mix(in srgb, var(--brand, #F4682E) 12%, #fff)" }}
+                  >
+                    <Icon name="utensils" size={12} color={colors.brand} strokeWidth={2} />
+                    <span style={{ font: "600 12px var(--font)", color: colors.brand }}>Table {restaurant.table}</span>
+                  </span>
+                ) : (
+                  <Link
+                    href="/panier"
+                    className="tap"
+                    aria-label={`Table ${restaurant.table} — voir ma commande`}
+                    style={{ display: "inline-flex", alignItems: "center", gap: 5, padding: "4px 11px", borderRadius: 999, background: "color-mix(in srgb, var(--brand, #F4682E) 12%, #fff)" }}
+                  >
+                    <Icon name="utensils" size={12} color={colors.brand} strokeWidth={2} />
+                    <span style={{ font: "600 12px var(--font)", color: colors.brand }}>Table {restaurant.table}</span>
+                  </Link>
+                )}
                 {restaurant.reviewCount > 0 && (
                   <>
                     <span style={{ width: 3, height: 3, borderRadius: "50%", background: "#D8D2CC", flex: "none" }} />
@@ -130,16 +145,16 @@ export default async function MenuHomePage() {
           {offers.length > 0 && (
             <>
               <SectionHeader title="À la une" />
-              <OfferBanner offers={offers} isGuest={currentUser.isGuest} />
+              <OfferBanner offers={offers} />
             </>
           )}
 
           {/* popular food */}
-          <SectionHeader
-            title="Les plus populaires"
-            action="Voir tout ›"
-            href={`/categorie/${categories[0]?.slug ?? ""}`}
-          />
+          {/* « Voir tout » ouvre le CLASSEMENT, et non plus la première
+              catégorie de la carte : celle-ci se trouvait là par son rang dans
+              le menu, sans le moindre rapport avec ce que les convives
+              commandent le plus. */}
+          <SectionHeader title="Les plus populaires" action="Voir tout ›" href="/populaires" />
           <div style={{ display: "flex", gap: 16, padding: "16px 24px 4px", overflowX: "auto" }} className="noscroll">
             {popularProducts.map((p) => (
               <DishCard key={p.slug} product={p} width={168} height={210} fixed favorite={favoriteIds.has(p.id)} />
@@ -164,8 +179,11 @@ export default async function MenuHomePage() {
         </div>
       </div>
 
-      <MessagingFab count={unread} bottom={100} />
-      <BottomNav />
+      {/* Messages : AU-DESSUS du panier, et sur le seul accueil. Écrire au
+          restaurant est un geste rare ; l'afficher sur chaque écran lui
+          donnait le même poids qu'au panier, consulté à chaque plat.
+          Carte seule : personne au bout du fil, il disparaît. */}
+      {!restaurant.menuOnly && <MessagingFab count={unread} />}
     </div>
   );
 }

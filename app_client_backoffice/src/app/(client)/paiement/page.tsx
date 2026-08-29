@@ -2,9 +2,13 @@ import { redirect } from "next/navigation";
 import PaymentView from "@/components/cart/PaymentView";
 import { getCart } from "@/data/cart";
 import { getRestaurant, getCurrentUser } from "@/data/restaurant";
+import { requireOrdering } from "@/lib/features";
 
 /** Écran de paiement : total réel de la commande en cours de la table. */
 export default async function PaymentPage() {
+  // Carte seule (fast-food) : cet écran n'a pas de sens sans commande.
+  await requireOrdering();
+
   const [cart, restaurant, currentUser] = await Promise.all([
     getCart(),
     getRestaurant(),
