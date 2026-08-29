@@ -66,6 +66,10 @@ class AppNotification {
   /// ouvre la conversation, pas l'écran d'accueil.
   final String? threadId;
 
+  /// Réponse de l'équipe Guesto sur le fil SUPPORT (`meta->>audience` =
+  /// 'server') : la carte ouvre l'écran « Contacter Guesto ».
+  final bool isSupport;
+
   const AppNotification({
     required this.title,
     required this.body,
@@ -74,6 +78,7 @@ class AppNotification {
     this.unread = false,
     this.orderId,
     this.threadId,
+    this.isSupport = false,
   });
 
   /// Une action « Voir la commande » a-t-elle un sens ici ?
@@ -84,5 +89,5 @@ class AppNotification {
 
   /// La notification mène-t-elle quelque part (carte cliquable) ?
   bool get isActionable =>
-      hasOrder || hasThread || kind == NotifKind.invitation;
+      hasOrder || hasThread || isSupport || kind == NotifKind.invitation;
 }

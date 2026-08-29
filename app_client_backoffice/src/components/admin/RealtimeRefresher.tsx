@@ -32,6 +32,12 @@ export default function RealtimeRefresher({
     let timer: ReturnType<typeof setTimeout> | null = null;
 
     const refresh = () => {
+      // Un geste de l'owner est en vol (ActionProgress pose data-busy) : la
+      // Server Action révoque déjà la route courante, son re-rendu arrive
+      // dans la réponse du POST. Rafraîchir en plus ferait rendre la même
+      // page lourde deux fois, en concurrence sur la file de transitions du
+      // routeur — c'est ce qui faisait durer le spinner APRÈS l'écriture.
+      if (document.body.dataset.busy === "1") return;
       if (timer) clearTimeout(timer);
       timer = setTimeout(() => router.refresh(), 250);
     };
@@ -66,7 +72,9 @@ export default function RealtimeRefresher({
           .limit(30);
         if (data) {
           const next = data.map((o) => `${o.id}:${o.status}:${o.payment_status}`).join("|");
-          if (fingerprint && next !== fingerprint) refresh();
+          // L'empreinte se met à jour SANS rafraîchir tant qu'une action est
+          // en vol — le rendu de la Server Action apporte déjà l'état neuf.
+          if (fingerprint && next !== fingerprint && document.body.dataset.busy !== "1") refresh();
           fingerprint = next;
         }
       } catch {

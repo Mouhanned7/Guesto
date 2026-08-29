@@ -79,6 +79,14 @@ extension PaymentStatusX on PaymentStatus {
 
 /// A single line in an order, attributed to a diner (participant).
 class OrderItem {
+  /// Id de la LIGNE `order_items` en base. Vide pour une ligne construite
+  /// localement (affichage optimiste) pas encore relue depuis le serveur.
+  ///
+  /// C'est lui qui permet de modifier ou retirer UNE ligne précise du panier :
+  /// deux lignes du même produit avec des notes différentes (« Fraise » /
+  /// « Chocolat ») ne doivent jamais être confondues.
+  final String id;
+
   /// Produit du menu à l'origine de la ligne.
   ///
   /// Nécessaire pour relier une ligne de commande à la fiche produit affichée
@@ -100,6 +108,7 @@ class OrderItem {
   final String itemStatus;
 
   const OrderItem({
+    this.id = '',
     this.productId = '',
     required this.name,
     required this.qty,
@@ -114,6 +123,20 @@ class OrderItem {
   bool get isRejected => itemStatus == 'rejected';
 
   double get total => price * qty;
+
+  /// Même ligne avec une autre quantité — pour l'affichage optimiste du
+  /// panier (l'écriture réseau suit, l'écran répond tout de suite).
+  OrderItem copyWithQty(int qty) => OrderItem(
+    id: id,
+    productId: productId,
+    name: name,
+    qty: qty,
+    price: price,
+    image: image,
+    dinerName: dinerName,
+    note: note,
+    itemStatus: itemStatus,
+  );
 }
 
 /// A diner at the table. `isGuest` = ordered without an account (anonymous).

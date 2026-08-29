@@ -56,6 +56,7 @@ class _TableOrdersScreenState extends State<TableOrdersScreen> {
       .tableOrdersStream(widget.tableId);
   _Filter _filter = _Filter.all;
   bool _creating = false;
+  bool _paying = false;
 
   /// Ouvre une commande à la place du client (commande de vive voix, client
   /// sans téléphone…), enchaîne sur le menu pour saisir les produits, puis
@@ -308,6 +309,20 @@ class _TableOrdersScreenState extends State<TableOrdersScreen> {
                   color: AppColors.textMuted,
                 ),
               ),
+              // Type et suppléments choisis (« Fraise, + Nutella ») : le
+              // serveur doit les relire AVANT de confirmer.
+              if ((it.note ?? '').trim().isNotEmpty)
+                Text(
+                  it.note!,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 11,
+                    fontStyle: FontStyle.italic,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.brand,
+                  ),
+                ),
             ],
           ),
         ),
@@ -344,6 +359,11 @@ class _TableOrdersScreenState extends State<TableOrdersScreen> {
             children: [
               _header(all.length, unpaid),
               _newOrderButton(),
+              // Toutes les commandes de la table sont « Prêtes » : on propose
+              // d'encaisser la table entière en un geste.
+              if (all.isNotEmpty &&
+                  all.every((o) => o.status == OrderStatus.served))
+                _payAllButton(all),
               _filters(all),
               if (snap.connectionState == ConnectionState.waiting)
                 const Expanded(
@@ -395,14 +415,7 @@ class _TableOrdersScreenState extends State<TableOrdersScreen> {
       ),
       child: Row(
         children: [
-          InkWell(
-            onTap: () => Navigator.of(context).maybePop(),
-            child: const Icon(
-              Icons.arrow_back_ios_new,
-              size: 20,
-              color: Colors.white,
-            ),
-          ),
+          const DeepBackButton(),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
@@ -478,6 +491,281 @@ class _TableOrdersScreenState extends State<TableOrdersScreen> {
           ),
         ),
       ),
+    );
+  }
+
+  /// « Payer tout » — visible quand TOUTES les commandes de la table sont
+  /// prêtes : le récapitulatif complet s'affiche, puis un geste encaisse tout.
+  Widget _payAllButton(List<Order> orders) {
+    final total = orders.fold<double>(0, (s, o) => s + o.subtotal);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(24, 0, 24, 14),
+      child: SizedBox(
+        width: double.infinity,
+        child: Material(
+          color: AppColors.success,
+          borderRadius: BorderRadius.circular(15),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(15),
+            onTap: _paying ? null : () => _payAll(orders),
+            child: SizedBox(
+              height: 50,
+              child: Center(
+                child: _paying
+                    ? const SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2.2,
+                          color: Colors.white,
+                        ),
+                      )
+                    : Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          const Icon(
+                            Icons.payments_outlined,
+                            size: 19,
+                            color: Colors.white,
+                          ),
+                          const SizedBox(width: 8),
+                          Text(
+                            'Payer tout · ${total.toStringAsFixed(2)} DT',
+                            style: const TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w700,
+                              color: Colors.white,
+                            ),
+                          ),
+                        ],
+                      ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Récapitulatif d'encaissement : le total de la table, le total de CHAQUE
+  /// commande et le prix de chaque produit — défilement vertical pour tout
+  /// voir — puis la confirmation qui passe toutes les commandes « Payée ».
+  Future<void> _payAll(List<Order> orders) async {
+    final total = orders.fold<double>(0, (s, o) => s + o.subtotal);
+    final messenger = ScaffoldMessenger.of(context);
+    final repo = ServerRepo.instance;
+
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => Dialog(
+        backgroundColor: AppColors.surface,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+        insetPadding: const EdgeInsets.symmetric(horizontal: 22, vertical: 40),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Encaisser la table '
+                '${widget.tableLabel.replaceFirst('T', '')}',
+                style: const TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.textPrimary,
+                ),
+              ),
+              const SizedBox(height: 3),
+              Text(
+                '${orders.length} commande${orders.length > 1 ? 's' : ''} '
+                'prête${orders.length > 1 ? 's' : ''} à régler',
+                style: const TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w500,
+                  color: AppColors.textMuted,
+                ),
+              ),
+              const SizedBox(height: 14),
+              ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxHeight: MediaQuery.of(dialog).size.height * .5,
+                ),
+                child: ListView.separated(
+                  shrinkWrap: true,
+                  padding: EdgeInsets.zero,
+                  itemCount: orders.length,
+                  separatorBuilder: (_, _) => const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 12),
+                    child: Divider(height: 1, color: AppColors.surfaceHi),
+                  ),
+                  itemBuilder: (_, i) => _payAllOrderBlock(orders[i]),
+                ),
+              ),
+              const SizedBox(height: 14),
+              Row(
+                children: [
+                  const Text(
+                    'Total de la table',
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.textPrimary,
+                    ),
+                  ),
+                  const Spacer(),
+                  Text(
+                    '${total.toStringAsFixed(2)} DT',
+                    style: const TextStyle(
+                      fontSize: 19,
+                      fontWeight: FontWeight.w800,
+                      color: AppColors.brand,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: () => Navigator.of(dialog).pop(false),
+                      style: OutlinedButton.styleFrom(
+                        minimumSize: const Size.fromHeight(50),
+                        side: const BorderSide(color: AppColors.surfaceHi),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                      ),
+                      child: const Text(
+                        'Annuler',
+                        style: TextStyle(
+                          fontSize: 14.5,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.textMuted,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: FilledButton(
+                      onPressed: () => Navigator.of(dialog).pop(true),
+                      style: FilledButton.styleFrom(
+                        backgroundColor: AppColors.success,
+                        minimumSize: const Size.fromHeight(50),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                      ),
+                      child: const Text(
+                        'Encaisser tout',
+                        style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (ok != true || !mounted) return;
+
+    setState(() => _paying = true);
+    try {
+      // Encaissements SÉQUENTIELS : si l'un échoue (transition refusée), les
+      // suivants ne partent pas et l'erreur dit où on en est.
+      for (final o in orders) {
+        await repo.advanceOrder(o.id, OrderStatus.paid);
+      }
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            'Table encaissée · ${total.toStringAsFixed(2)} DT — '
+            '${orders.length} commande${orders.length > 1 ? 's' : ''}',
+          ),
+          backgroundColor: AppColors.success,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    } catch (e) {
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text('Encaissement impossible : $e'),
+          backgroundColor: AppColors.danger,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _paying = false);
+    }
+  }
+
+  /// Une commande du récapitulatif : son numéro, son total, puis chaque
+  /// produit avec quantité et prix.
+  Widget _payAllOrderBlock(Order o) {
+    final items = o.items.where((i) => !i.isRejected).toList();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Text(
+              'Commande #${o.number}',
+              style: const TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w700,
+                color: AppColors.textPrimary,
+              ),
+            ),
+            const Spacer(),
+            Text(
+              '${o.subtotal.toStringAsFixed(2)} DT',
+              style: const TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w800,
+                color: AppColors.brand,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        for (final it in items)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 6),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    '${it.qty} × ${it.name}'
+                    '${(it.note ?? '').trim().isNotEmpty ? ' (${it.note})' : ''}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w500,
+                      color: AppColors.textMuted,
+                    ),
+                  ),
+                ),
+                Text(
+                  '${it.total.toStringAsFixed(2)} DT',
+                  style: const TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.textPrimary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+      ],
     );
   }
 

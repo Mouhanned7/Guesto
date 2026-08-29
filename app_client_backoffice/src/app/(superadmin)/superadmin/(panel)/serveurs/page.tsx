@@ -47,19 +47,19 @@ export default async function SuperServersPage({
 
       <CreateServerAccount />
 
-      {/* filtres */}
-      <div style={{ display: "flex", gap: 10, marginTop: 22 }}>
+      {/* filtres — défilables au pouce sur mobile (.super-scroll-x) */}
+      <div className="super-scroll-x" style={{ display: "flex", gap: 10, marginTop: 22 }}>
         <Link href="/superadmin/serveurs" style={chip(!filter)}>Tous</Link>
         <Link href="/superadmin/serveurs?statut=pending" style={chip(filter === "pending")}>En attente{pending ? ` · ${pending}` : ""}</Link>
         <Link href="/superadmin/serveurs?statut=verified" style={chip(filter === "verified")}>Vérifiés</Link>
         <Link href="/superadmin/serveurs?statut=rejected" style={chip(filter === "rejected")}>Refusés</Link>
       </div>
 
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(2,1fr)", gap: 18, marginTop: 20 }}>
+      <div className="super-cards" style={{ display: "grid", gridTemplateColumns: "repeat(2,1fr)", gap: 18, marginTop: 20 }}>
         {shown.map((s) => {
           const st = STATUS_FR[s.verificationStatus] ?? STATUS_FR.pending;
           return (
-            <div key={s.id} style={{ background: "#fff", borderRadius: 18, padding: 22, boxShadow: "0 8px 24px rgba(23,19,28,.05)" }}>
+            <div key={s.id} className="super-card" style={{ background: "#fff", borderRadius: 18, padding: 22, boxShadow: "0 8px 24px rgba(23,19,28,.05)" }}>
               <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
                 {/* Photo cliquable : par défaut le selfie de vérification,
                     remplaçable par l'équipe Guesto si le cadrage ne convient pas. */}
@@ -115,7 +115,7 @@ export default async function SuperServersPage({
               </div>
 
               {s.verificationStatus === "pending" && (
-                <div style={{ display: "flex", gap: 10, marginTop: 14 }}>
+                <div className="super-actions" style={{ display: "flex", gap: 10, marginTop: 14 }}>
                   <form action={reviewServerIdentity} style={{ flex: 1, display: "flex" }}>
                     <input type="hidden" name="id" value={s.id} />
                     <input type="hidden" name="decision" value="verified" />

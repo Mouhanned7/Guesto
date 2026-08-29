@@ -82,7 +82,12 @@ class DeepHeader extends StatelessWidget {
   }
 }
 
-/// Bouton retour carré (38px, radius 12, fond #171C23) de la maquette.
+/// Bouton retour carré, partagé par TOUS les en-têtes de l'app.
+///
+/// 48 px : le serveur navigue debout, téléphone dans une main — les 38 px
+/// d'origine (et pire, les simples icônes nues de certains écrans) se
+/// rataient trop souvent. C'est la cible tactile minimale recommandée,
+/// et le fond clair le rend visible sur les headers sombres.
 class DeepBackButton extends StatelessWidget {
   const DeepBackButton({super.key});
 
@@ -90,14 +95,14 @@ class DeepBackButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return Material(
       color: AppColors.surface,
-      borderRadius: BorderRadius.circular(12),
+      borderRadius: BorderRadius.circular(14),
       child: InkWell(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(14),
         onTap: () => Navigator.of(context).maybePop(),
         child: const SizedBox(
-          width: 38,
-          height: 38,
-          child: Icon(Icons.arrow_back_ios_new, size: 17, color: Colors.white),
+          width: 48,
+          height: 48,
+          child: Icon(Icons.arrow_back_ios_new, size: 20, color: Colors.white),
         ),
       ),
     );

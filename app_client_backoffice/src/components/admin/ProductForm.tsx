@@ -47,6 +47,84 @@ const sectionCard: React.CSSProperties = {
 // Petites briques réutilisables (aperçu + suppression d'un média)
 // ----------------------------------------------------------------------------
 
+/**
+ * Éditeur de liste simple (ingrédients, types au choix) : les valeurs en
+ * pastilles avec leur ✕, un champ d'ajout et son bouton de confirmation —
+ * plus aucun format « séparé par des virgules » à respecter à la main.
+ * Sérialisé dans un champ caché au format d'origine : le parseur serveur
+ * ne change pas.
+ */
+function TagListEditor({
+  name,
+  values,
+  onChange,
+  placeholder,
+}: {
+  name: string;
+  values: string[];
+  onChange: (next: string[]) => void;
+  placeholder: string;
+}) {
+  const [draft, setDraft] = useState("");
+  const add = () => {
+    // Un collage « Fraise, Chocolat » reste accepté : il devient plusieurs
+    // pastilles d'un coup. Les doublons (à la casse près) sont ignorés.
+    const parts = draft.split(",").map((s) => s.trim()).filter(Boolean);
+    if (!parts.length) return;
+    const next = [...values];
+    for (const p of parts) {
+      if (!next.some((v) => v.toLowerCase() === p.toLowerCase())) next.push(p);
+    }
+    onChange(next);
+    setDraft("");
+  };
+  return (
+    <div>
+      <input type="hidden" name={name} value={values.join(", ")} />
+      {values.length > 0 && (
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 7, marginBottom: 10 }}>
+          {values.map((v, i) => (
+            <span key={`${v}-${i}`} style={{ display: "inline-flex", alignItems: "center", gap: 7, padding: "7px 8px 7px 12px", borderRadius: 11, background: "#fff", border: "1px solid #E4DFDA", font: "600 12.5px var(--font)", color: "#1A1520" }}>
+              {v}
+              <button
+                type="button"
+                aria-label={`Retirer ${v}`}
+                onClick={() => onChange(values.filter((_, j) => j !== i))}
+                style={{ width: 20, height: 20, borderRadius: 7, background: "#FFF7F7", color: "#D64545", font: "700 11px var(--font)", display: "grid", placeItems: "center" }}
+              >
+                ✕
+              </button>
+            </span>
+          ))}
+        </div>
+      )}
+      <div style={{ display: "flex", gap: 8 }}>
+        <input
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          // Entrée = confirmer l'ajout, PAS soumettre le formulaire produit.
+          onKeyDown={(e) => {
+            if (e.key === "Enter") {
+              e.preventDefault();
+              add();
+            }
+          }}
+          placeholder={placeholder}
+          style={{ ...input, flex: 1 }}
+        />
+        <button
+          type="button"
+          onClick={add}
+          disabled={!draft.trim()}
+          style={{ flex: "none", height: 46, padding: "0 18px", borderRadius: 13, border: "none", background: draft.trim() ? colors.brand : "#F0EDEA", color: draft.trim() ? "#fff" : "#9A9299", font: "700 13px var(--font)", cursor: draft.trim() ? "pointer" : "default" }}
+        >
+          Ajouter
+        </button>
+      </div>
+    </div>
+  );
+}
+
 /** Vignette carrée d'un média (photo ou vidéo). Cadre neutre si vide. */
 function MediaThumb({ kind, src, size = 44 }: { kind: "image" | "video"; src: string; size?: number }) {
   const box: React.CSSProperties = {
@@ -337,6 +415,19 @@ export default function ProductForm({
 
   // Couverture (unique, obligatoire) : URL ou fichier.
   const [coverUrl, setCoverUrl] = useState(product?.imageUrl ?? "");
+  // Ingrédients et types au choix : édités en pastilles (TagListEditor),
+  // sérialisés en champ caché au format « virgules » d'origine.
+  const [ingredients, setIngredients] = useState<string[]>(product?.ingredients ?? []);
+  const [variants, setVariants] = useState<string[]>(product?.variants ?? []);
+  // Suppléments édités ligne à ligne (nom + prix séparés) : le format texte
+  // « Nom:prix, Nom » était une source de fautes de frappe. Sérialisés dans
+  // un champ caché au même format — le parseur serveur ne change pas.
+  const [supps, setSupps] = useState<{ name: string; price: string }[]>(
+    product?.supplements?.map((s) => ({
+      name: s.name,
+      price: s.price > 0 ? String(s.price) : "",
+    })) ?? [],
+  );
   const coverFileRef = useRef<HTMLInputElement>(null);
   const [coverFile, setCoverFile] = useState<{ name: string; url: string } | null>(null);
 
@@ -413,36 +504,92 @@ export default function ProductForm({
           <label htmlFor="p-desc" style={label}>Description</label>
           <textarea id="p-desc" name="description" rows={3} defaultValue={product?.description ?? ""} placeholder="Préparation, accompagnements…" style={{ ...input, height: "auto", padding: "12px 14px", resize: "vertical", fontFamily: "var(--font)" }} />
 
-          {/* section ingrédients */}
+          {/* section ingrédients — pastilles + bouton « Ajouter » */}
           <div style={sectionCard}>
             <div style={{ font: "700 12px var(--font)", color: "#1A1520", letterSpacing: ".04em" }}>INGRÉDIENTS</div>
-            <label htmlFor="p-ingredients" style={{ ...label, margin: "10px 0 7px", color: "#5C5560", fontWeight: 500 }}>
-              Séparés par des virgules — affichés sur la fiche produit de l&apos;app client.
-            </label>
-            <input
-              id="p-ingredients"
+            <div style={{ ...label, margin: "10px 0 7px", color: "#5C5560", fontWeight: 500 }}>
+              Affichés sur la fiche produit de l&apos;app client. Tapez un ingrédient
+              puis confirmez avec <b>Ajouter</b> (ou Entrée).
+            </div>
+            <TagListEditor
               name="ingredients"
-              defaultValue={product?.ingredients.join(", ") ?? ""}
-              placeholder="Semoule, agneau, pois chiches, harissa"
-              style={input}
+              values={ingredients}
+              onChange={setIngredients}
+              placeholder="Ex. Semoule"
             />
           </div>
 
-          {/* section types au choix */}
+          {/* section types au choix — pastilles + bouton « Ajouter » */}
           <div style={sectionCard}>
             <div style={{ font: "700 12px var(--font)", color: "#1A1520", letterSpacing: ".04em" }}>TYPES AU CHOIX</div>
-            <label htmlFor="p-variants" style={{ ...label, margin: "10px 0 7px", color: "#5C5560", fontWeight: 500 }}>
-              Parfums ou déclinaisons au MÊME prix, séparés par des virgules — le client devra en
-              choisir un avant d&apos;ajouter au panier (ex. milkshake, glace, jus). Laissez vide
+            <div style={{ ...label, margin: "10px 0 7px", color: "#5C5560", fontWeight: 500 }}>
+              Parfums ou déclinaisons au MÊME prix — le client devra en choisir un
+              avant d&apos;ajouter au panier (ex. milkshake, glace, jus). Laissez vide
               pour un produit sans déclinaison.
-            </label>
-            <input
-              id="p-variants"
+            </div>
+            <TagListEditor
               name="variants"
-              defaultValue={product?.variants?.join(", ") ?? ""}
-              placeholder="Fraise, Chocolat, Oréo"
-              style={input}
+              values={variants}
+              onChange={setVariants}
+              placeholder="Ex. Fraise"
             />
+          </div>
+
+          {/* section suppléments — éditeur ligne à ligne : un nom, un prix,
+              rien à taper « au bon format ». Sérialisé en champ caché. */}
+          <div style={sectionCard}>
+            <div style={{ font: "700 12px var(--font)", color: "#1A1520", letterSpacing: ".04em" }}>SUPPLÉMENTS</div>
+            <div style={{ ...label, margin: "10px 0 7px", color: "#5C5560", fontWeight: 500 }}>
+              Extras optionnels et cumulables. Prix vide ou 0 = <b>offert</b>.
+              Le client coche ce qu&apos;il veut, le prix s&apos;ajoute au produit.
+            </div>
+            <input
+              type="hidden"
+              name="supplements"
+              value={supps
+                .filter((s) => s.name.trim())
+                .map((s) => (s.price.trim() ? `${s.name.trim()}:${s.price.trim()}` : s.name.trim()))
+                .join(", ")}
+            />
+            {supps.map((s, i) => (
+              <div key={i} style={{ display: "flex", gap: 8, marginBottom: 8 }}>
+                <input
+                  value={s.name}
+                  onChange={(e) => setSupps((cur) => cur.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))}
+                  placeholder="Nom (ex. Nutella)"
+                  aria-label={`Nom du supplément ${i + 1}`}
+                  style={{ ...input, flex: 1 }}
+                />
+                <input
+                  value={s.price}
+                  onChange={(e) => {
+                    // Chiffres et séparateur décimal uniquement — la virgule
+                    // tapée au clavier tunisien devient un point.
+                    const clean = e.target.value.replace(",", ".").replace(/[^0-9.]/g, "");
+                    setSupps((cur) => cur.map((x, j) => (j === i ? { ...x, price: clean } : x)));
+                  }}
+                  placeholder="Prix (DT) — vide = offert"
+                  inputMode="decimal"
+                  aria-label={`Prix du supplément ${i + 1}`}
+                  style={{ ...input, flex: "none", width: 170 }}
+                />
+                <button
+                  type="button"
+                  onClick={() => setSupps((cur) => cur.filter((_, j) => j !== i))}
+                  aria-label="Retirer ce supplément"
+                  style={{ flex: "none", width: 46, height: 46, borderRadius: 13, border: "1px solid #F2D8D8", background: "#FFF7F7", color: "#D64545", font: "700 15px var(--font)", cursor: "pointer" }}
+                >
+                  ✕
+                </button>
+              </div>
+            ))}
+            <button
+              type="button"
+              onClick={() => setSupps((cur) => [...cur, { name: "", price: "" }])}
+              style={{ height: 40, padding: "0 14px", borderRadius: 11, border: "1px dashed #D8D2CC", background: "#fff", color: "#5C5560", font: "600 12.5px var(--font)", cursor: "pointer" }}
+            >
+              + Ajouter un supplément
+            </button>
           </div>
 
           {/* ---------- section MÉDIAS ---------- */}

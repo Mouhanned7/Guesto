@@ -13,9 +13,11 @@ class SignupScreen extends StatefulWidget {
 }
 
 class _SignupScreenState extends State<SignupScreen> {
-  final _name = TextEditingController(text: 'Sofiane Rahmani');
-  final _cin = TextEditingController(text: 'AB 128 4471');
-  final _phone = TextEditingController(text: '+216 24 118 407');
+  // Champs VIDES au départ : des exemples pré-remplis finissaient enregistrés
+  // tels quels sur de vrais comptes. L'exemple vit dans le hint, pas la valeur.
+  final _name = TextEditingController();
+  final _cin = TextEditingController();
+  final _phone = TextEditingController();
   final _email = TextEditingController();
   final _password = TextEditingController();
   bool _loading = false;
@@ -32,6 +34,12 @@ class _SignupScreenState extends State<SignupScreen> {
 
   Future<void> _submit() async {
     if (_loading) return;
+    // Les champs partent vides : sans ce contrôle, un compte sans nom ni CIN
+    // arriverait tel quel dans le dossier de vérification.
+    if (_name.text.trim().isEmpty || _cin.text.trim().isEmpty) {
+      _toast('Renseignez votre nom complet et votre n° de carte d\'identité.');
+      return;
+    }
     if (_email.text.trim().isEmpty || _password.text.length < 6) {
       _toast('Renseignez un e-mail et un mot de passe (6+ caractères).');
       return;
@@ -74,13 +82,18 @@ class _SignupScreenState extends State<SignupScreen> {
               padding: const EdgeInsets.fromLTRB(24, 20, 24, 24),
               children: [
                 _label('Nom complet'),
-                _field(icon: Icons.person_outline, controller: _name),
+                _field(
+                  icon: Icons.person_outline,
+                  controller: _name,
+                  hint: 'Votre nom et prénom',
+                ),
                 const SizedBox(height: 16),
                 _label('CIN (n° carte d\'identité)'),
                 _field(
                   icon: Icons.badge_outlined,
                   iconColor: AppColors.brand,
                   controller: _cin,
+                  hint: 'N° de votre carte d\'identité',
                   letterSpacing: 1,
                   bordered: true,
                   trailing: Row(
@@ -110,7 +123,11 @@ class _SignupScreenState extends State<SignupScreen> {
                 ),
                 const SizedBox(height: 16),
                 _label('Téléphone'),
-                _field(icon: Icons.phone_outlined, controller: _phone),
+                _field(
+                  icon: Icons.phone_outlined,
+                  controller: _phone,
+                  hint: '+216 …',
+                ),
                 const SizedBox(height: 16),
                 _label('Email'),
                 _field(

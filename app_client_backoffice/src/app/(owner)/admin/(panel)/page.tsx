@@ -4,7 +4,7 @@ import RealtimeRefresher from "@/components/admin/RealtimeRefresher";
 import { colors } from "@/lib/theme";
 import { price } from "@/lib/format";
 import ReviewsPanel from "@/components/admin/ReviewsPanel";
-import { getOwner, getDashboardStats, getAdminReviews, type StageTiming } from "@/data/admin";
+import { getOwner, getDashboardStats, getAdminReviews, getAdminServers, getServerTotals, getOrdersJournal, type StageTiming, type JournalOrder } from "@/data/admin";
 
 const card: React.CSSProperties = { background: "#fff", borderRadius: 18, boxShadow: "0 8px 24px rgba(23,19,28,.05)" };
 
@@ -13,12 +13,75 @@ export default async function DashboardPage({
 }: {
   searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
 }) {
-  const days = (await searchParams).periode === "30" ? 30 : 7;
-  const [owner, stats, reviews] = await Promise.all([
+  const params = await searchParams;
+  const days = params.periode === "30" ? 30 : 7;
+  // Filtres de la section « Totaux par serveur » — indépendants du reste du
+  // dashboard : srv (id serveur), sj (jour précis), sp (période glissante).
+  const srvId = typeof params.srv === "string" ? params.srv : "";
+  const srvDay = typeof params.sj === "string" ? params.sj : "";
+  const srvPeriod = srvDay ? "" : typeof params.sp === "string" ? params.sp : "7";
+  // Panneau « commandes d'un serveur » (clic sur une ligne des totaux) :
+  // srvd (id serveur), sds (statut), sdj (jour précis), sdp (période).
+  const detailId = typeof params.srvd === "string" ? params.srvd : "";
+  const detailStatus = typeof params.sds === "string" ? params.sds : "";
+  const detailDay = typeof params.sdj === "string" ? params.sdj : "";
+  const detailPeriod = detailDay ? "" : typeof params.sdp === "string" ? params.sdp : "7";
+  const [owner, stats, reviews, team, serverTotals, detailOrders] = await Promise.all([
     getOwner(),
     getDashboardStats(days as 7 | 30),
     getAdminReviews(),
+    getAdminServers(),
+    getServerTotals({
+      serverId: srvId || undefined,
+      day: srvDay || (srvPeriod === "jour" ? new Date().toLocaleDateString("sv-SE") : undefined),
+      days: srvPeriod === "7" ? 7 : srvPeriod === "30" ? 30 : undefined,
+    }),
+    detailId
+      ? getOrdersJournal({
+          serverId: detailId,
+          status: detailStatus || undefined,
+          day: detailDay || (detailPeriod === "jour" ? new Date().toLocaleDateString("sv-SE") : undefined),
+          days: detailPeriod === "7" ? 7 : detailPeriod === "30" ? 30 : undefined,
+        })
+      : Promise.resolve([] as JournalOrder[]),
   ]);
+  // Liens de la section, en conservant les autres filtres posés.
+  const srvHref = (patch: { srv?: string; sj?: string; sp?: string }) => {
+    const next = { srv: srvId, sj: srvDay, sp: srvPeriod, ...patch };
+    const q = new URLSearchParams();
+    if (next.srv) q.set("srv", next.srv);
+    if (next.sj) q.set("sj", next.sj);
+    else if (next.sp && next.sp !== "7") q.set("sp", next.sp);
+    if (params.periode === "30") q.set("periode", "30");
+    const qs = q.toString();
+    return "/admin" + (qs ? "?" + qs : "") + "#serveurs";
+  };
+  // Liens du panneau détail — conservent les filtres de la section derrière.
+  const srvdHref = (patch: { srvd?: string; sds?: string; sdj?: string; sdp?: string }) => {
+    const next = { srvd: detailId, sds: detailStatus, sdj: detailDay, sdp: detailPeriod, ...patch };
+    const q = new URLSearchParams();
+    if (srvId) q.set("srv", srvId);
+    if (srvDay) q.set("sj", srvDay);
+    else if (srvPeriod && srvPeriod !== "7") q.set("sp", srvPeriod);
+    if (params.periode === "30") q.set("periode", "30");
+    if (next.srvd) {
+      q.set("srvd", next.srvd);
+      if (next.sds) q.set("sds", next.sds);
+      if (next.sdj) q.set("sdj", next.sdj);
+      else if (next.sdp && next.sdp !== "7") q.set("sdp", next.sdp);
+    }
+    const qs = q.toString();
+    return "/admin" + (qs ? "?" + qs : "") + "#serveurs";
+  };
+  // Champs cachés du formulaire « jour précis » du panneau (GET) : tout ce qui
+  // doit survivre au submit, sauf sdj que le champ date porte lui-même.
+  const panelHidden: Record<string, string> = {};
+  if (srvId) panelHidden.srv = srvId;
+  if (srvDay) panelHidden.sj = srvDay;
+  else if (srvPeriod && srvPeriod !== "7") panelHidden.sp = srvPeriod;
+  if (params.periode === "30") panelHidden.periode = "30";
+  if (detailId) panelHidden.srvd = detailId;
+  if (detailStatus) panelHidden.sds = detailStatus;
   const live = stats.liveOrders.slice(0, 3);
 
   const split = stats.paymentSplit;
@@ -154,9 +217,195 @@ export default async function DashboardPage({
           agir. */}
       <StageTimings timings={stats.stageTimings} days={days} />
 
+      {/* ---- Totaux par serveur --------------------------------------------
+          Le journal TOTAL de chaque serveur : commandes, en cours, annulées,
+          encaissé — filtrable par période, jour précis et serveur. */}
+      <div id="serveurs" style={{ ...card, padding: 22, marginTop: 22 }}>
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
+          <div>
+            <div style={{ font: "700 16px var(--font)", color: "#1A1520" }}>Totaux par serveur</div>
+            <div style={{ font: "500 12px var(--font)", color: "#9A9299", marginTop: 2 }}>
+              {srvDay
+                ? "Journée du " + new Date(srvDay + "T12:00:00").toLocaleDateString("fr-FR", { day: "numeric", month: "long" })
+                : srvPeriod === "jour"
+                  ? "Aujourd'hui"
+                  : srvPeriod === "30"
+                    ? "30 derniers jours"
+                    : "7 derniers jours"}
+              {srvId ? " · " + (team.find((t) => t.id === srvId)?.name ?? "serveur") : " · toute l'équipe"}
+            </div>
+          </div>
+          <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+            {([["jour", "Aujourd'hui"], ["7", "7 j"], ["30", "30 j"]] as const).map(([value, label]) => (
+              <Link key={value} href={srvHref({ sp: value, sj: "" })} style={srvChip(!srvDay && srvPeriod === value)}>
+                {label}
+              </Link>
+            ))}
+            {/* Jour précis : formulaire GET — la page reste un composant serveur. */}
+            <form method="get" action="/admin" style={{ display: "flex", gap: 6 }}>
+              {srvId && <input type="hidden" name="srv" value={srvId} />}
+              <input
+                type="date"
+                name="sj"
+                defaultValue={srvDay}
+                max={new Date().toLocaleDateString("sv-SE")}
+                aria-label="Choisir un jour précis"
+                style={{ height: 34, borderRadius: 10, border: "1px solid #E4DFDA", background: srvDay ? "#FCEAE2" : "#fff", color: "#5C5560", font: "600 12px var(--font)", padding: "0 8px" }}
+              />
+              <button type="submit" style={{ ...srvChip(false), border: "none", cursor: "pointer" }}>OK</button>
+            </form>
+          </div>
+        </div>
+
+        {/* filtre par serveur */}
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 14 }}>
+          <Link href={srvHref({ srv: "" })} style={srvChip(!srvId)}>Tous</Link>
+          {team.filter((t) => t.status === "actif").map((t) => (
+            <Link key={t.id} href={srvHref({ srv: t.id })} style={srvChip(srvId === t.id)}>
+              {t.name.split(" ")[0]}
+            </Link>
+          ))}
+        </div>
+
+        {serverTotals.length === 0 ? (
+          <div style={{ padding: "26px 16px", font: "500 13px var(--font)", color: "#9A9299", textAlign: "center" }}>
+            Aucune commande sur cette période.
+          </div>
+        ) : (
+          <div style={{ marginTop: 16, display: "flex", flexDirection: "column", gap: 8 }}>
+            {serverTotals.map((t) => {
+              const rowStyle: React.CSSProperties = { display: "flex", alignItems: "center", gap: 12, padding: "10px 12px", borderRadius: 13, background: "#FAF8F6", flexWrap: "wrap", textDecoration: "none" };
+              const row = (
+                <>
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={t.avatar} alt="" style={{ width: 34, height: 34, borderRadius: "50%", objectFit: "cover", flex: "none" }} />
+                  <div style={{ flex: "1 1 120px", minWidth: 0, font: "600 13.5px var(--font)", color: "#1A1520", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                    {t.name}
+                  </div>
+                  <SrvStat label="commandes" value={String(t.orders)} />
+                  <SrvStat label="en cours" value={String(t.inProgress)} color={t.inProgress ? colors.info : undefined} />
+                  <SrvStat label="annulées" value={String(t.cancelled)} color={t.cancelled ? colors.danger : undefined} />
+                  <div style={{ font: "700 14px var(--font)", color: colors.success, minWidth: 92, textAlign: "right" }}>
+                    {price(t.revenue)}
+                  </div>
+                </>
+              );
+              // Une ligne avec serveur s'ouvre en PANNEAU : toutes ses
+              // commandes, détaillées et filtrables.
+              return t.serverId ? (
+                <Link key={t.serverId} href={srvdHref({ srvd: t.serverId, sds: "", sdj: "", sdp: "7" })} style={rowStyle}>
+                  {row}
+                </Link>
+              ) : (
+                <div key="none" style={rowStyle}>
+                  {row}
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
       {/* Tous les avis reçus : restaurant, service et plats — trois familles
           issues de deux tables distinctes, jusqu'ici invisibles côté owner. */}
       <ReviewsPanel data={reviews} />
+
+      {/* ---- Panneau : toutes les commandes d'UN serveur -------------------
+          Ouvert au clic sur une ligne des totaux (?srvd=), piloté par l'URL
+          comme les autres panneaux — la page reste un composant serveur. */}
+      {detailId && (
+        <div style={{ position: "fixed", inset: 0, zIndex: 60 }}>
+          <Link href={srvdHref({ srvd: "" })} aria-label="Fermer" style={{ position: "absolute", inset: 0, background: "rgba(23,19,28,.45)" }} />
+          <div style={{ position: "absolute", top: 0, right: 0, bottom: 0, width: "min(480px, 100vw)", background: "#fff", boxShadow: "-12px 0 40px rgba(23,19,28,.2)", display: "flex", flexDirection: "column" }}>
+            {/* En-tête */}
+            <div style={{ padding: "18px 20px 14px", borderBottom: "1px solid #F0EDEA", display: "flex", alignItems: "center", gap: 12 }}>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ font: "700 16px var(--font)", color: "#1A1520", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                  {team.find((t) => t.id === detailId)?.name ?? serverTotals.find((t) => t.serverId === detailId)?.name ?? "Serveur"}
+                </div>
+                <div style={{ font: "500 12px var(--font)", color: "#9A9299", marginTop: 2 }}>
+                  {detailOrders.length} commande{detailOrders.length > 1 ? "s" : ""}
+                  {" · "}
+                  {price(detailOrders.filter((o) => o.statusRaw === "paid").reduce((s, o) => s + o.total, 0))} encaissé
+                </div>
+              </div>
+              <Link href={srvdHref({ srvd: "" })} aria-label="Fermer" style={{ width: 34, height: 34, borderRadius: 10, background: "#F5F3F1", display: "grid", placeItems: "center", color: "#5C5560", font: "700 15px var(--font)", textDecoration: "none" }}>
+                ✕
+              </Link>
+            </div>
+
+            {/* Filtres : période / jour précis, puis statut */}
+            <div style={{ padding: "12px 20px", borderBottom: "1px solid #F0EDEA", display: "flex", flexDirection: "column", gap: 8 }}>
+              <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
+                {([["jour", "Aujourd'hui"], ["7", "7 j"], ["30", "30 j"]] as const).map(([value, label]) => (
+                  <Link key={value} href={srvdHref({ sdp: value, sdj: "" })} style={srvChip(!detailDay && detailPeriod === value)}>
+                    {label}
+                  </Link>
+                ))}
+                {/* Jour précis : formulaire GET, la page reste côté serveur. */}
+                <form method="get" action="/admin" style={{ display: "flex", gap: 6 }}>
+                  {Object.entries(panelHidden).map(([k, v]) => (
+                    <input key={k} type="hidden" name={k} value={v} />
+                  ))}
+                  <input
+                    type="date"
+                    name="sdj"
+                    defaultValue={detailDay}
+                    max={new Date().toLocaleDateString("sv-SE")}
+                    aria-label="Choisir un jour précis"
+                    style={{ height: 32, borderRadius: 10, border: "1px solid #E4DFDA", background: detailDay ? "#FCEAE2" : "#fff", color: "#5C5560", font: "600 12px var(--font)", padding: "0 8px" }}
+                  />
+                  <button type="submit" style={{ ...srvChip(false), height: 32, border: "none", cursor: "pointer" }}>OK</button>
+                </form>
+              </div>
+              <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                {([["", "Toutes"], ["confirmed", "Confirmées"], ["preparing", "En préparation"], ["served", "Prêtes"], ["paid", "Payées"], ["cancelled", "Annulées"]] as const).map(([value, label]) => (
+                  <Link key={value || "all"} href={srvdHref({ sds: value })} style={{ ...srvChip(detailStatus === value), height: 30, padding: "0 11px" }}>
+                    {label}
+                  </Link>
+                ))}
+              </div>
+            </div>
+
+            {/* Les commandes, détaillées produit par produit */}
+            <div className="noscroll" style={{ flex: 1, overflowY: "auto", padding: "14px 20px 20px", display: "flex", flexDirection: "column", gap: 10 }}>
+              {detailOrders.length === 0 && (
+                <div style={{ padding: "36px 12px", font: "500 13px var(--font)", color: "#9A9299", textAlign: "center" }}>
+                  Aucune commande pour ces filtres.
+                </div>
+              )}
+              {detailOrders.map((o) => (
+                <div key={o.id} style={{ borderRadius: 13, background: "#FAF8F6", padding: "12px 14px" }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                    <div style={{ font: "700 13.5px var(--font)", color: "#1A1520" }}>#{o.number}</div>
+                    <div style={{ font: "500 11.5px var(--font)", color: "#9A9299" }}>
+                      Table {o.table} · {o.date} {o.time}
+                    </div>
+                    <div style={{ marginLeft: "auto", font: "700 11px var(--font)", color: o.statusRaw === "cancelled" ? colors.danger : o.statusRaw === "paid" || o.statusRaw === "served" ? colors.success : colors.info, background: "#fff", borderRadius: 8, padding: "3px 8px" }}>
+                      {o.status}
+                    </div>
+                  </div>
+                  <div style={{ marginTop: 8, display: "flex", flexDirection: "column", gap: 4 }}>
+                    {o.items.map((it, i) => (
+                      <div key={i} style={{ display: "flex", gap: 8, font: "500 12px var(--font)", color: "#5C5560" }}>
+                        <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                          {it.qty} × {it.name}
+                          {it.note ? ` (${it.note})` : ""}
+                        </span>
+                        <span style={{ color: "#1A1520", fontWeight: 600 }}>{price(it.price * it.qty)}</span>
+                      </div>
+                    ))}
+                  </div>
+                  <div style={{ marginTop: 8, display: "flex", justifyContent: "space-between", font: "700 13px var(--font)", color: "#1A1520" }}>
+                    <span>Total</span>
+                    <span style={{ color: o.statusRaw === "cancelled" ? colors.danger : colors.success }}>{price(o.total)}</span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -271,6 +520,29 @@ function Legend({ color, label, value }: { color: string; label: string; value: 
       <span style={{ width: 10, height: 10, borderRadius: 3, background: color }} />
       <span style={{ font: "500 12px var(--font)", color: "#5C5560", flex: 1 }}>{label}</span>
       <span style={{ font: "700 12px var(--font)", color: "#1A1520" }}>{value}</span>
+    </div>
+  );
+}
+
+/** Pastille de filtre de la section « Totaux par serveur ». */
+const srvChip = (active: boolean): React.CSSProperties => ({
+  display: "inline-flex",
+  alignItems: "center",
+  padding: "0 13px",
+  height: 34,
+  borderRadius: 10,
+  background: active ? colors.brand : "#F5F3F1",
+  color: active ? "#fff" : "#5C5560",
+  font: "600 12px var(--font)",
+  whiteSpace: "nowrap",
+});
+
+/** Compteur compact d'une ligne serveur. */
+function SrvStat({ label, value, color }: { label: string; value: string; color?: string }) {
+  return (
+    <div style={{ textAlign: "center", minWidth: 72 }}>
+      <div style={{ font: "700 14px var(--font)", color: color ?? "#1A1520" }}>{value}</div>
+      <div style={{ font: "500 10.5px var(--font)", color: "#9A9299" }}>{label}</div>
     </div>
   );
 }

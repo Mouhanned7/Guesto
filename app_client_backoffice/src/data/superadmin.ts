@@ -112,7 +112,10 @@ export async function getPlatformStats(): Promise<PlatformStats> {
     mrr: (subsRes.data ?? [])
       .filter((s) => ["active", "trialing"].includes(s.status))
       .reduce((s, sub) => s + Number(sub.price_tnd), 0),
-    ordersToday: orders.filter((o) => new Date(o.created_at) >= startOfToday).length,
+    // Annulées exclues : une commande annulée ne compte dans aucun total.
+    ordersToday: orders.filter(
+      (o) => o.status !== "cancelled" && new Date(o.created_at) >= startOfToday,
+    ).length,
     clientCount: roles.filter((r) => r === "client").length,
     serverCount: (serversRes.data ?? []).length,
     pendingVerifications: (serversRes.data ?? []).filter(
@@ -237,8 +240,11 @@ export async function getAllRestaurants(): Promise<PlatformRestaurant[]> {
         cur.ordersPrev += 1;
       }
     }
-    // Clients : toute commande réellement envoyée compte (payée ou non).
-    if (o.created_by) (recent ? cur.clients : cur.clientsPrev).add(o.created_by);
+    // Clients : toute commande réellement envoyée compte (payée ou non) —
+    // sauf annulée : un client dont la seule commande a été annulée n'est
+    // pas un client servi.
+    if (o.created_by && o.status !== "cancelled")
+      (recent ? cur.clients : cur.clientsPrev).add(o.created_by);
     orderAgg.set(o.restaurant_id, cur);
   }
 
@@ -513,4 +519,162 @@ export async function getPlatformRevenues(): Promise<PlatformRevenues> {
       }),
     })),
   };
+}
+
+// ---------------------------------------------------------------------------
+// Journal global (tous les restaurants confondus)
+// ---------------------------------------------------------------------------
+
+export interface GlobalLogEntry {
+  /** ISO — trié du plus récent au plus ancien. */
+  at: string;
+  type: "order" | "payment" | "rating";
+  /** Nom du restaurant concerné — le journal est transverse. */
+  restaurant: string;
+  label: string;
+}
+
+/** Mêmes libellés que le journal par restaurant (superadmin-actions). */
+const LOG_STATUS_FR: Record<string, string> = {
+  selection: "panier en cours",
+  pending_confirmation: "envoyée",
+  confirmed: "confirmée",
+  preparing: "en préparation",
+  served: "prête",
+  paid: "payée",
+  cancelled: "annulée",
+};
+
+/**
+ * Journal d'activité de TOUTE la plateforme, agrégé à la demande depuis les
+ * tables existantes (commandes, paiements, avis) — même principe que
+ * `getRestaurantLog` (superadmin-actions), mais sans filtre restaurant et
+ * paginé : on lit `limit + 1` lignes par source pour savoir s'il en reste
+ * (le bouton « Afficher plus » ne s'affiche que dans ce cas).
+ */
+export async function getGlobalLog(
+  limit: number,
+  filters: {
+    /** Restreindre à UN restaurant. */
+    restaurantId?: string;
+    /** Jour précis AAAA-MM-JJ (prime sur `days`). */
+    day?: string;
+    /** Période glissante en jours (1 = aujourd'hui approx., 7, 30…). */
+    days?: number;
+  } = {},
+): Promise<{ entries: GlobalLogEntry[]; hasMore: boolean }> {
+  const supabase = await createClient();
+  const probe = limit + 1;
+
+  // Bornes temporelles communes aux trois sources.
+  let from: string | undefined;
+  let to: string | undefined;
+  if (filters.day && /^\d{4}-\d{2}-\d{2}$/.test(filters.day)) {
+    const start = new Date(`${filters.day}T00:00:00`);
+    from = start.toISOString();
+    to = new Date(start.getTime() + 24 * 3600 * 1000).toISOString();
+  } else if (filters.days) {
+    from = new Date(Date.now() - filters.days * 24 * 3600 * 1000).toISOString();
+  }
+
+  let ordersQ = supabase
+    .from("orders")
+    .select("order_number, status, total_amount, created_at, tables(label), restaurants(name)");
+  let paymentsQ = supabase
+    .from("payments")
+    .select("amount, provider, state, created_at, orders!inner(order_number, restaurants(name))");
+  let ratingsQ = supabase
+    .from("ratings")
+    .select("rating, target, created_at, restaurants(name)");
+  if (filters.restaurantId) {
+    ordersQ = ordersQ.eq("restaurant_id", filters.restaurantId);
+    paymentsQ = paymentsQ.eq("restaurant_id", filters.restaurantId);
+    ratingsQ = ratingsQ.eq("restaurant_id", filters.restaurantId);
+  }
+  if (from) {
+    ordersQ = ordersQ.gte("created_at", from);
+    paymentsQ = paymentsQ.gte("created_at", from);
+    ratingsQ = ratingsQ.gte("created_at", from);
+  }
+  if (to) {
+    ordersQ = ordersQ.lt("created_at", to);
+    paymentsQ = paymentsQ.lt("created_at", to);
+    ratingsQ = ratingsQ.lt("created_at", to);
+  }
+
+  const [ordersRes, paymentsRes, ratingsRes] = await Promise.all([
+    ordersQ.order("created_at", { ascending: false }).limit(probe),
+    paymentsQ.order("created_at", { ascending: false }).limit(probe),
+    ratingsQ.order("created_at", { ascending: false }).limit(probe),
+  ]);
+
+  if (ordersRes.error)
+    throw new Error(`Chargement du journal impossible : ${ordersRes.error.message}`);
+
+  const dt = (v: number) => `${Number(v).toLocaleString("fr-FR", { minimumFractionDigits: 3 })} DT`;
+  const entries: GlobalLogEntry[] = [];
+
+  type OrderRow = {
+    order_number: number | null;
+    status: string;
+    total_amount: number | string;
+    created_at: string;
+    tables: { label: string } | null;
+    restaurants: { name: string } | null;
+  };
+  for (const o of (ordersRes.data ?? []) as unknown as OrderRow[]) {
+    entries.push({
+      at: o.created_at,
+      type: "order",
+      restaurant: o.restaurants?.name ?? "—",
+      label:
+        `Commande #${o.order_number ?? "—"} · Table ${o.tables?.label ?? "?"} · ` +
+        `${dt(Number(o.total_amount))} — ${LOG_STATUS_FR[o.status] ?? o.status}`,
+    });
+  }
+
+  type PaymentRow = {
+    amount: number | string;
+    provider: string;
+    state: string;
+    created_at: string;
+    orders: { order_number: number | null; restaurants: { name: string } | null } | null;
+  };
+  for (const p of (paymentsRes.data ?? []) as unknown as PaymentRow[]) {
+    const state = p.state === "succeeded" ? "réussi" : p.state === "pending" ? "en attente" : p.state;
+    entries.push({
+      at: p.created_at,
+      type: "payment",
+      restaurant: p.orders?.restaurants?.name ?? "—",
+      label: `Paiement ${p.provider} · ${dt(Number(p.amount))} — ${state} (commande #${p.orders?.order_number ?? "—"})`,
+    });
+  }
+
+  type RatingRow = {
+    rating: number | string;
+    target: string;
+    created_at: string;
+    restaurants: { name: string } | null;
+  };
+  for (const r of (ratingsRes.data ?? []) as unknown as RatingRow[]) {
+    entries.push({
+      at: r.created_at,
+      type: "rating",
+      restaurant: r.restaurants?.name ?? "—",
+      label: `Avis client · ${Number(r.rating)}★ (${r.target === "server" ? "service" : "restaurant"})`,
+    });
+  }
+
+  entries.sort((a, b) => (a.at < b.at ? 1 : -1));
+  return { entries: entries.slice(0, limit), hasMore: entries.length > limit };
+}
+
+/** Liste LÉGÈRE id + nom des restaurants — pour les filtres (journal). */
+export async function getRestaurantOptions(): Promise<{ id: string; name: string }[]> {
+  const supabase = await createClient();
+  const { data } = await supabase.from("restaurants").select("id, name").order("name");
+  return (data ?? []).map((r) => ({
+    id: r.id as string,
+    name: (r.name ?? "—") as string,
+  }));
 }

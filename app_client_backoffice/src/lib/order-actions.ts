@@ -196,17 +196,42 @@ async function resolveRestaurantAndTable(supabase: Awaited<ReturnType<typeof cre
   return scope;
 }
 
-/** Ajoute un produit à la sélection de la table (crée session + commande si besoin). */
-export async function addToCart(productId: string, qty = 1, variant?: string): Promise<AddResult> {
+/**
+ * Ajoute un produit à la sélection de la table (crée session + commande si
+ * besoin).
+ *
+ * `variant` : type choisi (parfum) — exclusif, sans effet sur le prix.
+ * `supplements` : NOMS des suppléments cochés. Leur PRIX est relu ici, en
+ * base — jamais pris du navigateur : un client outillé pourrait sinon
+ * s'offrir le Nutella. Un nom inconnu du produit est simplement ignoré.
+ */
+export async function addToCart(
+  productId: string,
+  qty = 1,
+  variant?: string,
+  supplements?: string[],
+): Promise<AddResult> {
   const supabase = await createClient();
+
+  // Snapshot produit — le menu peut changer, la commande reste fidèle.
+  // `supplements` d'abord, puis repli sans la colonne : le patch
+  // product-supplements.sql peut ne pas avoir été joué.
+  const fetchProduct = async () => {
+    const full = await supabase
+      .from("products")
+      .select("id, name, price, image_url, supplements")
+      .eq("id", productId)
+      .single();
+    if (!full.error) return full;
+    return supabase.from("products").select("id, name, price, image_url").eq("id", productId).single();
+  };
 
   // Ces trois lectures sont indépendantes → en parallèle (1 aller-retour au
   // lieu de 3). L'ajout au panier doit rester quasi instantané pour le client.
   const [session, scope, { data: product, error: productError }] = await Promise.all([
     ensureClientUser(supabase),
     resolveRestaurantAndTable(supabase),
-    // Snapshot produit — le menu peut changer, la commande reste fidèle.
-    supabase.from("products").select("id, name, price, image_url").eq("id", productId).single(),
+    fetchProduct(),
   ]);
 
   if ("error" in session && session.error) return { error: session.error };
@@ -217,7 +242,26 @@ export async function addToCart(productId: string, qty = 1, variant?: string): P
 
   if (productError || !product) return { error: "Produit introuvable." };
 
-  let { orderId, status, line: existing } = await findOpenOrder(supabase, userId, restaurantId, tableId, productId, variant);
+  // Suppléments retenus : intersection entre ce que le client a coché et ce
+  // que LE PRODUIT propose réellement (nom + prix pris en base).
+  const offered = (
+    ((product as { supplements?: { name: string; price: number }[] | null }).supplements ?? [])
+  ).filter((x) => x && typeof x.name === "string");
+  const chosen = (supplements ?? [])
+    .map((n) => offered.find((o) => o.name === n))
+    .filter((o): o is { name: string; price: number } => !!o);
+  const extraPrice = chosen.reduce((sum, o) => sum + (Number(o.price) || 0), 0);
+
+  // La ligne du panier est identifiée par produit + note complète (type ET
+  // suppléments) : « Crêpe + Nutella » et « Crêpe + Fromage » ne doivent pas
+  // fusionner.
+  const noteParts = [
+    ...(variant?.trim() ? [variant.trim()] : []),
+    ...chosen.map((o) => `+ ${o.name}`),
+  ];
+  const note = noteParts.length ? noteParts.join(", ") : undefined;
+
+  let { orderId, status, line: existing } = await findOpenOrder(supabase, userId, restaurantId, tableId, productId, note);
 
   // Commande déjà partie en cuisine : on N'INCRÉMENTE PAS une ligne existante
   // (elle a déjà été préparée / servie). Le nouvel article est ajouté à part,
@@ -257,12 +301,15 @@ export async function addToCart(productId: string, qty = 1, variant?: string): P
       product_id: product.id,
       participant_id: participantId,
       product_name: product.name,
-      unit_price: product.price,
+      // Prix du produit + suppléments, FIGÉ au moment de l'ajout : les
+      // triggers de total (unit_price × qty) n'ont rien à connaître des
+      // suppléments.
+      unit_price: Number(product.price) + extraPrice,
       image_url: product.image_url,
       qty,
-      // Type choisi par le client (« Fraise »…) — c'est ce que liront la
-      // cuisine, l'app serveur et le back-office.
-      note: variant?.trim() || null,
+      // Type et suppléments choisis — c'est ce que liront la cuisine,
+      // l'app serveur et le back-office.
+      note: note ?? null,
     });
     if (error) return { error: error.message };
   }

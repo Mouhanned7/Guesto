@@ -37,13 +37,19 @@ export async function advanceOrder(formData: FormData): Promise<void> {
   if (!id || !["preparing", "served"].includes(next)) return;
 
   const supabase = await createClient();
-  const owner = await getOwnerScope();
-  const { error } = await supabase
+  // Plus de getOwnerScope() ici : il coûtait DEUX allers-retours séquentiels
+  // (auth.getUser() vers Supabase Auth puis select restaurants), soit
+  // 400-700 ms par clic, pour une information dont la RLS n'a pas besoin —
+  // les policies owner filtrent déjà sur owner_id = auth.uid().
+  // `select("id")` sert de contrôle : 0 ligne = commande hors périmètre.
+  const { data: updated, error } = await supabase
     .from("orders")
     .update({ status: next })
     .eq("id", id)
-    .eq("restaurant_id", owner.restaurantId);
+    .select("id")
+    .maybeSingle();
   if (error) throw new Error(`Changement de statut impossible : ${error.message}`);
+  if (!updated) throw new Error("Commande introuvable pour ce restaurant.");
 
   revalidatePath("/admin/tables");
   revalidatePath("/admin");
@@ -58,13 +64,15 @@ export async function cancelOrder(formData: FormData): Promise<void> {
   if (!id) return;
 
   const supabase = await createClient();
-  const owner = await getOwnerScope();
-  const { error } = await supabase
+  // Même allègement que advanceOrder : la RLS remplace le cadrage explicite.
+  const { data: updated, error } = await supabase
     .from("orders")
     .update({ status: "cancelled" })
     .eq("id", id)
-    .eq("restaurant_id", owner.restaurantId);
+    .select("id")
+    .maybeSingle();
   if (error) throw new Error(`Annulation impossible : ${error.message}`);
+  if (!updated) throw new Error("Commande introuvable pour ce restaurant.");
 
   revalidatePath("/admin/tables");
   revalidatePath("/admin");
@@ -80,13 +88,13 @@ export async function settleCashOrder(formData: FormData): Promise<void> {
   if (!id) return;
 
   const supabase = await createClient();
-  const owner = await getOwnerScope();
 
   const { data: order } = await supabase
     .from("orders")
-    .select("total_amount, status, payments ( amount, state )")
+    // restaurant_id lu ICI plutôt que via getOwnerScope() : la ligne est déjà
+    // chargée et la RLS l'a déjà filtrée — deux allers-retours économisés.
+    .select("restaurant_id, total_amount, status, payments ( amount, state )")
     .eq("id", id)
-    .eq("restaurant_id", owner.restaurantId)
     .maybeSingle();
   if (!order) throw new Error("Commande introuvable.");
   if (order.status !== "served")
@@ -100,7 +108,7 @@ export async function settleCashOrder(formData: FormData): Promise<void> {
   if (remaining > 0) {
     const { error: payError } = await supabase.from("payments").insert({
       order_id: id,
-      restaurant_id: owner.restaurantId,
+      restaurant_id: order.restaurant_id,
       provider: "cash",
       state: "succeeded",
       amount: remaining,
@@ -112,8 +120,7 @@ export async function settleCashOrder(formData: FormData): Promise<void> {
   const { error } = await supabase
     .from("orders")
     .update({ status: "paid" })
-    .eq("id", id)
-    .eq("restaurant_id", owner.restaurantId);
+    .eq("id", id);
   if (error) throw new Error(`Clôture de la commande impossible : ${error.message}`);
 
   revalidatePath("/admin/tables");
@@ -513,6 +520,18 @@ export async function saveProduct(_prev: ActionState, formData: FormData): Promi
     .split(",")
     .map((s) => s.trim())
     .filter(Boolean);
+  // Suppléments « Nutella:2, Fromage:1.5, Amandes » → [{name, price}].
+  // Sans prix (ou prix illisible) = offert (0). Les prix négatifs sont
+  // ramenés à 0 — un supplément ne fait pas de remise.
+  const supplements = String(formData.get("supplements") ?? "")
+    .split(",")
+    .map((part) => {
+      const [rawName, rawPrice] = part.split(":");
+      const name = (rawName ?? "").trim();
+      const price = Math.max(0, Number(String(rawPrice ?? "").replace(",", ".")) || 0);
+      return name ? { name, price } : null;
+    })
+    .filter((x): x is { name: string; price: number } => x !== null);
   // Badge promo : présent → le produit rejoint l'offre « À la une » côté client.
   let badge = String(formData.get("badge") ?? "").trim() || null;
 
@@ -574,6 +593,7 @@ export async function saveProduct(_prev: ActionState, formData: FormData): Promi
     gallery,
     ingredients,
     variants: variants.length ? variants : null,
+    supplements: supplements.length ? supplements : null,
     badge,
   };
 
@@ -586,7 +606,7 @@ export async function saveProduct(_prev: ActionState, formData: FormData): Promi
     if (isUndefinedColumn(error)) {
       // Colonne `videos` absente → on enregistre sans elle (video_url conservé).
       patchMissing = true;
-      const { videos: _drop, variants: _drop2, ...legacy } = fields;
+      const { videos: _drop, variants: _drop2, supplements: _drop3, ...legacy } = fields;
       ({ error } = await run(legacy));
     }
     if (error) return { error: error.message };
@@ -598,7 +618,7 @@ export async function saveProduct(_prev: ActionState, formData: FormData): Promi
     let { error } = await run();
     if (isUndefinedColumn(error)) {
       patchMissing = true;
-      const { videos: _drop, variants: _drop2, ...legacy } = payload as typeof fields;
+      const { videos: _drop, variants: _drop2, supplements: _drop3, ...legacy } = payload as typeof fields;
       payload = legacy;
       ({ error } = await run());
     }

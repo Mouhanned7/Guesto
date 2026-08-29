@@ -11,22 +11,27 @@ import {
 } from "@/lib/support-actions";
 
 /**
- * Chat interne restaurant ↔ équipe Guesto, côté back-office (owner) comme
- * superadmin. `side` désigne QUI regarde : ses propres messages sont à droite.
+ * Chat interne ↔ équipe Guesto, côté back-office (owner) comme superadmin.
+ * `side` désigne QUI regarde : ses propres messages sont à droite.
  *
- * Les nouveaux messages arrivent en direct (Supabase Realtime sur
- * `support_messages`) — sans rechargement ni interrogation périodique.
+ * Le fil vise un RESTAURANT (`restaurantId`) ou un SERVEUR (`serverId`,
+ * patch support-chat-server.sql) — jamais les deux. Les nouveaux messages
+ * arrivent en direct (Supabase Realtime sur `support_messages`).
  */
 export default function SupportChat({
-  restaurantId,
+  restaurantId = "",
+  serverId = "",
   side,
   height = 420,
 }: {
-  restaurantId: string;
+  restaurantId?: string;
+  serverId?: string;
   side: "owner" | "admin";
   height?: number;
 }) {
   const accent = side === "admin" ? "#8A4FBE" : "#F4682E";
+  // Libellé de l'interlocuteur non-Guesto sous les bulles.
+  const peerLabel = serverId ? "Serveur" : "Restaurant";
   const [messages, setMessages] = useState<SupportMessage[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
@@ -38,13 +43,13 @@ export default function SupportChat({
   );
 
   const load = useCallback(async () => {
-    const res = await getSupportThread(restaurantId);
+    const res = await getSupportThread(restaurantId, serverId || undefined);
     if (res.error) setLoadError(res.error);
     else {
       setLoadError(null);
       setMessages(res.messages ?? []);
     }
-  }, [restaurantId]);
+  }, [restaurantId, serverId]);
 
   useEffect(() => {
     void load();
@@ -62,14 +67,16 @@ export default function SupportChat({
   useEffect(() => {
     const supabase = createClient();
     const channel = supabase
-      .channel(`support-${restaurantId}`)
+      .channel(`support-${serverId || restaurantId}`)
       .on(
         "postgres_changes",
         {
           event: "INSERT",
           schema: "public",
           table: "support_messages",
-          filter: `restaurant_id=eq.${restaurantId}`,
+          filter: serverId
+            ? `server_id=eq.${serverId}`
+            : `restaurant_id=eq.${restaurantId}`,
         },
         () => void load(),
       )
@@ -77,7 +84,7 @@ export default function SupportChat({
     return () => {
       void supabase.removeChannel(channel);
     };
-  }, [restaurantId, load]);
+  }, [restaurantId, serverId, load]);
 
   // Toujours montrer le dernier message.
   useEffect(() => {
@@ -110,11 +117,13 @@ export default function SupportChat({
           <div style={{ margin: "auto", textAlign: "center", maxWidth: 300 }}>
             <div style={{ fontSize: 26 }}>💬</div>
             <div style={{ font: "600 13px var(--font)", color: "#5C5560", marginTop: 6 }}>
-              {side === "admin" ? "Aucun message de ce restaurant" : "Démarrez la conversation"}
+              {side === "admin"
+                ? `Aucun message de ce ${serverId ? "serveur" : "restaurant"}`
+                : "Démarrez la conversation"}
             </div>
             <div style={{ font: "400 12px/1.5 var(--font)", color: "#9A9299", marginTop: 4 }}>
               {side === "admin"
-                ? "Vous pouvez écrire en premier — le propriétaire recevra une notification."
+                ? `Vous pouvez écrire en premier — ${serverId ? "le serveur recevra" : "le propriétaire recevra"} une notification.`
                 : "Posez votre question à l'équipe Guesto : identité, abonnement, incident…"}
             </div>
           </div>
@@ -140,7 +149,7 @@ export default function SupportChat({
                   {m.body}
                 </div>
                 <div style={{ font: "500 10.5px var(--font)", color: "#9A9299", marginTop: 3, textAlign: mine ? "right" : "left" }}>
-                  {m.fromGuesto ? "Équipe Guesto" : "Restaurant"} · {time(m.createdAt)}
+                  {m.fromGuesto ? "Équipe Guesto" : peerLabel} · {time(m.createdAt)}
                 </div>
               </div>
             </div>
@@ -149,7 +158,12 @@ export default function SupportChat({
       </div>
 
       <form action={formAction} style={{ display: "flex", gap: 10, marginTop: 12, alignItems: "flex-end" }}>
-        {side === "admin" && <input type="hidden" name="restaurantId" value={restaurantId} />}
+        {side === "admin" && !serverId && (
+          <input type="hidden" name="restaurantId" value={restaurantId} />
+        )}
+        {side === "admin" && serverId && (
+          <input type="hidden" name="serverId" value={serverId} />
+        )}
         <textarea
           name="body"
           value={draft}

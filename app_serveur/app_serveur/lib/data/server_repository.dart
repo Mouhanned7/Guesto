@@ -95,7 +95,9 @@ class ServerRepo {
     final rows =
         await _db
                 .from('products')
-                .select('id, name, description, tagline, price, image_url')
+                .select(
+                  'id, name, description, tagline, price, image_url, gallery, ingredients',
+                )
                 .eq('category_id', categoryId)
                 .eq('is_available', true)
                 .order('sort_order')
@@ -108,6 +110,9 @@ class ServerRepo {
             description: (p['description'] ?? p['tagline'] ?? '') as String,
             price: (p['price'] as num?)?.toDouble() ?? 0,
             imageUrl: p['image_url'] as String?,
+            gallery: ((p['gallery'] as List?) ?? const []).cast<String>(),
+            ingredients: ((p['ingredients'] as List?) ?? const [])
+                .cast<String>(),
           ),
         )
         .toList();
@@ -168,6 +173,27 @@ class ServerRepo {
       await _db.from('order_items').update({'qty': qty}).eq('id', ids.first);
       if (ids.length > 1) {
         await _db.from('order_items').delete().inFilter('id', ids.sublist(1));
+      }
+      return null;
+    } on PostgrestException catch (e) {
+      return e.message;
+    } catch (e) {
+      return e.toString();
+    }
+  }
+
+  /// Quantité ABSOLUE d'une LIGNE précise du panier (par id `order_items`),
+  /// 0 = suppression de la ligne.
+  ///
+  /// Contrairement à [setOrderItemQty], rien n'est consolidé : une ligne avec
+  /// note (type ou suppléments choisis par le client) reste distincte des
+  /// autres lignes du même produit.
+  Future<String?> setOrderLineQty(String itemId, int qty) async {
+    try {
+      if (qty <= 0) {
+        await _db.from('order_items').delete().eq('id', itemId);
+      } else {
+        await _db.from('order_items').update({'qty': qty}).eq('id', itemId);
       }
       return null;
     } on PostgrestException catch (e) {
@@ -553,6 +579,7 @@ class ServerRepo {
   Stream<T> _liveStream<T>(Future<T> Function() fetch) {
     late final StreamController<T> ctrl;
     RealtimeChannel? channel;
+    Timer? poll;
 
     Future<void> push() async {
       try {
@@ -587,9 +614,15 @@ class ServerRepo {
             callback: (_) => push(),
           )
           ..subscribe();
+        // Filet de sécurité : le websocket Realtime peut tomber sans signal
+        // (veille, wifi de salle) et laisser l'écran figé. Un rechargement
+        // périodique garantit que plan de salle, commandes et détail restent
+        // à jour même sans événement reçu.
+        poll = Timer.periodic(const Duration(seconds: 20), (_) => push());
       },
       onCancel: () async {
         _liveReloaders.remove(push);
+        poll?.cancel();
         if (channel != null) await _db.removeChannel(channel!);
       },
     );
@@ -656,13 +689,18 @@ class ServerRepo {
       tableRows = tableRows.where((t) => allowed.contains(t['id'])).toList();
     }
 
-    // Dernière commande active par table.
+    // Dernière commande active par table — et nombre TOTAL d'articles en
+    // cours sur la table (toutes commandes actives confondues), affiché sur
+    // la vignette du plan de salle.
     final activeByTable = <String, Order>{};
+    final itemsByTable = <String, int>{};
     for (final o in orders) {
       if (o.status == OrderStatus.paid || o.status == OrderStatus.cancelled) {
         continue;
       }
-      activeByTable.putIfAbsent(o._tableId ?? '', () => o);
+      final tid = o._tableId ?? '';
+      activeByTable.putIfAbsent(tid, () => o);
+      itemsByTable[tid] = (itemsByTable[tid] ?? 0) + o.itemCount;
     }
 
     return tableRows.map<TableModel>((t) {
@@ -682,6 +720,7 @@ class ServerRepo {
         guests: o == null ? 0 : o.seatCount,
         status: status,
         activeOrderId: o?.id,
+        itemsCount: itemsByTable[id] ?? 0,
       );
     }).toList();
   }
@@ -998,6 +1037,8 @@ class ServerRepo {
         unread: !((n['is_read'] ?? false) as bool),
         orderId: meta['order_id'] as String?,
         threadId: meta['thread_id'] as String?,
+        // Fil support serveur ↔ équipe Guesto (support-chat-server.sql).
+        isSupport: meta['audience'] == 'server',
       );
     }).toList();
   }
@@ -1212,6 +1253,63 @@ class ServerRepo {
   }
 
   // ---------------------------------------------------------------------------
+  // SUPPORT GUESTO (fil serveur ↔ équipe Guesto — table support_messages,
+  // patch supabase/support-chat-server.sql ; le superadmin répond depuis
+  // /superadmin/messages)
+  // ---------------------------------------------------------------------------
+
+  /// Flux temps réel du fil support de CE serveur, en ordre chronologique.
+  ///
+  /// La RLS ne montre déjà que les lignes `server_id = auth.uid()` ; le filtre
+  /// explicite évite quand même de réveiller l'écran pour les fils des autres.
+  Stream<List<ChatMessage>> supportStream() {
+    final me = Session.serverId;
+    return _db
+        .from('support_messages')
+        .stream(primaryKey: ['id'])
+        .eq('server_id', me ?? '')
+        // ⚠️ .order() sur un stream Realtime supabase_flutter trie DESCENDANT
+        // par défaut — on force ascendant pour l'ordre chronologique du chat.
+        .order('created_at', ascending: true)
+        .map(
+          (rows) => rows
+              .map(
+                (m) => ChatMessage(
+                  text: (m['body'] ?? '') as String,
+                  // `sender_role` figé à l'écriture : reste juste même si le
+                  // compte admin qui a répondu disparaît.
+                  fromMe: m['sender_role'] == 'server',
+                  time: _clock(
+                    DateTime.tryParse(m['created_at'] as String? ?? ''),
+                  ),
+                ),
+              )
+              .toList(),
+        );
+  }
+
+  /// Envoie un message à l'équipe Guesto. Retourne `null` si OK, sinon un
+  /// message d'erreur (table absente = patch support-chat-server.sql pas joué).
+  Future<String?> sendSupportMessage(String body) async {
+    final me = Session.serverId;
+    final text = body.trim();
+    if (me == null || text.isEmpty) return null;
+    try {
+      await _db.from('support_messages').insert({
+        'server_id': me,
+        'sender_id': me,
+        'sender_role': 'server',
+        'body': text,
+      });
+      return null;
+    } on PostgrestException catch (e) {
+      return e.message;
+    } catch (e) {
+      return e.toString();
+    }
+  }
+
+  // ---------------------------------------------------------------------------
   // MAPPING
   // ---------------------------------------------------------------------------
   Order _mapOrder(Map<String, dynamic> row) {
@@ -1263,6 +1361,7 @@ class ServerRepo {
     final mappedItems = items.map((i) {
       final pid = i['participant_id'] as String?;
       return OrderItem(
+        id: (i['id'] ?? '') as String,
         productId: (i['product_id'] ?? '') as String,
         name: (i['product_name'] ?? '') as String,
         qty: (i['qty'] ?? 1) as int,
@@ -1489,11 +1588,20 @@ class MenuItem {
   final String description;
   final double price;
   final String? imageUrl;
+
+  /// Photos additionnelles (`products.gallery`) — la fiche au long-press.
+  final List<String> gallery;
+
+  /// Ingrédients (`products.ingredients`) — même source que l'app client.
+  final List<String> ingredients;
+
   const MenuItem({
     required this.id,
     required this.name,
     required this.description,
     required this.price,
     this.imageUrl,
+    this.gallery = const [],
+    this.ingredients = const [],
   });
 }

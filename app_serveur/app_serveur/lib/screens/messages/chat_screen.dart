@@ -150,14 +150,7 @@ class _ChatScreenState extends State<ChatScreen> {
       ),
       child: Row(
         children: [
-          InkWell(
-            onTap: () => Navigator.of(context).maybePop(),
-            child: const Icon(
-              Icons.arrow_back_ios_new,
-              size: 20,
-              color: Colors.white,
-            ),
-          ),
+          const DeepBackButton(),
           const SizedBox(width: 12),
           Avatar(url: widget.thread.avatar, name: widget.thread.name, size: 42),
           const SizedBox(width: 12),

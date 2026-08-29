@@ -82,16 +82,24 @@ export default async function OrdersJournalPage({
   const day = date || (periode === "jour" ? todayIso : "");
   const days = periode === "7" ? 7 : periode === "30" ? 30 : undefined;
 
-  const [orders, servers, detail] = await Promise.all([
+  // Pagination « Afficher plus » : 50 lignes, puis ?n=100, ?n=150…
+  // On lit UNE ligne de plus que demandé : si elle existe, il reste du
+  // journal à charger et le bouton s'affiche.
+  const shown = Math.min(500, Math.max(50, Number(params.n) || 50));
+
+  const [fetched, servers, detail] = await Promise.all([
     getOrdersJournal({
       serverId: serverId || undefined,
       status: status || undefined,
       day: day || undefined,
       days,
+      limit: shown + 1,
     }),
     getAdminServers(),
     detailId ? getOrderDetail(detailId) : Promise.resolve(null),
   ]);
+  const hasMore = fetched.length > shown;
+  const orders = fetched.slice(0, shown);
   const team = servers.filter((s) => s.status === "actif");
 
   /**
@@ -147,7 +155,8 @@ export default async function OrdersJournalPage({
       <RealtimeRefresher tables={["orders", "order_items", "payments"]} />
       <div style={{ font: "700 24px var(--font)", color: "#1A1520" }}>Commandes</div>
       <div style={{ font: "500 13px var(--font)", color: "#9A9299", marginTop: 3 }}>
-        {orders.length} commande{orders.length > 1 ? "s" : ""}
+        {orders.length}
+        {hasMore ? "+" : ""} commande{orders.length > 1 ? "s" : ""}
         {pendingCount > 0 && (
           <>
             {" · "}
@@ -398,6 +407,27 @@ export default async function OrdersJournalPage({
               </div>
             );
           })}
+        </div>
+      )}
+
+      {/* « Afficher plus » : simple lien ?n=+50 — la page reste un composant
+          serveur, et le lien se partage/rafraîchit sans perdre l'endroit. */}
+      {hasMore && (
+        <div style={{ display: "flex", justifyContent: "center", marginTop: 16 }}>
+          <Link
+            href={(() => {
+              const q = new URLSearchParams();
+              if (serverId) q.set("serveur", serverId);
+              if (status) q.set("statut", status);
+              if (date) q.set("date", date);
+              else if (periode) q.set("periode", periode);
+              q.set("n", String(shown + 50));
+              return `/admin/commandes?${q.toString()}`;
+            })()}
+            style={{ height: 44, padding: "0 22px", display: "inline-flex", alignItems: "center", borderRadius: 12, background: "#fff", border: "1px solid #E4DFDA", color: "#1A1520", font: "600 13px var(--font)", textDecoration: "none", boxShadow: "0 4px 12px rgba(23,19,28,.05)" }}
+          >
+            Afficher plus de commandes
+          </Link>
         </div>
       )}
 

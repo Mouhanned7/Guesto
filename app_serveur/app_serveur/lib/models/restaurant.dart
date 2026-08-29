@@ -71,6 +71,10 @@ class TableModel {
   /// pas soldée.
   final bool hasUnpaid;
 
+  /// Nombre d'articles des commandes EN COURS de la table (payées et annulées
+  /// exclues) — la moitié haute de la vignette du plan de salle.
+  final int itemsCount;
+
   const TableModel({
     required this.id,
     required this.label,
@@ -78,6 +82,7 @@ class TableModel {
     required this.status,
     this.activeOrderId,
     this.hasUnpaid = false,
+    this.itemsCount = 0,
   });
 
   bool get canRelease => status != TableStatus.free && !hasUnpaid;

@@ -106,12 +106,23 @@ class _ServerMenuScreenState extends State<ServerMenuScreen> {
   );
 
   /// Pop-up du panier : ce qui est DÉJÀ enregistré sur la commande.
-  void _showCart() => showOrderCart(
-    context,
-    order: _order,
-    tableLabel: widget.tableLabel,
-    onConfirm: _confirm,
-  );
+  Future<void> _showCart() async {
+    final result = await showOrderCart(
+      context,
+      order: _order,
+      tableLabel: widget.tableLabel,
+      onConfirm: _confirm,
+    );
+    if (!mounted) return;
+    // Commande supprimée depuis le panier : la saisie n'a plus d'objet, on
+    // rend la main à l'écran de la table.
+    if (result == 'deleted') {
+      Navigator.of(context).maybePop();
+      return;
+    }
+    // Sinon les lignes ont pu changer (− / + / corbeille) : on relit.
+    await _reloadOrder();
+  }
 
   /// Confirme la commande, puis rend la main à l'écran de la table.
   ///
@@ -139,7 +150,10 @@ class _ServerMenuScreenState extends State<ServerMenuScreen> {
 
     setState(() => _confirming = true);
     try {
-      if (order.status == OrderStatus.pendingConfirmation) {
+      // Déjà confirmée (bouton « + » du détail de commande) : rien à avancer,
+      // les produits sont déjà écrits — on adapte juste le message.
+      final wasPending = order.status == OrderStatus.pendingConfirmation;
+      if (wasPending) {
         await _repo.advanceOrder(id, OrderStatus.confirmed);
       }
       if (!mounted) return;
@@ -148,8 +162,11 @@ class _ServerMenuScreenState extends State<ServerMenuScreen> {
       messenger.showSnackBar(
         SnackBar(
           content: Text(
-            'Commande confirmée · ${order.itemCount} article'
-            '${order.itemCount > 1 ? 's' : ''} — envoyée en cuisine',
+            wasPending
+                ? 'Commande confirmée · ${order.itemCount} article'
+                      '${order.itemCount > 1 ? 's' : ''} — envoyée en cuisine'
+                : 'Commande mise à jour · ${order.itemCount} article'
+                      '${order.itemCount > 1 ? 's' : ''}',
           ),
           backgroundColor: AppColors.success,
           behavior: SnackBarBehavior.floating,
@@ -186,9 +203,9 @@ class _ServerMenuScreenState extends State<ServerMenuScreen> {
           ),
         );
         if (!context.mounted) return;
-        // Confirmée depuis la liste des produits : on se referme à notre tour
-        // pour rendre la main à l'écran de la table.
-        if (result == 'confirmed') {
+        // Confirmée — ou supprimée — depuis la liste des produits : on se
+        // referme à notre tour pour rendre la main à l'écran de la table.
+        if (result == 'confirmed' || result == 'deleted') {
           Navigator.of(context).maybePop();
           return;
         }
@@ -368,7 +385,10 @@ class _MenuProductsScreenState extends State<MenuProductsScreen> {
 
     setState(() => _confirming = true);
     try {
-      if (order.status == OrderStatus.pendingConfirmation) {
+      // Déjà confirmée (bouton « + » du détail de commande) : rien à avancer,
+      // les produits sont déjà écrits — on adapte juste le message.
+      final wasPending = order.status == OrderStatus.pendingConfirmation;
+      if (wasPending) {
         await _repo.advanceOrder(id, OrderStatus.confirmed);
       }
       if (!mounted) return;
@@ -379,8 +399,11 @@ class _MenuProductsScreenState extends State<MenuProductsScreen> {
       messenger.showSnackBar(
         SnackBar(
           content: Text(
-            'Commande confirmée · ${order.itemCount} article'
-            '${order.itemCount > 1 ? 's' : ''} — envoyée en cuisine',
+            wasPending
+                ? 'Commande confirmée · ${order.itemCount} article'
+                      '${order.itemCount > 1 ? 's' : ''} — envoyée en cuisine'
+                : 'Commande mise à jour · ${order.itemCount} article'
+                      '${order.itemCount > 1 ? 's' : ''}',
           ),
           backgroundColor: AppColors.success,
           behavior: SnackBarBehavior.floating,
@@ -448,12 +471,23 @@ class _MenuProductsScreenState extends State<MenuProductsScreen> {
             OrderActionBar(
               order: _order,
               confirming: _confirming,
-              onCart: () => showOrderCart(
-                context,
-                order: _order,
-                tableLabel: widget.tableLabel,
-                onConfirm: _confirm,
-              ),
+              onCart: () async {
+                final result = await showOrderCart(
+                  context,
+                  order: _order,
+                  tableLabel: widget.tableLabel,
+                  onConfirm: _confirm,
+                );
+                if (!context.mounted) return;
+                // Supprimée depuis le panier : on remonte, l'écran des
+                // catégories se referme à son tour (même chemin que
+                // `confirmed`).
+                if (result == 'deleted') {
+                  Navigator.of(context).pop('deleted');
+                  return;
+                }
+                await _reloadOrder();
+              },
               onConfirm: _confirm,
             ),
         ],
@@ -464,66 +498,249 @@ class _MenuProductsScreenState extends State<MenuProductsScreen> {
   String _tableTitle(String label) =>
       label.startsWith('T') ? 'Table ${label.substring(1)}' : 'Table $label';
 
+  /// Fiche du produit — LONG APPUI sur une ligne : la grande photo, la
+  /// description, les ingrédients et les autres photos, pour que le serveur
+  /// puisse répondre au client sans sortir de la saisie.
+  void _showProductSheet(MenuItem p) {
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: AppColors.surface,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
+      ),
+      builder: (sheet) => SafeArea(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.of(sheet).size.height * .85,
+          ),
+          child: SingleChildScrollView(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(22, 14, 22, 20),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Center(
+                    child: Container(
+                      width: 40,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: AppColors.textMuted.withValues(alpha: .35),
+                        borderRadius: BorderRadius.circular(2),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  AppImage(
+                    p.imageUrl ?? '',
+                    width: double.infinity,
+                    height: 190,
+                    radius: 18,
+                  ),
+                  const SizedBox(height: 14),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: Text(
+                          p.name,
+                          style: const TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.w800,
+                            color: AppColors.textPrimary,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Text(
+                        '${p.price.toStringAsFixed(2)} DT',
+                        style: const TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.brand,
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (p.description.isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      p.description,
+                      style: const TextStyle(
+                        fontSize: 13,
+                        height: 1.5,
+                        fontWeight: FontWeight.w500,
+                        color: AppColors.textMuted,
+                      ),
+                    ),
+                  ],
+                  if (p.ingredients.isNotEmpty) ...[
+                    const SizedBox(height: 14),
+                    const Text(
+                      'INGRÉDIENTS',
+                      style: TextStyle(
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: .6,
+                        color: AppColors.textMuted,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 7,
+                      runSpacing: 7,
+                      children: [
+                        for (final ing in p.ingredients)
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 11,
+                              vertical: 6,
+                            ),
+                            decoration: BoxDecoration(
+                              color: AppColors.bg,
+                              borderRadius: BorderRadius.circular(11),
+                            ),
+                            child: Text(
+                              ing,
+                              style: const TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: AppColors.textPrimary,
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ],
+                  if (p.gallery.isNotEmpty) ...[
+                    const SizedBox(height: 14),
+                    const Text(
+                      'AUTRES PHOTOS',
+                      style: TextStyle(
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: .6,
+                        color: AppColors.textMuted,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    SizedBox(
+                      height: 92,
+                      child: ListView.separated(
+                        scrollDirection: Axis.horizontal,
+                        itemCount: p.gallery.length,
+                        separatorBuilder: (_, _) => const SizedBox(width: 8),
+                        itemBuilder: (_, i) => AppImage(
+                          p.gallery[i],
+                          width: 122,
+                          height: 92,
+                          radius: 13,
+                        ),
+                      ),
+                    ),
+                  ],
+                  if (widget.orderId != null) ...[
+                    const SizedBox(height: 18),
+                    Material(
+                      color: AppColors.brand,
+                      borderRadius: BorderRadius.circular(15),
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(15),
+                        onTap: () {
+                          Navigator.of(sheet).pop();
+                          _setQty(p, _qtyOf(p.id) + 1);
+                        },
+                        child: const SizedBox(
+                          height: 52,
+                          width: double.infinity,
+                          child: Center(
+                            child: Text(
+                              'Ajouter à la commande',
+                              style: TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w700,
+                                color: Colors.white,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _productRow(MenuItem p) {
     final qty = _qtyOf(p.id);
-    return Container(
-      padding: const EdgeInsets.all(11),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(18),
-        // Liseré sur les produits retenus : d'un coup d'œil, le serveur voit
-        // ce qu'il a déjà pris dans la catégorie, sans relire les quantités.
-        border: qty == 0
-            ? null
-            : Border.all(color: AppColors.brand, width: 1.4),
-      ),
-      child: Row(
-        children: [
-          AppImage(p.imageUrl ?? '', width: 54, height: 54, radius: 13),
-          const SizedBox(width: 13),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+    return GestureDetector(
+      // Long appui : la fiche complète du produit (photos, ingrédients…).
+      onLongPress: () => _showProductSheet(p),
+      child: Container(
+        padding: const EdgeInsets.all(11),
+        decoration: BoxDecoration(
+          color: AppColors.surface,
+          borderRadius: BorderRadius.circular(18),
+          // Liseré sur les produits retenus : d'un coup d'œil, le serveur voit
+          // ce qu'il a déjà pris dans la catégorie, sans relire les quantités.
+          border: qty == 0
+              ? null
+              : Border.all(color: AppColors.brand, width: 1.4),
+        ),
+        child: Row(
+          children: [
+            AppImage(p.imageUrl ?? '', width: 54, height: 54, radius: 13),
+            const SizedBox(width: 13),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    p.name,
+                    style: const TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.textPrimary,
+                    ),
+                  ),
+                  if (p.description.isNotEmpty)
+                    Text(
+                      p.description,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w500,
+                        color: AppColors.textMuted,
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
               children: [
                 Text(
-                  p.name,
+                  '${p.price.toStringAsFixed(2)} DT',
                   style: const TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w600,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
                     color: AppColors.textPrimary,
                   ),
                 ),
-                if (p.description.isNotEmpty)
-                  Text(
-                    p.description,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w500,
-                      color: AppColors.textMuted,
-                    ),
-                  ),
+                const SizedBox(height: 8),
+                qty == 0 ? _plusButton(() => _setQty(p, 1)) : _stepper(p, qty),
               ],
             ),
-          ),
-          const SizedBox(width: 8),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              Text(
-                '${p.price.toStringAsFixed(2)} DT',
-                style: const TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w700,
-                  color: AppColors.textPrimary,
-                ),
-              ),
-              const SizedBox(height: 8),
-              qty == 0 ? _plusButton(() => _setQty(p, 1)) : _stepper(p, qty),
-            ],
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -739,7 +956,12 @@ class OrderActionBar extends StatelessWidget {
 }
 
 /// Pop-up du panier : les produits DÉJÀ enregistrés sur la commande.
-void showOrderCart(
+///
+/// Le panier est ACTIF : chaque ligne porte son − / + (corbeille à 1) pour
+/// corriger la saisie sans repasser par les catégories, et « Supprimer toute
+/// la commande » annule la saisie entière. Retourne `'deleted'` quand la
+/// commande a été supprimée — l'appelant referme alors les écrans de saisie.
+Future<String?> showOrderCart(
   BuildContext context, {
   required Order? order,
   required String tableLabel,
@@ -748,184 +970,441 @@ void showOrderCart(
   /// la commande, donc là qu'il décide de l'envoyer.
   VoidCallback? onConfirm,
 }) {
-  showModalBottomSheet<void>(
+  return showModalBottomSheet<String>(
     context: context,
     backgroundColor: AppColors.surface,
     isScrollControlled: true,
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
     ),
-    builder: (sheet) {
-      final items = order?.items.where((i) => !i.isRejected).toList() ?? [];
-      final count = order?.itemCount ?? 0;
-      final total = order?.subtotal ?? 0;
-      return SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(22, 14, 22, 18),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Center(
-                child: Container(
-                  width: 40,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: AppColors.textMuted.withValues(alpha: .35),
-                    borderRadius: BorderRadius.circular(2),
+    builder: (_) => _OrderCartSheet(
+      order: order,
+      tableLabel: tableLabel,
+      onConfirm: onConfirm,
+    ),
+  );
+}
+
+class _OrderCartSheet extends StatefulWidget {
+  final Order? order;
+  final String tableLabel;
+  final VoidCallback? onConfirm;
+  const _OrderCartSheet({
+    required this.order,
+    required this.tableLabel,
+    this.onConfirm,
+  });
+
+  @override
+  State<_OrderCartSheet> createState() => _OrderCartSheetState();
+}
+
+class _OrderCartSheetState extends State<_OrderCartSheet> {
+  final _repo = ServerRepo.instance;
+
+  /// Copie locale de la commande : les − / + la mettent à jour immédiatement,
+  /// l'écriture réseau suit (même logique optimiste que l'écran de saisie).
+  Order? _order;
+  bool _deleting = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _order = widget.order;
+  }
+
+  /// Lignes modifiables : uniquement tant que la commande n'est pas partie
+  /// (une fois confirmée, le ticket est en cuisine — on ne le retouche plus).
+  bool get _editable =>
+      _order?.status == OrderStatus.pendingConfirmation ||
+      _order?.status == OrderStatus.selection;
+
+  Future<void> _reload() async {
+    final o = _order ?? widget.order;
+    if (o == null) return;
+    try {
+      final fresh = await _repo.orderDetail(o.id);
+      if (mounted) setState(() => _order = fresh);
+    } catch (_) {
+      // Relecture impossible : on garde l'affichage local.
+    }
+  }
+
+  /// Quantité ABSOLUE d'une ligne (0 = suppression) : écran d'abord, réseau
+  /// ensuite, retour à l'état réel si la base refuse.
+  Future<void> _setLine(OrderItem it, int qty) async {
+    final o = _order;
+    if (o == null) return;
+    final next = qty < 0 ? 0 : qty;
+
+    final lines = <OrderItem>[
+      for (final l in o.items)
+        if (!identical(l, it)) l else if (next > 0) l.copyWithQty(next),
+    ];
+    setState(() => _order = o.copyWithItems(lines));
+
+    // Par id de LIGNE quand on l'a (préserve les lignes à note : type,
+    // suppléments) ; repli par produit pour une ligne optimiste pas encore
+    // relue — elle est forcément sans note.
+    final err = it.id.isNotEmpty
+        ? await _repo.setOrderLineQty(it.id, next)
+        : await _repo.setOrderItemQty(
+            o.id,
+            productId: it.productId,
+            qty: next,
+            name: it.name,
+            price: it.price,
+            image: it.image,
+          );
+    if (!mounted || err == null) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('Modification impossible : $err'),
+        backgroundColor: AppColors.danger,
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
+    await _reload();
+  }
+
+  /// Supprime la commande ENTIÈRE (annulation « Erreur de saisie »), après
+  /// confirmation : le geste jette tout ce qui a été tapé à la table.
+  Future<void> _deleteAll() async {
+    final o = _order;
+    if (o == null || _deleting) return;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: AppColors.surface,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: const Text(
+          'Supprimer la commande ?',
+          style: TextStyle(
+            fontSize: 17,
+            fontWeight: FontWeight.w800,
+            color: AppColors.textPrimary,
+          ),
+        ),
+        content: const Text(
+          'Tous les produits saisis seront retirés et la commande annulée.',
+          style: TextStyle(
+            fontSize: 13.5,
+            height: 1.5,
+            color: AppColors.textMuted,
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text(
+              'Garder',
+              style: TextStyle(color: AppColors.textMuted),
+            ),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text(
+              'Supprimer',
+              style: TextStyle(
+                fontWeight: FontWeight.w700,
+                color: AppColors.danger,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+
+    setState(() => _deleting = true);
+    try {
+      await _repo.cancelOrder(o.id, 'Erreur de saisie');
+      if (!mounted) return;
+      Navigator.of(context).pop('deleted');
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _deleting = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Suppression impossible : $e'),
+          backgroundColor: AppColors.danger,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final order = _order;
+    final items = order?.items.where((i) => !i.isRejected).toList() ?? [];
+    final count = order?.itemCount ?? 0;
+    final total = order?.subtotal ?? 0;
+    final onConfirm = widget.onConfirm;
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(22, 14, 22, 18),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Center(
+              child: Container(
+                width: 40,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: AppColors.textMuted.withValues(alpha: .35),
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+            ),
+            const SizedBox(height: 16),
+            Text(
+              widget.tableLabel.isEmpty
+                  ? 'Commande en cours'
+                  : 'Commande · ${_tableTitleOf(widget.tableLabel)}',
+              style: const TextStyle(
+                fontSize: 17,
+                fontWeight: FontWeight.w700,
+                color: AppColors.textPrimary,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              items.isEmpty
+                  ? 'Aucun produit pour le moment'
+                  : '$count article${count > 1 ? 's' : ''} '
+                        'enregistré${count > 1 ? 's' : ''}',
+              style: const TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w500,
+                color: AppColors.textMuted,
+              ),
+            ),
+            const SizedBox(height: 14),
+            if (items.isEmpty)
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 22),
+                child: Text(
+                  'Ajoutez les produits demandés par le client : ils '
+                  'apparaîtront ici au fur et à mesure.',
+                  style: TextStyle(
+                    fontSize: 13,
+                    height: 1.5,
+                    color: AppColors.textMuted,
                   ),
                 ),
-              ),
-              const SizedBox(height: 16),
-              Text(
-                tableLabel.isEmpty
-                    ? 'Commande en cours'
-                    : 'Commande · ${_tableTitleOf(tableLabel)}',
-                style: const TextStyle(
-                  fontSize: 17,
-                  fontWeight: FontWeight.w700,
-                  color: AppColors.textPrimary,
+              )
+            else
+              ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxHeight: MediaQuery.of(context).size.height * .45,
+                ),
+                child: ListView.separated(
+                  shrinkWrap: true,
+                  padding: EdgeInsets.zero,
+                  itemCount: items.length,
+                  separatorBuilder: (_, _) => const SizedBox(height: 10),
+                  itemBuilder: (_, i) => _cartLine(items[i]),
                 ),
               ),
-              const SizedBox(height: 4),
-              Text(
-                items.isEmpty
-                    ? 'Aucun produit pour le moment'
-                    : '$count article${count > 1 ? 's' : ''} '
-                          'enregistré${count > 1 ? 's' : ''}',
-                style: const TextStyle(
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w500,
-                  color: AppColors.textMuted,
-                ),
-              ),
+            if (items.isNotEmpty) ...[
               const SizedBox(height: 14),
-              if (items.isEmpty)
-                const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 22),
-                  child: Text(
-                    'Ajoutez les produits demandés par le client : ils '
-                    'apparaîtront ici au fur et à mesure.',
+              Row(
+                children: [
+                  const Text(
+                    'Total',
                     style: TextStyle(
-                      fontSize: 13,
-                      height: 1.5,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
                       color: AppColors.textMuted,
                     ),
                   ),
-                )
-              else
-                ConstrainedBox(
-                  constraints: BoxConstraints(
-                    maxHeight: MediaQuery.of(sheet).size.height * .45,
-                  ),
-                  child: ListView.separated(
-                    shrinkWrap: true,
-                    padding: EdgeInsets.zero,
-                    itemCount: items.length,
-                    separatorBuilder: (_, _) => const SizedBox(height: 10),
-                    itemBuilder: (_, i) => _cartLine(items[i]),
-                  ),
-                ),
-              if (items.isNotEmpty) ...[
-                const SizedBox(height: 14),
-                Row(
-                  children: [
-                    const Text(
-                      'Total',
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.textMuted,
-                      ),
+                  const Spacer(),
+                  Text(
+                    '${total.toStringAsFixed(2)} DT',
+                    style: const TextStyle(
+                      fontSize: 17,
+                      fontWeight: FontWeight.w800,
+                      color: AppColors.brand,
                     ),
-                    const Spacer(),
-                    Text(
-                      '${total.toStringAsFixed(2)} DT',
-                      style: const TextStyle(
-                        fontSize: 17,
-                        fontWeight: FontWeight.w800,
-                        color: AppColors.brand,
-                      ),
-                    ),
-                  ],
-                ),
-                if (onConfirm != null) ...[
-                  const SizedBox(height: 16),
-                  Material(
-                    color: AppColors.success,
+                  ),
+                ],
+              ),
+              if (onConfirm != null) ...[
+                const SizedBox(height: 16),
+                Material(
+                  color: AppColors.success,
+                  borderRadius: BorderRadius.circular(16),
+                  child: InkWell(
                     borderRadius: BorderRadius.circular(16),
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(16),
-                      onTap: () {
-                        // Le panier se referme AVANT de confirmer : sinon la
-                        // feuille resterait ouverte par-dessus l'écran suivant.
-                        Navigator.of(sheet).pop();
-                        onConfirm();
-                      },
-                      child: const SizedBox(
-                        height: 54,
-                        width: double.infinity,
-                        child: Center(
-                          child: Text(
-                            'Confirmer la commande',
-                            style: TextStyle(
-                              fontSize: 15.5,
-                              fontWeight: FontWeight.w700,
-                              color: Colors.white,
-                            ),
+                    onTap: () {
+                      // Le panier se referme AVANT de confirmer : sinon la
+                      // feuille resterait ouverte par-dessus l'écran suivant.
+                      Navigator.of(context).pop();
+                      onConfirm();
+                    },
+                    child: const SizedBox(
+                      height: 54,
+                      width: double.infinity,
+                      child: Center(
+                        child: Text(
+                          'Confirmer la commande',
+                          style: TextStyle(
+                            fontSize: 15.5,
+                            fontWeight: FontWeight.w700,
+                            color: Colors.white,
                           ),
                         ),
                       ),
                     ),
                   ),
-                ],
+                ),
+              ],
+              if (_editable) ...[
+                const SizedBox(height: 4),
+                Center(
+                  child: _deleting
+                      ? const Padding(
+                          padding: EdgeInsets.all(10),
+                          child: SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2.2,
+                              color: AppColors.danger,
+                            ),
+                          ),
+                        )
+                      : TextButton.icon(
+                          onPressed: _deleteAll,
+                          icon: const Icon(
+                            Icons.delete_outline,
+                            size: 18,
+                            color: AppColors.danger,
+                          ),
+                          label: const Text(
+                            'Supprimer toute la commande',
+                            style: TextStyle(
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.danger,
+                            ),
+                          ),
+                        ),
+                ),
               ],
             ],
-          ),
-        ),
-      );
-    },
-  );
-}
-
-Widget _cartLine(OrderItem it) {
-  return Row(
-    children: [
-      AppImage(it.image, width: 42, height: 42, radius: 11),
-      const SizedBox(width: 11),
-      Expanded(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              it.name,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                fontSize: 13.5,
-                fontWeight: FontWeight.w600,
-                color: AppColors.textPrimary,
-              ),
-            ),
-            Text(
-              '${it.qty} × ${it.price.toStringAsFixed(2)} DT',
-              style: const TextStyle(
-                fontSize: 11.5,
-                fontWeight: FontWeight.w500,
-                color: AppColors.textMuted,
-              ),
-            ),
           ],
         ),
       ),
-      Text(
-        '${it.total.toStringAsFixed(2)} DT',
-        style: const TextStyle(
-          fontSize: 13.5,
-          fontWeight: FontWeight.w700,
-          color: AppColors.textPrimary,
+    );
+  }
+
+  Widget _cartLine(OrderItem it) {
+    return Row(
+      children: [
+        AppImage(it.image, width: 42, height: 42, radius: 11),
+        const SizedBox(width: 11),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                it.name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.textPrimary,
+                ),
+              ),
+              Text(
+                '${it.qty} × ${it.price.toStringAsFixed(2)} DT'
+                ' · ${it.total.toStringAsFixed(2)} DT',
+                style: const TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w500,
+                  color: AppColors.textMuted,
+                ),
+              ),
+              // Type et suppléments choisis par le client (« Fraise, + Nutella »).
+              if ((it.note ?? '').trim().isNotEmpty)
+                Text(
+                  it.note!,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 11,
+                    fontStyle: FontStyle.italic,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.brand,
+                  ),
+                ),
+            ],
+          ),
         ),
+        const SizedBox(width: 8),
+        if (_editable)
+          _lineStepper(it)
+        else
+          Text(
+            '×${it.qty}',
+            style: const TextStyle(
+              fontSize: 13.5,
+              fontWeight: FontWeight.w700,
+              color: AppColors.textPrimary,
+            ),
+          ),
+      ],
+    );
+  }
+
+  /// − quantité + de LA ligne. À 1, le « − » devient une corbeille : retirer
+  /// le produit est un geste assumé, pas un décrément de plus.
+  Widget _lineStepper(OrderItem it) {
+    return Container(
+      decoration: BoxDecoration(
+        color: AppColors.tint(AppColors.brand, 0.14),
+        borderRadius: BorderRadius.circular(12),
       ),
-    ],
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _lineBtn(
+            it.qty == 1 ? Icons.delete_outline : Icons.remove,
+            () => _setLine(it, it.qty - 1),
+          ),
+          SizedBox(
+            width: 28,
+            child: Text(
+              '${it.qty}',
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                fontSize: 14.5,
+                fontWeight: FontWeight.w800,
+                color: AppColors.textPrimary,
+              ),
+            ),
+          ),
+          _lineBtn(Icons.add, () => _setLine(it, it.qty + 1)),
+        ],
+      ),
+    );
+  }
+
+  Widget _lineBtn(IconData icon, VoidCallback onTap) => Material(
+    color: AppColors.brand,
+    borderRadius: BorderRadius.circular(12),
+    child: InkWell(
+      borderRadius: BorderRadius.circular(12),
+      onTap: onTap,
+      child: SizedBox(
+        width: 36,
+        height: 36,
+        child: Icon(icon, size: 18, color: Colors.white),
+      ),
+    ),
   );
 }

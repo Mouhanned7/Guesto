@@ -230,14 +230,13 @@ class _TablesScreenState extends State<TablesScreen> {
     );
   }
 
-  Color _dotColor(TableStatus s) => switch (s) {
-    TableStatus.free => AppColors.successDeep,
-    TableStatus.awaitingPayment => AppColors.amber,
-    _ => const Color(0xFF171C23),
-  };
-
+  /// Vignette d'une table occupée : deux moitiés séparées d'un trait
+  /// horizontal — en HAUT le nombre d'articles des commandes en cours, en BAS
+  /// le numéro de la table. Une table LIBRE reste sobre : le numéro seul,
+  /// sans trait ni compteur. Orange = occupée, gris = libre.
   Widget _tableCard(TableModel t) {
     final occupied = t.status != TableStatus.free;
+    final mutedOnCard = Colors.white.withValues(alpha: 0.75);
     return Material(
       color: occupied ? AppColors.brand : AppColors.surfaceOnDeep,
       borderRadius: BorderRadius.circular(18),
@@ -252,34 +251,13 @@ class _TablesScreenState extends State<TablesScreen> {
                 TableOrdersScreen(tableId: t.id, tableLabel: t.label),
           ),
         ),
-        child: Padding(
-          padding: const EdgeInsets.all(11),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Icon(
-                    Icons.table_restaurant_outlined,
-                    size: 18,
-                    color: occupied ? Colors.white : const Color(0xFF5D574F),
-                  ),
-                  Container(
-                    width: 8,
-                    height: 8,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: _dotColor(t.status),
-                    ),
-                  ),
-                ],
-              ),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
+        child: Stack(
+          children: [
+            if (!occupied)
+              // Table libre : le numéro seul, plein cadre.
+              Positioned.fill(
+                child: Center(
+                  child: Text(
                     t.label,
                     style: const TextStyle(
                       fontSize: 19,
@@ -287,20 +265,62 @@ class _TablesScreenState extends State<TablesScreen> {
                       color: Colors.white,
                     ),
                   ),
-                  // Text(
-                  //   occupied ? 'Occupée' : 'Libre',
-                  //   style: TextStyle(
-                  //     fontSize: 11,
-                  //     fontWeight: FontWeight.w500,
-                  //     color: occupied
-                  //         ? Colors.white.withValues(alpha: 0.85)
-                  //         : AppColors.textWarm,
-                  //   ),
-                  // ),
+                ),
+              )
+            else
+              Column(
+                children: [
+                  // Moitié haute : les articles en cours sur la table.
+                  Expanded(
+                    child: Center(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            '${t.itemsCount}',
+                            style: TextStyle(
+                              fontSize: 20,
+                              fontWeight: FontWeight.w800,
+                              height: 1.1,
+                              color: t.itemsCount > 0
+                                  ? Colors.white
+                                  : mutedOnCard,
+                            ),
+                          ),
+                          Text(
+                            'produit${t.itemsCount > 1 ? 's' : ''}',
+                            style: TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.w600,
+                              color: mutedOnCard,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  // Le trait horizontal qui coupe la vignette en deux.
+                  Container(
+                    height: 1,
+                    margin: const EdgeInsets.symmetric(horizontal: 12),
+                    color: Colors.white.withValues(alpha: 0.35),
+                  ),
+                  // Moitié basse : le numéro de la table.
+                  Expanded(
+                    child: Center(
+                      child: Text(
+                        t.label,
+                        style: const TextStyle(
+                          fontSize: 19,
+                          fontWeight: FontWeight.w700,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ),
+                  ),
                 ],
               ),
-            ],
-          ),
+          ],
         ),
       ),
     );

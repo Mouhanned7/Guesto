@@ -52,7 +52,7 @@ export default async function SuperRestaurantsPage() {
       <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
         {restaurants.map((r) => (
           <div key={r.id} style={{ padding: "16px 20px", borderRadius: 15, background: "#fff", boxShadow: "0 6px 16px rgba(23,19,28,.04)", opacity: r.isActive ? 1 : 0.65 }}>
-            <div style={{ display: "grid", gridTemplateColumns: COLS, gap: 12, alignItems: "center" }}>
+            <div className="super-resto-row" style={{ display: "grid", gridTemplateColumns: COLS, gap: 12, alignItems: "center" }}>
               <div>
                 <div style={{ font: "700 14px var(--font)", color: "#1A1520" }}>{r.name}</div>
                 <div style={{ font: "500 11px var(--font)", color: "#9A9299", marginTop: 2 }}>{r.city} · inscrit le {r.createdAt}</div>
@@ -61,19 +61,33 @@ export default async function SuperRestaurantsPage() {
                 <div style={{ font: "600 13px var(--font)", color: "#5C5560" }}>{r.ownerName}</div>
                 <div style={{ font: "500 11px var(--font)", color: "#9A9299" }}>{r.ownerEmail}</div>
               </div>
-              <span style={{ font: "600 13px var(--font)", color: "#5C5560" }}>{r.tableCount}</span>
-              <span style={{ justifySelf: "start", padding: "5px 12px", borderRadius: 11, background: r.plan ? "#F5EEF9" : "#F5F3F1", color: r.plan ? ACCENT : "#9A9299", font: "600 12px var(--font)" }}>
-                {r.plan ? PLAN_FR[r.plan] ?? r.plan : "Aucun"}
+              {/* Sur mobile (≤640px), la rangée d'en-tête est masquée : chaque
+                  valeur récupère son libellé via .super-lbl (invisible sur
+                  grand écran, où l'en-tête aligné joue déjà ce rôle). */}
+              <span className="super-cell" style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+                <span className="super-lbl">TABLES</span>
+                <span style={{ font: "600 13px var(--font)", color: "#5C5560" }}>{r.tableCount}</span>
               </span>
-              <span style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+              <span className="super-cell" style={{ display: "flex", flexDirection: "column", alignItems: "start", gap: 2, justifySelf: "start" }}>
+                <span className="super-lbl">PLAN</span>
+                <span style={{ padding: "5px 12px", borderRadius: 11, background: r.plan ? "#F5EEF9" : "#F5F3F1", color: r.plan ? ACCENT : "#9A9299", font: "600 12px var(--font)" }}>
+                  {r.plan ? PLAN_FR[r.plan] ?? r.plan : "Aucun"}
+                </span>
+              </span>
+              <span className="super-cell" style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+                <span className="super-lbl">CMD (30 J)</span>
                 <span style={{ font: "600 13px var(--font)", color: "#5C5560" }}>{r.orders30}</span>
                 <Trend cur={r.orders30} prev={r.ordersPrev30} />
               </span>
-              <span style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+              <span className="super-cell" style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+                <span className="super-lbl">CLIENTS (30 J)</span>
                 <span style={{ font: "600 13px var(--font)", color: "#5C5560" }}>{r.clients30}</span>
                 <Trend cur={r.clients30} prev={r.clientsPrev30} />
               </span>
-              <span style={{ font: "700 13px var(--font)", color: "#1A1520" }}>{price(r.revenue30)}</span>
+              <span className="super-cell" style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+                <span className="super-lbl">CA (30 J)</span>
+                <span style={{ font: "700 13px var(--font)", color: "#1A1520" }}>{price(r.revenue30)}</span>
+              </span>
               <form action={toggleRestaurantActive} style={{ justifySelf: "start" }}>
                 <input type="hidden" name="id" value={r.id} />
                 <input type="hidden" name="active" value={r.isActive ? "false" : "true"} />

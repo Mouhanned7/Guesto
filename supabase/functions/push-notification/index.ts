@@ -97,15 +97,23 @@ function deepLink(row: NotificationRow): string | undefined {
   const audience = typeof meta.audience === "string" ? meta.audience : null;
 
   const restaurantId = typeof meta.restaurant_id === "string" ? meta.restaurant_id : null;
+  const serverId = typeof meta.server_id === "string" ? meta.server_id : null;
+
+  // Fil support à destination d'un SERVEUR : pas d'URL web — l'app Flutter
+  // route elle-même vers /support d'après le meta (un web_url pointerait vers
+  // un site où le serveur n'a pas de compte).
+  if (audience === "server") return undefined;
 
   const path =
     audience === "client"
       ? row.kind === "message"
         ? "/messages"
         : "/panier"
-      : // Chat interne restaurant ↔ équipe Guesto (support_messages).
+      : // Chat interne restaurant/serveur ↔ équipe Guesto (support_messages).
         audience === "admin"
-        ? `/superadmin/messages${restaurantId ? `?resto=${restaurantId}` : ""}`
+        ? serverId
+          ? `/superadmin/messages?serveur=${serverId}`
+          : `/superadmin/messages${restaurantId ? `?resto=${restaurantId}` : ""}`
         : audience === "owner"
           ? "/admin/contact"
           : orderId

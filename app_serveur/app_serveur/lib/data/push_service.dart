@@ -79,6 +79,9 @@ class PushService {
       openOrder(orderId);
     } else if (threadId is String && threadId.isNotEmpty) {
       openThread(threadId);
+    } else if (data['audience'] == 'server' || data['server_id'] != null) {
+      // Réponse de l'équipe Guesto (fil support serveur ↔ superadmin).
+      _openRoute('/support');
     } else if (kind == 'invitation') {
       _openRoute('/invitations');
     }

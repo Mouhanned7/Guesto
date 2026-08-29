@@ -91,23 +91,38 @@ const fetchProducts = (restaurantId: string) =>
       // pas ces colonnes, et chacun des deux patchs peut manquer : on retente
       // sans la colonne fautive, et le menu continue de servir quoi qu'il
       // arrive. Coût amorti par le cache (mêmes 5 minutes que le menu).
-      const extrasById = new Map<string, { videos?: string[]; variants?: string[] }>();
-      type ExtraRow = { id: string; videos?: string[] | null; variants?: string[] | null };
-      const readExtras = async (cols: string) =>
-        publicClient.from("products").select(cols).eq("restaurant_id", restaurantId);
-      let extras = await readExtras("id, videos, variants");
-      if (extras.error) extras = await readExtras("id, videos");
-      if (extras.error) extras = await readExtras("id, variants");
-      if (!extras.error && extras.data)
-        for (const r of extras.data as unknown as ExtraRow[])
-          extrasById.set(r.id, {
-            videos: Array.isArray(r.videos) && r.videos.length ? r.videos : undefined,
-            variants: Array.isArray(r.variants) && r.variants.length ? r.variants : undefined,
-          });
+      // UNE requête par colonne : chacun des trois patchs (product-media,
+      // product-variants, product-supplements) peut manquer indépendamment —
+      // une requête combinée échouerait en bloc dès qu'une colonne est
+      // absente. Trois lectures en parallèle, amorties par le cache.
+      type Supp = { name: string; price: number };
+      const readCol = async <T,>(col: string): Promise<Map<string, T>> => {
+        const map = new Map<string, T>();
+        const { data: rowsCol, error } = await publicClient
+          .from("products")
+          .select(`id, ${col}`)
+          .eq("restaurant_id", restaurantId)
+          .not(col, "is", null);
+        if (!error && rowsCol)
+          for (const r of rowsCol as unknown as ({ id: string } & Record<string, T>)[]) {
+            const v = r[col];
+            if (Array.isArray(v) && v.length) map.set(r.id, v);
+          }
+        return map;
+      };
+      const [videosById, variantsById, suppsById] = await Promise.all([
+        readCol<string[]>("videos"),
+        readCol<string[]>("variants"),
+        readCol<Supp[]>("supplements"),
+      ]);
       return rows.map((r) => ({
         ...r,
-        __videos: extrasById.get(r.id)?.videos,
-        __variants: extrasById.get(r.id)?.variants,
+        __videos: videosById.get(r.id),
+        __variants: variantsById.get(r.id),
+        __supplements: suppsById
+          .get(r.id)
+          ?.filter((x) => x && typeof x.name === "string" && x.name.trim())
+          .map((x) => ({ name: x.name.trim(), price: Number(x.price) || 0 })),
       }));
     },
     ["menu-products", restaurantId],
@@ -124,11 +139,20 @@ const fetchProducts = (restaurantId: string) =>
 export const getProducts = cache(async (): Promise<ProductWithMedia[]> => {
   const restaurant = await getRestaurant();
   return (await fetchProducts(restaurant.id)).map((r) => {
-    const extras = r as { __videos?: string[]; __variants?: string[] };
+    const extras = r as {
+      __videos?: string[];
+      __variants?: string[];
+      __supplements?: { name: string; price: number }[];
+    };
     const p = toProduct(r);
     // Union vidéo principale + vidéos additionnelles, sans doublon.
     const videos = [...new Set([p.video, ...(extras.__videos ?? [])].filter((v): v is string => !!v))];
-    return { ...p, variants: extras.__variants, videos: videos.length ? videos : undefined };
+    return {
+      ...p,
+      variants: extras.__variants,
+      supplements: extras.__supplements,
+      videos: videos.length ? videos : undefined,
+    };
   });
 });
 

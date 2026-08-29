@@ -5,6 +5,7 @@ import 'package:app_serveur/data/server_repository.dart';
 import 'package:app_serveur/models/models.dart';
 import 'package:app_serveur/theme/app_colors.dart';
 import 'package:app_serveur/widgets/widgets.dart';
+import 'server_menu_screen.dart';
 
 /// Détail d'une commande (données Supabase) — groupée par convive, avec les
 /// actions du cycle de vie (Accepter → confirmée → cuisine → servie → encaisser).
@@ -283,14 +284,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
       ),
       child: Row(
         children: [
-          InkWell(
-            onTap: () => Navigator.of(context).maybePop(),
-            child: const Icon(
-              Icons.arrow_back_ios_new,
-              size: 20,
-              color: Colors.white,
-            ),
-          ),
+          const DeepBackButton(),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
@@ -607,8 +601,41 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
     );
   }
 
+  /// Étapes que le SERVEUR pilote depuis l'app : accepter la commande et
+  /// encaisser. « Passer en préparation » et « Marquer prête » appartiennent
+  /// à la cuisine, via le back-office — les proposer ici faisait avancer des
+  /// tickets que la cuisine n'avait pas encore traités.
+  static const _serverSteps = {
+    OrderStatus.pendingConfirmation,
+    OrderStatus.served,
+  };
+
+  /// Peut-on encore AJOUTER des produits ? Oui tant que la commande n'est ni
+  /// prête, ni encaissée, ni annulée : après « Prête », l'addition est censée
+  /// être figée — le serveur ouvre alors une nouvelle commande sur la table.
+  bool _canAddProducts(Order o) => switch (o.status) {
+    OrderStatus.selection ||
+    OrderStatus.pendingConfirmation ||
+    OrderStatus.confirmed ||
+    OrderStatus.preparing => true,
+    _ => false,
+  };
+
+  /// Ouvre les écrans de saisie (catégories → produits → panier) SUR cette
+  /// commande, puis relit le détail au retour.
+  Future<void> _addProducts(Order o) async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) =>
+            ServerMenuScreen(orderId: o.id, tableLabel: o.tableLabel),
+      ),
+    );
+    if (mounted) await _load();
+  }
+
   Widget _actions(Order o) {
-    final canAdvance = o.status.next != null;
+    final canAdvance = o.status.next != null && _serverSteps.contains(o.status);
     // Une commande encaissée ne s'annule pas : elle se rembourse.
     final canCancel =
         o.status != OrderStatus.paid && o.status != OrderStatus.cancelled;
@@ -621,13 +648,27 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
       ),
       child: Column(
         children: [
-          // L'ajout de produits à une commande DÉJÀ ENVOYÉE a été retiré :
-          // une commande confirmée part en cuisine, la compléter après coup
-          // fausse la préparation et l'addition. Le serveur ouvre une
-          // nouvelle commande depuis la table (« Prendre la commande »), et
-          // le client peut lui-même ajouter depuis son téléphone.
           Row(
             children: [
+              // AJOUTER DES PRODUITS à la commande — mêmes écrans que la
+              // saisie serveur (« Prendre la commande ») : catégories,
+              // steppers, panier. Réservé aux commandes pas encore prêtes.
+              if (_canAddProducts(o)) ...[
+                Material(
+                  color: AppColors.tint(AppColors.brand, 0.16),
+                  borderRadius: BorderRadius.circular(18),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(18),
+                    onTap: _acting ? null : () => _addProducts(o),
+                    child: const SizedBox(
+                      width: 56,
+                      height: 56,
+                      child: Icon(Icons.add, size: 24, color: AppColors.brand),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+              ],
               Material(
                 color: AppColors.surface,
                 borderRadius: BorderRadius.circular(18),
@@ -670,6 +711,9 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                               : Text(
                                   canAdvance
                                       ? _actionLabel(o.status)
+                                      : o.status == OrderStatus.confirmed ||
+                                            o.status == OrderStatus.preparing
+                                      ? 'En cuisine — suivi par la caisse'
                                       : o.status.label,
                                   style: const TextStyle(
                                     fontSize: 16,

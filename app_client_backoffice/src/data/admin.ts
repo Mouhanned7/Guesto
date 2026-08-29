@@ -187,6 +187,90 @@ export async function getLiveOrders(limit = 25, filters: OrderFilters = {}): Pro
 }
 
 // ---------------------------------------------------------------------------
+// Totaux par serveur (dashboard) — « qui a servi combien », par période
+// ---------------------------------------------------------------------------
+
+export interface ServerTotals {
+  serverId: string | null;
+  name: string;
+  avatar: string;
+  /** Commandes prises en charge (hors annulées). */
+  orders: number;
+  /** Encore en cours (confirmée / préparation / prête non payée). */
+  inProgress: number;
+  cancelled: number;
+  /** Somme encaissée (commandes payées). */
+  revenue: number;
+}
+
+/**
+ * Le journal TOTAL de chaque serveur : commandes traitées, en cours, annulées
+ * et chiffre encaissé — filtrable par jour précis, période glissante et
+ * serveur. Les commandes sans serveur (pas encore confirmées) sont regroupées
+ * sous « Non assigné » : les masquer ferait « disparaître » du chiffre.
+ */
+export async function getServerTotals(filters: {
+  serverId?: string;
+  day?: string; // AAAA-MM-JJ
+  days?: number; // période glissante
+} = {}): Promise<ServerTotals[]> {
+  const supabase = await createClient();
+  const owner = await getOwner();
+
+  let query = supabase
+    .from("orders")
+    .select(
+      "server_id, status, payment_status, total_amount, servers ( profiles ( full_name, avatar_url ) )",
+    )
+    .eq("restaurant_id", owner.restaurantId)
+    // Les paniers en cours n'ont ni serveur ni valeur : rien à compter.
+    .neq("status", "selection");
+  if (filters.serverId) query = query.eq("server_id", filters.serverId);
+  if (filters.day && /^\d{4}-\d{2}-\d{2}$/.test(filters.day)) {
+    const start = new Date(`${filters.day}T00:00:00`);
+    const end = new Date(start.getTime() + 24 * 3600 * 1000);
+    query = query.gte("created_at", start.toISOString()).lt("created_at", end.toISOString());
+  } else if (filters.days) {
+    query = query.gte("created_at", new Date(Date.now() - filters.days * 24 * 3600 * 1000).toISOString());
+  }
+  const { data, error } = await query.limit(1000);
+  if (error) throw new Error(`Chargement des totaux serveurs impossible : ${error.message}`);
+
+  type Row = {
+    server_id: string | null;
+    status: string;
+    payment_status: string;
+    total_amount: number | string;
+    servers: { profiles: { full_name: string | null; avatar_url: string | null } | null } | null;
+  };
+  const byServer = new Map<string, ServerTotals>();
+  for (const o of (data ?? []) as unknown as Row[]) {
+    const key = o.server_id ?? "—";
+    let t = byServer.get(key);
+    if (!t) {
+      t = {
+        serverId: o.server_id,
+        name: o.servers?.profiles?.full_name ?? "Non assigné",
+        avatar: toWebp(o.servers?.profiles?.avatar_url ?? IMG.avatarMan),
+        orders: 0,
+        inProgress: 0,
+        cancelled: 0,
+        revenue: 0,
+      };
+      byServer.set(key, t);
+    }
+    if (o.status === "cancelled") t.cancelled += 1;
+    else {
+      t.orders += 1;
+      if (o.status === "paid") t.revenue += Number(o.total_amount) || 0;
+      else if (o.status !== "pending_confirmation") t.inProgress += 1;
+    }
+  }
+  // Les plus gros chiffres en tête — c'est un classement de service.
+  return [...byServer.values()].sort((a, b) => b.revenue - a.revenue || b.orders - a.orders);
+}
+
+// ---------------------------------------------------------------------------
 // Journal des commandes (/admin/commandes) — par serveur, avec les produits
 // ---------------------------------------------------------------------------
 
@@ -206,7 +290,7 @@ export interface JournalOrder {
   serverId: string | null;
   server: string;
   serverAvatar: string;
-  items: { name: string; qty: number; image: string }[];
+  items: { name: string; qty: number; image: string; price: number; note: string }[];
 }
 
 /**
@@ -221,6 +305,8 @@ export async function getOrdersJournal(filters: {
   day?: string;
   /** Période glissante en jours (7, 30…). */
   days?: number;
+  /** Nombre maximal de lignes (pagination « Afficher plus »). */
+  limit?: number;
 } = {}): Promise<JournalOrder[]> {
   const supabase = await createClient();
   const owner = await getOwner();
@@ -232,7 +318,7 @@ export async function getOrdersJournal(filters: {
        table_id, server_id,
        tables ( label ),
        servers ( profiles ( full_name, avatar_url ) ),
-       order_items ( product_name, qty, image_url )`,
+       order_items ( product_name, qty, image_url, unit_price, note )`,
     )
     .eq("restaurant_id", owner.restaurantId)
     // `selection`            : panier encore en cours sur le téléphone du client.
@@ -255,7 +341,9 @@ export async function getOrdersJournal(filters: {
       new Date(Date.now() - filters.days * 24 * 3600 * 1000).toISOString(),
     );
   }
-  const { data, error } = await query.order("created_at", { ascending: false }).limit(200);
+  const { data, error } = await query
+    .order("created_at", { ascending: false })
+    .limit(filters.limit ?? 200);
 
   if (error) throw new Error(`Chargement du journal impossible : ${error.message}`);
 
@@ -272,7 +360,13 @@ export async function getOrdersJournal(filters: {
     note: string | null;
     tables: { label: string } | null;
     servers: { profiles: { full_name: string | null; avatar_url: string | null } | null } | null;
-    order_items: { product_name: string; qty: number; image_url: string | null }[];
+    order_items: {
+      product_name: string;
+      qty: number;
+      image_url: string | null;
+      unit_price: number | string | null;
+      note: string | null;
+    }[];
   };
 
   return ((data ?? []) as unknown as Row[]).map((o) => {
@@ -296,6 +390,8 @@ export async function getOrdersJournal(filters: {
         name: it.product_name,
         qty: it.qty,
         image: toWebp(it.image_url ?? IMG.food1),
+        price: Number(it.unit_price) || 0,
+        note: it.note ?? "",
       })),
     };
   });
@@ -351,8 +447,15 @@ export async function getAdminServers(): Promise<AdminServer[]> {
       .from("orders")
       .select("server_id")
       .eq("restaurant_id", owner.restaurantId)
-      .neq("status", "selection")
-      .not("server_id", "is", null),
+      // Ni paniers en cours, ni annulées : le compteur affiché à côté du
+      // serveur doit refléter son travail effectif.
+      .not("status", "in", "(selection,cancelled)")
+      .not("server_id", "is", null)
+      // Borne à 90 jours : cette requête ramenait TOUT l'historique du
+      // restaurant (aucune limite) pour un simple compteur — et elle est
+      // rejouée à CHAQUE re-rendu de /admin/commandes, donc à chaque clic
+      // sur un bouton d'action.
+      .gte("created_at", new Date(Date.now() - 90 * 24 * 3600 * 1000).toISOString()),
   ]);
 
   if (linksRes.error)
@@ -572,6 +675,13 @@ export async function getDashboardStats(days: 7 | 30 = 7): Promise<DashboardStat
 
   const orders = (ordersRes.data ?? []) as unknown as StatOrder[];
   const today = orders.filter((o) => new Date(o.created_at) >= startOfToday);
+  // RÈGLE MÉTIER : une commande ANNULÉE ne compte dans AUCUN total — ni en
+  // argent, ni en nombre. `served → cancelled` est autorisé en base
+  // (order-cancellation.sql), et une commande prépayée en points garde
+  // payment_status='paid' après annulation : sans ces bases expurgées, elle
+  // remonterait dans la répartition des paiements et les compteurs du jour.
+  const liveWindow = orders.filter((o) => o.status !== "cancelled");
+  const todayLive = today.filter((o) => o.status !== "cancelled");
 
   // KPIs du jour
   const paidToday = today.filter((o) => o.status === "paid");
@@ -580,9 +690,9 @@ export async function getDashboardStats(days: 7 | 30 = 7): Promise<DashboardStat
     ["pending_confirmation", "confirmed", "preparing", "served"].includes(o.status),
   ).length;
 
-  // Top produit (7 jours)
+  // Top produit (7 jours) — un plat d'une commande annulée n'a pas été vendu.
   const soldByProduct = new Map<string, { sold: number; image: string }>();
-  for (const o of orders)
+  for (const o of liveWindow)
     for (const item of o.order_items) {
       const cur = soldByProduct.get(item.product_name) ?? { sold: 0, image: toWebp(item.image_url ?? IMG.food1) };
       cur.sold += item.qty;
@@ -614,9 +724,11 @@ export async function getDashboardStats(days: 7 | 30 = 7): Promise<DashboardStat
     };
   });
 
-  // Commandes du jour par serveur
+  // Commandes du jour par serveur (annulées exclues — même règle que la
+  // section « Totaux par serveur » : deux chiffres différents sur le même
+  // écran pour le même serveur, c'est un bug).
   const byServer = new Map<string, { orders: number; avatar: string }>();
-  for (const o of today) {
+  for (const o of todayLive) {
     const name = o.servers?.profiles?.full_name;
     if (!name) continue;
     const cur = byServer.get(name) ?? {
@@ -637,16 +749,18 @@ export async function getDashboardStats(days: 7 | 30 = 7): Promise<DashboardStat
       warn: s.orders / maxOrders < 0.5,
     }));
 
-  // Répartition des paiements (jour)
+  // Répartition des paiements (jour) — sur la base expurgée : une commande
+  // annulée après prépaiement gonflait « encaissées » et contredisait le CA.
   const paymentSplit = {
-    paid: today.filter((o) => o.payment_status === "paid").length,
-    partial: today.filter((o) => o.payment_status === "partial").length,
-    unpaid: today.filter((o) => o.payment_status === "unpaid").length,
-    total: today.length,
+    paid: todayLive.filter((o) => o.payment_status === "paid").length,
+    partial: todayLive.filter((o) => o.payment_status === "partial").length,
+    unpaid: todayLive.filter((o) => o.payment_status === "unpaid").length,
+    total: todayLive.length,
   };
 
-  // Temps de service moyen (confirmée → servie)
-  const served = orders.filter((o) => o.confirmed_at && o.served_at);
+  // Temps de service moyen (confirmée → servie) — une commande servie puis
+  // annulée (parcours légal) ne doit pas entrer dans la moyenne.
+  const served = liveWindow.filter((o) => o.confirmed_at && o.served_at);
   const avgServiceMin = served.length
     ? Math.round(
         served.reduce(
@@ -665,7 +779,7 @@ export async function getDashboardStats(days: 7 | 30 = 7): Promise<DashboardStat
   // Une étape n'est comptée que si SES DEUX horodatages existent : une commande
   // encore en préparation ne doit pas tirer la moyenne « Servie » vers le bas.
   // Les commandes annulées sont exclues — leurs étapes sont tronquées.
-  const timed = orders.filter((o) => o.status !== "cancelled");
+  const timed = liveWindow;
   const avgBetween = (from: keyof StatOrder, to: keyof StatOrder) => {
     const spans = timed
       .filter((o) => o[from] && o[to])
@@ -689,7 +803,7 @@ export async function getDashboardStats(days: 7 | 30 = 7): Promise<DashboardStat
 
   return {
     caToday,
-    ordersToday: today.length,
+    ordersToday: todayLive.length,
     inProgress,
     avgRating: Number(summaryRes.data?.avg_rating) || 0,
     reviewCount: Number(summaryRes.data?.review_count) || 0,
@@ -893,6 +1007,8 @@ export interface AdminProduct {
   ingredients: string[];
   /** Types au choix (product-variants.sql) — absent si patch non joué. */
   variants?: string[];
+  /** Suppléments [{name, price}] (product-supplements.sql). */
+  supplements?: { name: string; price: number }[];
   /** Badge promo (ex. « -30% », « Nouveau ») → alimente l'offre « À la une ». */
   badge: string;
   /** Promo « À la une » PAR DÉFAUT de l'app client (une seule par restaurant).
@@ -960,6 +1076,21 @@ export async function getAdminMenu(): Promise<{
     /* colonne `variants` absente → aucun produit à déclinaisons */
   }
 
+  // Lecture DÉFENSIVE de `supplements` (patch product-supplements.sql).
+  const suppsById = new Map<string, { name: string; price: number }[]>();
+  try {
+    const { data: sup, error: sErr } = await supabase
+      .from("products")
+      .select("id, supplements")
+      .eq("restaurant_id", owner.restaurantId)
+      .not("supplements", "is", null);
+    if (!sErr && sup)
+      for (const r of sup as { id: string; supplements: { name: string; price: number }[] | null }[])
+        if (r.supplements?.length) suppsById.set(r.id, r.supplements);
+  } catch {
+    /* colonne absente → aucun supplément */
+  }
+
   // Lecture DÉFENSIVE de `featured` (patch supabase/offre-a-la-une.sql) : si
   // la colonne n'existe pas encore, aucun produit n'est étoilé — le menu se
   // charge normalement.
@@ -991,6 +1122,7 @@ export async function getAdminMenu(): Promise<{
     videoUrl: p.video_url ?? "",
     videos: videosById.get(p.id) ?? [],
     variants: variantsById.get(p.id),
+    supplements: suppsById.get(p.id),
     ingredients: (p.ingredients ?? []) as string[],
     badge: p.badge ?? "",
     featured: p.id === featuredId,

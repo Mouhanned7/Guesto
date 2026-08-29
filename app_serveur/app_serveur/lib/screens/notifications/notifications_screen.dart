@@ -59,6 +59,11 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
       PushService.openThread(n.threadId!);
       return;
     }
+    // Réponse de l'équipe Guesto : ouvre le fil support.
+    if (n.isSupport) {
+      Navigator.pushNamed(context, '/support');
+      return;
+    }
     if (n.kind == NotifKind.invitation) {
       Navigator.pushNamed(context, '/invitations');
     }

@@ -40,7 +40,7 @@ export default async function ServersPage({
         </Link>
       </div>
 
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 18, marginTop: 24 }}>
+      <div className="admin-team-grid" style={{ display: "grid", gridTemplateColumns: "repeat(3,minmax(0,1fr))", gap: 18, marginTop: 24 }}>
         {servers.map((s) => (
           <div key={s.id} style={{ background: "#fff", borderRadius: 18, padding: 22, boxShadow: "0 8px 24px rgba(23,19,28,.05)", opacity: s.status === "actif" ? 1 : 0.75 }}>
             <Link href={`/admin/serveurs?serveur=${s.id}`} title="Voir le profil et les avis" style={{ display: "flex", alignItems: "center", gap: 14 }}>
@@ -129,7 +129,9 @@ function AssignTablesModal({
   return (
     <div style={{ position: "fixed", inset: 0, zIndex: 70, display: "flex", alignItems: "center", justifyContent: "center" }}>
       <Link href="/admin/serveurs" aria-label="Fermer" style={{ position: "absolute", inset: 0, background: "rgba(23,19,28,.32)" }} />
-      <div style={{ position: "relative", width: 430, maxWidth: "92vw", background: "#fff", borderRadius: 22, boxShadow: "0 30px 70px rgba(23,19,28,.3)", padding: 28, fontFamily: "var(--font)" }}>
+      {/* `maxHeight` + zone de tables DÉFILANTE : sur un téléphone, dix tables
+          empilées poussaient le bouton d'enregistrement hors de l'écran. */}
+      <div style={{ position: "relative", width: 430, maxWidth: "92vw", maxHeight: "86dvh", display: "flex", flexDirection: "column", background: "#fff", borderRadius: 22, boxShadow: "0 30px 70px rgba(23,19,28,.3)", padding: 24, fontFamily: "var(--font)" }}>
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
           <div style={{ font: "700 19px var(--font)", color: "#1A1520" }}>Tables de {server.name.split(" ")[0]}</div>
           <Link href="/admin/serveurs" aria-label="Fermer" style={{ width: 32, height: 32, borderRadius: 10, background: "#F5F3F1", display: "flex", alignItems: "center", justifyContent: "center" }}>
@@ -140,9 +142,12 @@ function AssignTablesModal({
           Les commandes de ces tables lui seront envoyées en temps réel.
         </div>
 
-        <form action={assignTables}>
+        {/* `flexWrap: nowrap` EXPLICITE : la règle mobile générique pose
+            `flex-wrap: wrap` sur tous les formulaires — en colonne à hauteur
+            bornée, le bouton « débordait » alors dans une 2e colonne à droite. */}
+        <form action={assignTables} style={{ display: "flex", flexDirection: "column", flexWrap: "nowrap", minHeight: 0, flex: 1 }}>
           <input type="hidden" name="linkId" value={server.linkId} />
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 10, marginTop: 18 }}>
+          <div className="admin-tables-grid noscroll" style={{ display: "grid", gridTemplateColumns: "repeat(3,minmax(0,1fr))", gap: 10, marginTop: 18, overflowY: "auto", minHeight: 0, flex: 1 }}>
             {tables.map((t) => {
               const takenLabel = takenBy.get(t.id);
               const checked = server.assignedTableIds.includes(t.id);
@@ -163,7 +168,9 @@ function AssignTablesModal({
             })}
           </div>
 
-          <button type="submit" style={{ width: "100%", height: 48, marginTop: 20, borderRadius: 13, border: "none", cursor: "pointer", background: colors.brand, color: "#fff", font: "700 14px var(--font)", boxShadow: "0 10px 22px rgba(244,104,46,.3)" }}>
+          {/* `flex: none` : le bouton reste TOUJOURS visible sous la zone
+              défilante, quelle que soit la hauteur de l'écran. */}
+          <button type="submit" style={{ flex: "none", width: "100%", height: 48, marginTop: 16, borderRadius: 13, border: "none", cursor: "pointer", background: colors.brand, color: "#fff", font: "700 14px var(--font)", boxShadow: "0 10px 22px rgba(244,104,46,.3)" }}>
             Enregistrer l&apos;assignation
           </button>
         </form>

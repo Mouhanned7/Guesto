@@ -67,7 +67,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
         _uploadingAvatar = false;
         _future = _load(); // recharge le profil avec la nouvelle URL
       });
-      messenger.showSnackBar(const SnackBar(content: Text('Photo mise à jour')));
+      messenger.showSnackBar(
+        const SnackBar(content: Text('Photo mise à jour')),
+      );
     } catch (e) {
       if (!mounted) return;
       setState(() => _uploadingAvatar = false);
@@ -206,6 +208,16 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         'Messages',
                         AppColors.violet,
                         () => Navigator.pushNamed(context, '/messages'),
+                      ),
+                      const SizedBox(height: 10),
+                      // Fil direct avec le superadmin (équipe Guesto) —
+                      // distinct des messages clients, indexés par table.
+                      _menuRow(
+                        context,
+                        Icons.support_agent,
+                        'Contacter Guesto',
+                        AppColors.amber,
+                        () => Navigator.pushNamed(context, '/support'),
                       ),
                     ],
                   ),

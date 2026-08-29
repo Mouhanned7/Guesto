@@ -38,6 +38,8 @@ export interface Product {
   /** Types au choix (parfums…) — le client doit en choisir un avant d'ajouter.
    *  Absent ou vide = produit sans déclinaison. */
   variants?: string[];
+  /** Suppléments optionnels et cumulables — price 0 = offert. */
+  supplements?: { name: string; price: number }[];
 }
 
 export interface Diner {

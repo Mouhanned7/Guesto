@@ -40,6 +40,13 @@ export default function ProductDetails({
   const [variant, setVariant] = useState<string | null>(null);
   const variants = product.variants ?? [];
   const needsVariant = variants.length > 0 && !variant;
+  // Suppléments cochés (cumulables, optionnels). Seuls les NOMS partent au
+  // serveur : le prix est relu en base par addToCart — jamais celui affiché.
+  const [supps, setSupps] = useState<string[]>([]);
+  const supplements = product.supplements ?? [];
+  const suppsTotal = supplements
+    .filter((o) => supps.includes(o.name))
+    .reduce((sum, o) => sum + (o.price || 0), 0);
   const [adding, startAdding] = useTransition();
   const [descOpen, setDescOpen] = useState(false);
   // Les avis sont sous les « plats similaires » : les dérouler tous par défaut
@@ -56,7 +63,7 @@ export default function ProductDetails({
     }
     setCartError(null);
     startAdding(async () => {
-      const res = await addToCart(product.id, qty, variant ?? undefined);
+      const res = await addToCart(product.id, qty, variant ?? undefined, supps.length ? supps : undefined);
       if (res.error) setCartError(res.error);
       else if (res.pendingValidation)
         // Commande déjà confirmée : l'ajout doit être validé par le serveur.
@@ -440,6 +447,52 @@ export default function ProductDetails({
                       }}
                     >
                       {on ? "✓ " : ""}{v}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* ---- Suppléments (optionnels, cumulables) ---------------------
+              Chaque supplément affiche SON prix ; « Offert » quand il est à 0.
+              Le total choisi est rappelé sous le titre. */}
+          {supplements.length > 0 && (
+            <div style={{ padding: "18px 24px 0" }}>
+              <div style={{ font: "700 16px var(--font)", color: colors.ink, marginBottom: 4 }}>Suppléments</div>
+              <div style={{ font: "500 12px var(--font)", color: colors.inkMute, marginBottom: 12 }}>
+                {supps.length
+                  ? `${supps.length} choisi${supps.length > 1 ? "s" : ""}${suppsTotal > 0 ? ` · +${price(suppsTotal)}` : ""}`
+                  : "Optionnels — ajoutez ce qui vous fait envie"}
+              </div>
+              <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+                {supplements.map((o) => {
+                  const on = supps.includes(o.name);
+                  return (
+                    <button
+                      key={o.name}
+                      type="button"
+                      onClick={() =>
+                        setSupps((prev) => (on ? prev.filter((n) => n !== o.name) : [...prev, o.name]))
+                      }
+                      style={{
+                        display: "inline-flex",
+                        alignItems: "center",
+                        gap: 7,
+                        padding: "10px 14px",
+                        minHeight: 42,
+                        borderRadius: 21,
+                        border: `1.5px solid ${on ? colors.brand : "#EDEAE6"}`,
+                        background: on ? "#FFF1EA" : "#fff",
+                        color: on ? colors.brand : colors.ink,
+                        font: `${on ? 700 : 600} 13px var(--font)`,
+                        boxShadow: on ? "0 6px 14px color-mix(in srgb, var(--brand, #F4682E) 20%, transparent)" : "0 3px 8px rgba(0,0,0,.04)",
+                      }}
+                    >
+                      {on ? "✓ " : "+ "}{o.name}
+                      <span style={{ font: "600 11.5px var(--font)", color: on ? colors.brand : colors.inkMute }}>
+                        {o.price > 0 ? `+${price(o.price)}` : "Offert"}
+                      </span>
                     </button>
                   );
                 })}

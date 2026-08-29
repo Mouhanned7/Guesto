@@ -14,6 +14,7 @@ import 'screens/auth/signup_screen.dart';
 import 'screens/verification/id_capture_screen.dart';
 import 'screens/verification/verification_pending_screen.dart';
 import 'screens/invitations/invitations_screen.dart';
+import 'screens/messages/support_screen.dart';
 import 'screens/orders/server_menu_screen.dart';
 import 'screens/orders/history_screen.dart';
 import 'screens/profile/profile_screen.dart';
@@ -70,6 +71,8 @@ class GuestoServeurApp extends StatelessWidget {
         '/stats': (_) => const MainShell(initialIndex: 4),
         // Back-buttoned detail / secondary screens.
         '/invitations': (_) => const InvitationsScreen(),
+        // Fil support serveur ↔ équipe Guesto (superadmin).
+        '/support': (_) => const SupportScreen(),
         '/server-menu': (_) => const ServerMenuScreen(),
         '/history': (_) => const HistoryScreen(),
         '/orders': (_) => const HistoryScreen(),

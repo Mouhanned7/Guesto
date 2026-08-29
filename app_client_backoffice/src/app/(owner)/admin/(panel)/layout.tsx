@@ -6,6 +6,7 @@ import AdminNotifications from "@/components/admin/AdminNotifications";
 import RestaurantMark from "@/components/admin/RestaurantMark";
 import OneSignalProvider, { PushOptIn } from "@/components/push/OneSignalProvider";
 import OrderSounds from "@/components/admin/OrderSounds";
+import ConfirmedOrderPopup from "@/components/admin/ConfirmedOrderPopup";
 import ActionProgress from "@/components/admin/ActionProgress";
 import { getOwner } from "@/data/admin";
 import { getNotificationsInit } from "@/data/admin-notifications";
@@ -54,6 +55,9 @@ export default async function PanelLayout({ children }: { children: React.ReactN
           {/* Sons du cycle de commande (confirmation demandée, cuisine,
               servie) — actifs sur TOUTES les pages du panel. */}
           <OrderSounds restaurantId={notif.restaurantId} />
+          {/* Pop-up « commande confirmée » : le détail s'ouvre dès qu'un
+              serveur confirme en salle — préparation, fiche, ou fermer. */}
+          <ConfirmedOrderPopup restaurantId={notif.restaurantId} />
           {/* Push : l'owner est alerté même onglet fermé (commande confirmée…). */}
           <OneSignalProvider />
           <span className="admin-hide-sm">

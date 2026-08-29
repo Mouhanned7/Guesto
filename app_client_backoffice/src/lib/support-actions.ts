@@ -6,12 +6,13 @@ import { getOwner } from "@/data/admin";
 import { getAdminSession, getOwnerSession } from "@/lib/session";
 
 /**
- * Chat interne RESTAURANT ↔ ÉQUIPE GUESTO (table `support_messages`,
- * cf. supabase/support-chat.sql).
+ * Chat interne ↔ ÉQUIPE GUESTO (table `support_messages`,
+ * cf. supabase/support-chat.sql + support-chat-server.sql).
  *
- * Deux entrées : l'owner sur le fil de SON restaurant (back-office → Contact)
- * et l'équipe Guesto sur tous les fils (superadmin → Messages). La RLS reste
- * l'arbitre final : ces actions ne font que nommer l'expéditeur.
+ * Un fil vise SOIT un restaurant (owner ↔ Guesto, back-office → Contact),
+ * SOIT un serveur (app Flutter → « Contacter Guesto »). L'équipe Guesto
+ * répond sur tous les fils (superadmin → Messages). La RLS reste l'arbitre
+ * final : ces actions ne font que nommer l'expéditeur.
  */
 
 export type SupportMessage = {
@@ -31,16 +32,23 @@ const isMissingTable = (e: { code?: string; message?: string } | null) =>
 const SETUP_HINT =
   "Chat interne non activé — exécutez supabase/support-chat.sql dans Supabase, puis rechargez.";
 
-/** Fil d'un restaurant, du plus ancien au plus récent. */
+/**
+ * Fil d'un restaurant OU d'un serveur, du plus ancien au plus récent.
+ * `serverId` prime : un appel ne vise jamais les deux à la fois.
+ */
 export async function getSupportThread(
   restaurantId: string,
+  serverId?: string,
 ): Promise<{ error?: string; messages?: SupportMessage[] }> {
-  if (!restaurantId) return { error: "Restaurant introuvable." };
+  if (!restaurantId && !serverId) return { error: "Fil introuvable." };
   const supabase = await createClient();
-  const { data, error } = await supabase
+  const base = supabase
     .from("support_messages")
-    .select("id, body, sender_role, created_at")
-    .eq("restaurant_id", restaurantId)
+    .select("id, body, sender_role, created_at");
+  const { data, error } = await (serverId
+    ? base.eq("server_id", serverId)
+    : base.eq("restaurant_id", restaurantId)
+  )
     .order("created_at")
     .limit(200);
 
@@ -82,14 +90,19 @@ export async function sendOwnerMessage(
   return { ok: "Message envoyé à l'équipe Guesto." };
 }
 
-/** Réponse de l'ÉQUIPE GUESTO sur le fil d'un restaurant donné. */
+/**
+ * Réponse de l'ÉQUIPE GUESTO — sur le fil d'un restaurant (`restaurantId`)
+ * ou d'un serveur (`serverId`, patch support-chat-server.sql). Exactement
+ * l'un des deux, la contrainte SQL le vérifie aussi.
+ */
 export async function sendAdminMessage(
   _prev: SupportState,
   formData: FormData,
 ): Promise<SupportState> {
   const restaurantId = String(formData.get("restaurantId") ?? "");
+  const serverId = String(formData.get("serverId") ?? "");
   const body = String(formData.get("body") ?? "").trim();
-  if (!restaurantId) return { error: "Restaurant introuvable." };
+  if (!restaurantId && !serverId) return { error: "Fil introuvable." };
   if (!body) return { error: "Écrivez un message avant d'envoyer." };
   if (body.length > 2000) return { error: "Message trop long (2000 caractères maximum)." };
 
@@ -98,7 +111,8 @@ export async function sendAdminMessage(
 
   const supabase = await createClient();
   const { error } = await supabase.from("support_messages").insert({
-    restaurant_id: restaurantId,
+    restaurant_id: serverId ? null : restaurantId,
+    server_id: serverId || null,
     sender_id: session.userId,
     sender_role: "admin",
     body,
