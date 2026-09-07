@@ -525,6 +525,22 @@ export default function ProductForm({
           <label htmlFor="p-promo" style={label}>Prix promo (DT, optionnel — place le produit dans « Offres »)</label>
           <input id="p-promo" name="promoPrice" inputMode="decimal" defaultValue={product?.promoPrice != null ? String(product.promoPrice) : ""} placeholder="14,900" style={input} />
 
+          {/* TVA — laissée VIDE dans l'immense majorité des cas : le produit
+              suit alors le taux du restaurant (Paramètres → Identité fiscale).
+              On ne la renseigne que pour l'exception — une eau minérale et un
+              plat cuisiné ne relèvent pas forcément du même taux. */}
+          <label htmlFor="p-tva" style={label}>
+            TVA (%) — <span style={{ fontWeight: 500, color: "#9A9299" }}>vide = taux du restaurant</span>
+          </label>
+          <input
+            id="p-tva"
+            name="tvaTaux"
+            inputMode="decimal"
+            defaultValue={product?.tvaTaux != null ? String(product.tvaTaux) : ""}
+            placeholder="7, 13 ou 19"
+            style={input}
+          />
+
           <label htmlFor="p-tagline" style={label}>Accroche (optionnel)</label>
           <input id="p-tagline" name="tagline" defaultValue={product?.tagline ?? ""} placeholder="Le classique du dimanche" style={input} />
 

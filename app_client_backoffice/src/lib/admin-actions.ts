@@ -728,6 +728,10 @@ export async function saveProduct(_prev: ActionState, formData: FormData): Promi
   const price = Number(priceRaw);
   const promoRaw = String(formData.get("promoPrice") ?? "").trim().replace(",", ".");
   const promoPrice = promoRaw ? Number(promoRaw) : null;
+  // TVA : VIDE = le produit suit le taux du restaurant. C'est le cas normal —
+  // on ne renseigne ce champ que pour l'exception.
+  const tvaRaw = String(formData.get("tvaTaux") ?? "").trim().replace(",", ".");
+  const tvaTaux = tvaRaw ? Number(tvaRaw) : null;
   const categoryId = String(formData.get("categoryId") ?? "") || null;
   const tagline = String(formData.get("tagline") ?? "").trim() || null;
   const description = String(formData.get("description") ?? "").trim() || null;
@@ -771,6 +775,8 @@ export async function saveProduct(_prev: ActionState, formData: FormData): Promi
     return { error: "Prix promo invalide." };
   if (promoPrice !== null && promoPrice >= price)
     return { error: "Le prix promo doit être inférieur au prix normal." };
+  if (tvaTaux !== null && (!Number.isFinite(tvaTaux) || tvaTaux < 0 || tvaTaux > 100))
+    return { error: "Taux de TVA invalide — indiquez un pourcentage, par exemple 19." };
   // Un prix promo sans badge → badge « -X% » automatique : le produit apparaît
   // aussitôt dans « À la une » / la page Offres de l'app client.
   //
@@ -823,6 +829,7 @@ export async function saveProduct(_prev: ActionState, formData: FormData): Promi
     variants: variants.length ? variants : null,
     supplements: supplements.length ? supplements : null,
     badge,
+    tva_taux: tvaTaux,
   };
 
   let patchMissing = false;
@@ -834,7 +841,13 @@ export async function saveProduct(_prev: ActionState, formData: FormData): Promi
     if (isUndefinedColumn(error)) {
       // Colonne `videos` absente → on enregistre sans elle (video_url conservé).
       patchMissing = true;
-      const { videos: _drop, variants: _drop2, supplements: _drop3, ...legacy } = fields;
+      const {
+        videos: _drop,
+        variants: _drop2,
+        supplements: _drop3,
+        tva_taux: _drop4,
+        ...legacy
+      } = fields;
       ({ error } = await run(legacy));
     }
     if (error) return { error: error.message };
@@ -846,7 +859,13 @@ export async function saveProduct(_prev: ActionState, formData: FormData): Promi
     let { error } = await run();
     if (isUndefinedColumn(error)) {
       patchMissing = true;
-      const { videos: _drop, variants: _drop2, supplements: _drop3, ...legacy } = payload as typeof fields;
+      const {
+        videos: _drop,
+        variants: _drop2,
+        supplements: _drop3,
+        tva_taux: _drop4,
+        ...legacy
+      } = payload as typeof fields;
       payload = legacy;
       ({ error } = await run());
     }
@@ -1508,3 +1527,315 @@ export async function saveTheme(_prev: ActionState, formData: FormData): Promise
   };
 }
 
+
+// ---------------------------------------------------------------------------
+// Identité fiscale
+// ---------------------------------------------------------------------------
+
+/**
+ * Mentions légales imprimées en pied de ticket, et taux de TVA par défaut.
+ *
+ * Le matricule fiscal n'est pas un ornement : sans lui, le ticket n'est pas un
+ * justificatif que le client peut présenter, ni que le restaurant peut
+ * comptabiliser.
+ */
+export async function saveIdentiteFiscale(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const matricule = String(formData.get("matriculeFiscal") ?? "").trim().slice(0, 40);
+  const raison = String(formData.get("raisonSociale") ?? "").trim().slice(0, 160);
+  const adresse = String(formData.get("adresseFiscale") ?? "").trim().slice(0, 240);
+  const tauxRaw = String(formData.get("tvaTauxDefaut") ?? "").trim().replace(",", ".");
+  const taux = tauxRaw ? Number(tauxRaw) : 19;
+
+  if (!Number.isFinite(taux) || taux < 0 || taux > 100)
+    return { error: "Taux de TVA invalide — indiquez un pourcentage, par exemple 19." };
+
+  const supabase = await createClient();
+  const owner = await getOwnerScope();
+
+  const { error } = await supabase
+    .from("restaurants")
+    .update({
+      matricule_fiscal: matricule || null,
+      raison_sociale: raison || null,
+      adresse_fiscale: adresse || null,
+      tva_taux_defaut: taux,
+    })
+    .eq("id", owner.restaurantId);
+
+  if (error) {
+    if (isUndefinedColumn(error))
+      return { error: "La TVA n'est pas encore activée en base (patch supabase/tva.sql à exécuter)." };
+    return { error: error.message };
+  }
+
+  revalidatePath("/admin/theme");
+  updateTag(menuTag(owner.restaurantId));
+  return { success: "Identité fiscale enregistrée." };
+}
+
+// ---------------------------------------------------------------------------
+// Stations de production
+// ---------------------------------------------------------------------------
+
+/**
+ * Crée un poste : un nom, une sortie (imprimante ou écran), des catégories.
+ *
+ * Le code d'appairage d'un écran est généré EN BASE (trigger de
+ * supabase/stations.sql) : il doit être unique sur tout le parc, et un tirage
+ * côté application ne peut pas le garantir sans aller-retour.
+ */
+export async function createStation(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const name = String(formData.get("name") ?? "").trim();
+  const kind = String(formData.get("kind") ?? "printer") === "display" ? "display" : "printer";
+  const categoryIds = formData.getAll("categoryIds").map(String).filter(Boolean);
+
+  if (!name) return { error: "Donnez un nom au poste (« Bar », « Cuisine »…)." };
+
+  const supabase = await createClient();
+  const owner = await getOwnerScope();
+
+  const { error } = await supabase.from("stations").insert({
+    restaurant_id: owner.restaurantId,
+    name,
+    kind,
+    category_ids: categoryIds,
+  });
+
+  if (error) {
+    // 42P01 : la table n'existe pas — patch stations.sql pas encore joué.
+    if (error.code === "42P01")
+      return { error: "Les postes ne sont pas encore activés en base (patch supabase/stations.sql à exécuter)." };
+    return { error: error.message };
+  }
+
+  revalidatePath("/admin/stations");
+  return { success: `Poste « ${name} » créé.` };
+}
+
+/** Renomme un poste, change ses catégories ou son état. */
+export async function updateStation(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const id = String(formData.get("id") ?? "");
+  const name = String(formData.get("name") ?? "").trim();
+  const categoryIds = formData.getAll("categoryIds").map(String).filter(Boolean);
+  const active = formData.get("active") !== null;
+
+  if (!id) return { error: "Poste introuvable." };
+  if (!name) return { error: "Le nom du poste est requis." };
+
+  const supabase = await createClient();
+  // La RLS cadre l'écriture : un owner ne peut toucher que ses postes.
+  const { error } = await supabase
+    .from("stations")
+    .update({ name, category_ids: categoryIds, is_active: active })
+    .eq("id", id);
+
+  if (error) return { error: error.message };
+
+  revalidatePath("/admin/stations");
+  return { success: "Poste enregistré." };
+}
+
+/**
+ * Supprime un poste.
+ *
+ * Rien à conserver : un poste ne porte aucun historique, seulement un
+ * aiguillage. Les commandes déjà imprimées ne le référencent pas.
+ */
+export async function deleteStation(formData: FormData): Promise<void> {
+  const id = String(formData.get("id") ?? "");
+  if (!id) return;
+
+  const supabase = await createClient();
+  await supabase.from("stations").delete().eq("id", id);
+  revalidatePath("/admin/stations");
+}
+
+// ---------------------------------------------------------------------------
+// Fond de caisse et clôture Z
+// ---------------------------------------------------------------------------
+
+/**
+ * Ouvre le service en déclarant le fond de caisse.
+ *
+ * Le fond, c'est la monnaie présente dans le tiroir AVANT la première vente.
+ * Sans lui, l'écart de fin de service n'a aucun sens : on compterait de
+ * l'argent qui n'est pas venu des ventes.
+ *
+ * Une seule session ouverte à la fois — garanti par un index unique en base,
+ * pas seulement ici : deux caisses ouvertes en parallèle, ce sont deux Z qui
+ * se disputent les mêmes commandes.
+ */
+export async function ouvrirCaisse(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const fondRaw = String(formData.get("fond") ?? "").trim().replace(",", ".");
+  const fond = fondRaw ? Number(fondRaw) : 0;
+
+  if (!Number.isFinite(fond) || fond < 0)
+    return { error: "Fond de caisse invalide — indiquez un montant, par exemple 100." };
+
+  const supabase = await createClient();
+  const owner = await getOwnerScope();
+
+  const { error } = await supabase.from("caisse_sessions").insert({
+    restaurant_id: owner.restaurantId,
+    ouverte_par: owner.userId,
+    fond_initial: fond,
+  });
+
+  if (error) {
+    if (error.code === "42P01")
+      return { error: "La caisse n'est pas encore activée en base (patch supabase/caisse-sessions.sql à exécuter)." };
+    // 23505 : l'index unique a parlé — un service est déjà ouvert.
+    if (error.code === "23505")
+      return { error: "Un service est déjà ouvert. Clôturez-le avant d'en ouvrir un autre." };
+    return { error: error.message };
+  }
+
+  revalidatePath("/admin/caisse");
+  return { success: "Service ouvert." };
+}
+
+/**
+ * Clôture le service : c'est le rapport Z.
+ *
+ * Numéroté, horodaté, **non rejouable** — la base refuse une seconde clôture.
+ * Les totaux y sont FIGÉS : un Z qui se recalculerait changerait de valeur si
+ * une commande était modifiée après coup, et un rapport de caisse qui bouge
+ * n'est pas un rapport de caisse.
+ */
+export async function cloturerCaisse(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const sessionId = String(formData.get("sessionId") ?? "");
+  const compteesRaw = String(formData.get("comptees") ?? "").trim().replace(",", ".");
+  const comptees = compteesRaw ? Number(compteesRaw) : NaN;
+  const note = String(formData.get("note") ?? "").trim().slice(0, 300);
+
+  if (!sessionId) return { error: "Service introuvable." };
+  if (!Number.isFinite(comptees) || comptees < 0)
+    return { error: "Comptez le tiroir avant de clôturer — indiquez le montant trouvé." };
+
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("caisse_cloturer", {
+    p_session: sessionId,
+    p_comptees: comptees,
+    p_note: note || null,
+  });
+
+  if (error) return { error: error.message };
+
+  revalidatePath("/admin/caisse");
+  revalidatePath("/admin");
+  return { success: "Service clôturé." };
+}
+
+/**
+ * Entrée ou sortie d'espèces hors vente : achat de pain, retrait de pourboire,
+ * appoint de monnaie.
+ *
+ * Sans ces mouvements, l'écart constaté au comptage est incompréhensible — et
+ * un écart qu'on ne comprend pas est un écart qu'on cesse de regarder.
+ */
+export async function mouvementCaisse(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const sessionId = String(formData.get("sessionId") ?? "");
+  const sens = String(formData.get("sens") ?? "sortie") === "entree" ? "entree" : "sortie";
+  const montantRaw = String(formData.get("montant") ?? "").trim().replace(",", ".");
+  const montant = Number(montantRaw);
+  const motif = String(formData.get("motif") ?? "").trim().slice(0, 120);
+
+  if (!sessionId) return { error: "Aucun service ouvert." };
+  if (!Number.isFinite(montant) || montant <= 0) return { error: "Montant invalide." };
+  if (!motif) return { error: "Indiquez un motif — c'est lui qui rendra l'écart lisible ce soir." };
+
+  const supabase = await createClient();
+  const owner = await getOwnerScope();
+
+  const { error } = await supabase.from("caisse_mouvements").insert({
+    session_id: sessionId,
+    sens,
+    montant,
+    motif,
+    cree_par: owner.userId,
+  });
+
+  if (error) return { error: error.message };
+
+  revalidatePath("/admin/caisse");
+  return { success: sens === "entree" ? "Entrée enregistrée." : "Sortie enregistrée." };
+}
+
+// ---------------------------------------------------------------------------
+// Identification par PIN et journal des actes sensibles
+// ---------------------------------------------------------------------------
+
+export type IdentiteState = { error?: string; serverId?: string; nom?: string };
+
+/**
+ * « Qui êtes-vous ? » — identification par code à quatre chiffres.
+ *
+ * Le PIN n'ouvre AUCUN accès : la session Supabase reste celle de l'owner, et
+ * c'est toujours la RLS qui autorise. Il ne fait qu'une chose, mais elle est
+ * décisive — il ATTRIBUE l'acte à une personne, au lieu de le mettre au compte
+ * du patron par défaut.
+ */
+export async function identifierParPin(
+  _prev: IdentiteState,
+  formData: FormData,
+): Promise<IdentiteState> {
+  const pin = String(formData.get("pin") ?? "").trim();
+  if (!/^\d{4}$/.test(pin)) return { error: "Quatre chiffres." };
+
+  const supabase = await createClient();
+  const owner = await getOwnerScope();
+
+  const { data, error } = await supabase.rpc("identifier_par_pin", {
+    p_restaurant: owner.restaurantId,
+    p_pin: pin,
+  });
+
+  if (error) {
+    if (error.code === "42883")
+      return { error: "Les codes PIN ne sont pas activés (patch supabase/caisse-pin.sql)." };
+    return { error: error.message };
+  }
+
+  const ligne = (data as { server_id: string; nom: string }[] | null)?.[0];
+  // On ne dit JAMAIS si le code était proche : un message plus précis
+  // transformerait 10 000 combinaisons en jeu de devinettes.
+  if (!ligne) return { error: "Code non reconnu." };
+
+  return { serverId: ligne.server_id, nom: ligne.nom };
+}
+
+/**
+ * Journalise un acte sensible : tiroir, annulation, remise, clôture.
+ *
+ * Best-effort et silencieux — un journal qui échoue ne doit jamais empêcher le
+ * geste. Un caissier devant un tiroir fermé est un problème immédiat ; une
+ * ligne de journal manquante ne l'est pas.
+ */
+export async function journaliserOperation(entree: {
+  type: "tiroir" | "annulation" | "remise" | "cloture" | "reimpression";
+  serverId?: string | null;
+  nom?: string | null;
+  orderId?: string | null;
+  montant?: number | null;
+  motif?: string | null;
+}): Promise<void> {
+  try {
+    const supabase = await createClient();
+    const owner = await getOwnerScope();
+    await supabase.from("caisse_operations").insert({
+      restaurant_id: owner.restaurantId,
+      type: entree.type,
+      server_id: entree.serverId ?? null,
+      profile_id: owner.userId,
+      nom_affiche: entree.nom ?? null,
+      order_id: entree.orderId ?? null,
+      montant: entree.montant ?? null,
+      motif: entree.motif ?? null,
+    });
+  } catch {
+    // Silencieux, par conception (voir ci-dessus).
+  }
+}

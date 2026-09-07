@@ -68,6 +68,28 @@ const NAV: { href: string; label: string; icon: ReactNode; badge?: string }[] = 
     ),
   },
   {
+    href: "/admin/caisse",
+    label: "Caisse",
+    icon: (
+      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9">
+        <rect x="2.5" y="6" width="19" height="12" rx="2" />
+        <circle cx="12" cy="12" r="2.6" />
+        <path d="M6 10v4M18 10v4" />
+      </svg>
+    ),
+  },
+  {
+    href: "/admin/stations",
+    label: "Postes",
+    icon: (
+      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9">
+        <path d="M6 9V4h12v5" />
+        <rect x="3" y="9" width="18" height="8" rx="2" />
+        <path d="M7 17h10v3H7z" />
+      </svg>
+    ),
+  },
+  {
     href: "/admin/serveurs",
     label: "Serveurs",
     icon: (

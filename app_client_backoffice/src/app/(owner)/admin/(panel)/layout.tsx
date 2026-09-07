@@ -2,13 +2,15 @@ import { redirect } from "next/navigation";
 import AdminSidebar from "@/components/admin/AdminSidebar";
 import AdminShellFrame from "@/components/admin/AdminShellFrame";
 import AdminSearch from "@/components/admin/AdminSearch";
+import CaisseImpression from "@/components/admin/CaisseImpression";
+import IdentitePin from "@/components/admin/IdentitePin";
 import AdminNotifications from "@/components/admin/AdminNotifications";
 import RestaurantMark from "@/components/admin/RestaurantMark";
 import OneSignalProvider, { PushOptIn } from "@/components/push/OneSignalProvider";
 import OrderSounds from "@/components/admin/OrderSounds";
 import ConfirmedOrderPopup from "@/components/admin/ConfirmedOrderPopup";
 import ActionProgress from "@/components/admin/ActionProgress";
-import { getOwner, getOrderWorkflow, FULL_WORKFLOW } from "@/data/admin";
+import { getOwner, getOrderWorkflow, getStations, FULL_WORKFLOW } from "@/data/admin";
 import { getNotificationsInit } from "@/data/admin-notifications";
 import { getSession } from "@/lib/session";
 
@@ -27,16 +29,26 @@ export default async function PanelLayout({ children }: { children: React.ReactN
   //
   // `getOwner()` est mémoïsé par requête : `getNotificationsInit()`, qui
   // l'appelle aussi, ne le refait pas.
-  const [session, owner, notif, workflow] = await Promise.all([
+  const [session, owner, notif, workflow, stations] = await Promise.all([
     getSession(),
     getOwner().catch(() => null),
     getNotificationsInit().catch(() => null),
     // Parcours de commande : le pop-up « commande confirmée » ne doit pas
     // proposer une étape que ce restaurant a retirée.
     getOrderWorkflow().catch(() => FULL_WORKFLOW),
+    // Postes de production : l'impression automatique a besoin de savoir quoi
+    // découper. Sans le patch stations.sql, la liste est vide et rien ne
+    // s'imprime — l'écran, lui, continue de fonctionner.
+    getStations().catch(() => []),
   ]);
   if (!session) redirect("/admin/login");
   if (session.role !== "owner" || !owner || !notif) redirect("/admin/acces-refuse");
+
+  // Seuls les postes ACTIFS à sortie imprimante nous intéressent ici : un
+  // écran de cuisine n'imprime rien, et un poste désactivé non plus.
+  const postesImprimante = stations
+    .filter((s) => s.kind === "printer" && s.active)
+    .map((s) => ({ id: s.id, name: s.name }));
 
   const today = new Date().toLocaleDateString("fr-FR", {
     weekday: "long",
@@ -65,8 +77,20 @@ export default async function PanelLayout({ children }: { children: React.ReactN
           {/* Pop-up « commande confirmée » : le détail s'ouvre dès qu'un
               serveur confirme en salle — préparation, fiche, ou fermer. */}
           <ConfirmedOrderPopup restaurantId={notif.restaurantId} workflow={workflow} />
+          {/* IMPRESSION AUTOMATIQUE — n'agit que dans la caisse Windows ; dans
+              un navigateur, ce composant ne fait rien. Monté ICI, dans le
+              layout, et non sur une page : un ticket doit sortir quel que soit
+              l'écran affiché au moment où la commande est confirmée. */}
+          <CaisseImpression
+            restaurantId={notif.restaurantId}
+            stations={postesImprimante}
+          />
           {/* Push : l'owner est alerté même onglet fermé (commande confirmée…). */}
           <OneSignalProvider />
+          {/* QUI est à la caisse. Le PIN n'ouvre aucun accès — la RLS reste
+              seule à autoriser — il attribue les actes sensibles à une
+              personne, au lieu de les mettre au compte du patron. */}
+          <IdentitePin />
           <span className="admin-hide-sm">
             <PushOptIn label="Activer les alertes" />
           </span>

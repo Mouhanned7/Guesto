@@ -1298,6 +1298,11 @@ export interface AdminCategory {
 }
 
 export interface AdminProduct {
+  /**
+   * Taux de TVA propre au produit (supabase/tva.sql).
+   * `null` = il suit celui du restaurant — c'est le cas le plus fréquent.
+   */
+  tvaTaux?: number | null;
   id: string;
   slug: string;
   name: string;
@@ -1374,7 +1379,7 @@ export async function getAdminMenu(): Promise<{
   // renvoie une erreur PostgREST, jamais une exception — on lit `error` et on
   // continue sans elle. `Promise.all` est donc sûr ici : aucune de ces
   // promesses ne rejette, elle ne pourrait pas emporter les autres.
-  const [catsRes, prodsRes, vidsRes, varsRes, supsRes, ranksRes, featRes] = await Promise.all([
+  const [catsRes, prodsRes, vidsRes, varsRes, supsRes, ranksRes, featRes, tvaRes] = await Promise.all([
     supabase
       .from("categories")
       .select("id, name, emoji, image_url, sort_order, is_active")
@@ -1415,6 +1420,10 @@ export async function getAdminMenu(): Promise<{
       .eq("featured", true)
       .limit(1)
       .maybeSingle(),
+    // `tva_taux` — supabase/tva.sql. NULL sur un produit = taux du restaurant,
+    // d'où la lecture SANS filtre : on doit distinguer « pas de taux propre »
+    // de « colonne absente ».
+    supabase.from("products").select("id, tva_taux").eq("restaurant_id", owner.restaurantId),
   ]);
 
   // Le menu lui-même, en revanche, ne se dégrade pas : sans catégories ni
@@ -1450,6 +1459,13 @@ export async function getAdminMenu(): Promise<{
   const featuredId: string | null =
     !featRes.error && featRes.data ? ((featRes.data as { id: string }).id ?? null) : null;
 
+  // Taux de TVA propres aux produits. Colonne absente (patch tva.sql non joué)
+  // → table vide, et chaque produit hérite du taux du restaurant à l'affichage.
+  const tvaById = new Map<string, number>();
+  if (!tvaRes.error && tvaRes.data)
+    for (const r of tvaRes.data as unknown as { id: string; tva_taux: number | string | null }[])
+      if (r.tva_taux !== null) tvaById.set(r.id, Number(r.tva_taux));
+
   const products = (prodsRes.data ?? []).map((p) => ({
     id: p.id,
     slug: p.slug,
@@ -1471,6 +1487,7 @@ export async function getAdminMenu(): Promise<{
     badge: p.badge ?? "",
     featured: p.id === featuredId,
     offerRank: rankById.has(p.id) ? rankById.get(p.id)! : null,
+    tvaTaux: tvaById.has(p.id) ? tvaById.get(p.id)! : null,
   }));
 
   const categories = (catsRes.data ?? []).map((c) => ({
@@ -1854,5 +1871,423 @@ async function readSocialLinks(restaurantId: string): Promise<{
     googleMapsUrl: r.google_maps_url ?? "",
     instagramUrl: r.instagram_url ?? "",
     facebookUrl: r.facebook_url ?? "",
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Identité fiscale (supabase/tva.sql)
+// ---------------------------------------------------------------------------
+
+export interface IdentiteFiscale {
+  matriculeFiscal: string;
+  raisonSociale: string;
+  adresseFiscale: string;
+  /** Taux appliqué aux produits qui n'en fixent pas. */
+  tvaTauxDefaut: number;
+  /** `false` quand supabase/tva.sql n'a pas encore été joué. */
+  disponible: boolean;
+}
+
+/**
+ * Mentions fiscales imprimées en pied de ticket.
+ *
+ * Lecture à part de `getRestaurantTheme` : ce sont des colonnes d'un patch
+ * (tva.sql) qui peut ne pas être joué, et l'écran des paramètres doit
+ * l'annoncer clairement plutôt que de tomber.
+ */
+export async function getIdentiteFiscale(): Promise<IdentiteFiscale> {
+  const vide: IdentiteFiscale = {
+    matriculeFiscal: "",
+    raisonSociale: "",
+    adresseFiscale: "",
+    tvaTauxDefaut: 19,
+    disponible: false,
+  };
+
+  const supabase = await createClient();
+  const owner = await getOwnerScope();
+
+  const { data, error } = await supabase
+    .from("restaurants")
+    .select("matricule_fiscal, raison_sociale, adresse_fiscale, tva_taux_defaut")
+    .eq("id", owner.restaurantId)
+    .maybeSingle();
+
+  if (error || !data) return vide;
+
+  const r = data as unknown as {
+    matricule_fiscal: string | null;
+    raison_sociale: string | null;
+    adresse_fiscale: string | null;
+    tva_taux_defaut: number | string | null;
+  };
+
+  return {
+    matriculeFiscal: r.matricule_fiscal ?? "",
+    raisonSociale: r.raison_sociale ?? "",
+    adresseFiscale: r.adresse_fiscale ?? "",
+    tvaTauxDefaut: Number(r.tva_taux_defaut ?? 19),
+    disponible: true,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Ticket de production / reçu (impression 80 mm)
+// ---------------------------------------------------------------------------
+
+export interface TicketLigne {
+  id: string;
+  name: string;
+  qty: number;
+  /** Type et suppléments choisis (« Fraise, + 2 × Nutella »). */
+  note: string;
+  /** Consigne du convive pour CE plat — souvent une allergie. */
+  clientNote: string;
+  diner: string;
+  unitPrice: number;
+  total: number;
+}
+
+export interface TicketTva {
+  taux: number;
+  baseHt: number;
+  montantTva: number;
+  totalTtc: number;
+}
+
+export interface Ticket {
+  orderId: string;
+  number: number;
+  table: string;
+  heure: string;
+  restaurant: string;
+  /** Nom de la station quand le ticket est découpé pour un poste ; vide sinon. */
+  station: string;
+  /**
+   * `true` = ticket de PRODUCTION (une station) : pas de prix, la cuisine n'en
+   * a pas l'usage. `false` = reçu complet, avec prix et ventilation TVA.
+   */
+  production: boolean;
+  lignes: TicketLigne[];
+  total: number;
+  tva: TicketTva[];
+  fiscal: IdentiteFiscale;
+}
+
+/**
+ * Ce qu'une station doit préparer pour UNE commande — ou le reçu complet.
+ *
+ * Le découpage est la raison d'être de cette fonction : le bar n'a rien à faire
+ * des desserts. Sans `stationId`, le ticket porte toute la commande avec ses
+ * prix et sa TVA — c'est le reçu remis au client, et la réimpression depuis le
+ * back-office.
+ *
+ * Les lignes REFUSÉES par le serveur sont exclues : elles ne doivent jamais
+ * atteindre la production, ni être facturées.
+ */
+export async function getTicket(orderId: string, stationId?: string): Promise<Ticket | null> {
+  if (!orderId) return null;
+  const supabase = await createClient();
+  const owner = await getOwner();
+
+  const { data: commande } = await supabase
+    .from("orders")
+    .select("id, order_number, created_at, submitted_at, confirmed_at, tables ( label )")
+    .eq("id", orderId)
+    .maybeSingle();
+  if (!commande) return null;
+
+  // Tout part ENSEMBLE : aucune de ces lectures ne dépend des autres, et un
+  // ticket doit sortir vite — c'est un geste de service, pas une page web.
+  const [articles, convives, station, fiscal, ventilation] = await Promise.all([
+    supabase
+      .from("order_items")
+      .select("id, product_id, product_name, qty, unit_price, note, participant_id")
+      .eq("order_id", orderId)
+      .order("id"),
+    supabase.from("order_participants").select("id, display_name").eq("order_id", orderId),
+    stationId
+      ? supabase.from("stations").select("name, category_ids").eq("id", stationId).maybeSingle()
+      : Promise.resolve({ data: null, error: null }),
+    getIdentiteFiscale(),
+    // Ventilation TVA (supabase/tva.sql). Absente = pas de pied fiscal, mais le
+    // ticket sort quand même : une cuisine ne doit jamais attendre un patch.
+    supabase.rpc("order_tva", { p_order: orderId }),
+  ]);
+
+  type Article = {
+    id: string;
+    product_id: string | null;
+    product_name: string;
+    qty: number;
+    unit_price: number | string;
+    note: string | null;
+    participant_id: string | null;
+  };
+  let lignes = (articles.data ?? []) as unknown as Article[];
+
+  // Colonnes OPTIONNELLES (order-item-client-note.sql, ajouts-a-valider.sql) :
+  // requête à part, car un `select` qui les nomme échouerait en bloc là où le
+  // patch n'est pas joué — et un ticket qui ne sort pas arrête la cuisine.
+  const extra = new Map<string, { clientNote: string; statut: string }>();
+  {
+    const r = await supabase
+      .from("order_items")
+      .select("id, client_note, item_status")
+      .eq("order_id", orderId);
+    if (!r.error && r.data)
+      for (const x of r.data as unknown as {
+        id: string;
+        client_note: string | null;
+        item_status: string | null;
+      }[])
+        extra.set(x.id, { clientNote: x.client_note ?? "", statut: x.item_status ?? "accepted" });
+  }
+
+  lignes = lignes.filter((l) => (extra.get(l.id)?.statut ?? "accepted") !== "rejected");
+
+  // DÉCOUPAGE PAR STATION. Tableau de catégories VIDE = tout le menu (même
+  // convention que `assigned_tables`) : on ne filtre rien dans ce cas.
+  const cats = ((station.data as { category_ids?: string[] } | null)?.category_ids ?? []) as string[];
+  if (stationId && cats.length > 0) {
+    const ids = lignes.map((l) => l.product_id).filter((v): v is string => !!v);
+    const parProduit = new Map<string, string | null>();
+    if (ids.length) {
+      const { data: produits } = await supabase
+        .from("products")
+        .select("id, category_id")
+        .in("id", ids);
+      for (const p of (produits ?? []) as unknown as { id: string; category_id: string | null }[])
+        parProduit.set(p.id, p.category_id);
+    }
+    lignes = lignes.filter((l) => l.product_id && cats.includes(parProduit.get(l.product_id) ?? ""));
+  }
+
+  const nomConvive = new Map(
+    ((convives.data ?? []) as unknown as { id: string; display_name: string }[]).map((p) => [
+      p.id,
+      p.display_name,
+    ]),
+  );
+
+  const mapped: TicketLigne[] = lignes.map((l) => ({
+    id: l.id,
+    name: l.product_name,
+    qty: l.qty,
+    note: (l.note ?? "").trim(),
+    clientNote: (extra.get(l.id)?.clientNote ?? "").trim(),
+    diner: (l.participant_id && nomConvive.get(l.participant_id)) || "client_anonyme",
+    unitPrice: Number(l.unit_price),
+    total: Number(l.unit_price) * l.qty,
+  }));
+
+  const tva: TicketTva[] =
+    ventilation.error || !ventilation.data
+      ? []
+      : (ventilation.data as unknown as {
+          taux: number | string;
+          base_ht: number | string;
+          montant_tva: number | string;
+          total_ttc: number | string;
+        }[]).map((v) => ({
+          taux: Number(v.taux),
+          baseHt: Number(v.base_ht),
+          montantTva: Number(v.montant_tva),
+          totalTtc: Number(v.total_ttc),
+        }));
+
+  return {
+    orderId,
+    number: (commande.order_number as number) ?? 0,
+    table: ((commande.tables as unknown as { label: string } | null)?.label ?? "—").replace(/^T/i, ""),
+    heure: timeOfDay(
+      (commande.confirmed_at as string) ??
+        (commande.submitted_at as string) ??
+        (commande.created_at as string),
+    ),
+    restaurant: owner.restaurantName,
+    station: ((station.data as { name?: string } | null)?.name ?? "").trim(),
+    production: !!stationId,
+    lignes: mapped,
+    total: mapped.reduce((s, l) => s + l.total, 0),
+    tva,
+    fiscal,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Stations de production (supabase/stations.sql)
+// ---------------------------------------------------------------------------
+
+export interface AdminStation {
+  id: string;
+  name: string;
+  /** `printer` = ticket papier (caisse Windows) · `display` = écran de poste. */
+  kind: "printer" | "display";
+  /** Catégories couvertes. VIDE = TOUT le menu — même convention que
+   *  `assigned_tables` : un tableau vide ne veut pas dire « rien ». */
+  categoryIds: string[];
+  /** Code d'appairage d'un écran. Vide pour une imprimante. */
+  pairingCode: string;
+  active: boolean;
+  sortOrder: number;
+}
+
+/**
+ * Postes du restaurant, dans l'ordre d'affichage.
+ *
+ * Lecture DÉFENSIVE : la table n'existe que si `supabase/stations.sql` a été
+ * joué. Sans le patch, la page annonce « aucun poste » au lieu de faire tomber
+ * tout le back-office pour une fonctionnalité pas encore activée.
+ */
+export async function getStations(): Promise<AdminStation[]> {
+  const supabase = await createClient();
+  const owner = await getOwnerScope();
+
+  const { data, error } = await supabase
+    .from("stations")
+    .select("id, name, kind, category_ids, pairing_code, is_active, sort_order")
+    .eq("restaurant_id", owner.restaurantId)
+    .order("sort_order")
+    .order("created_at");
+
+  if (error || !data) return [];
+
+  type Row = {
+    id: string;
+    name: string;
+    kind: string;
+    category_ids: string[] | null;
+    pairing_code: string | null;
+    is_active: boolean;
+    sort_order: number;
+  };
+
+  return (data as unknown as Row[]).map((s) => ({
+    id: s.id,
+    name: s.name,
+    kind: s.kind === "display" ? "display" : "printer",
+    categoryIds: s.category_ids ?? [],
+    pairingCode: s.pairing_code ?? "",
+    active: s.is_active,
+    sortOrder: s.sort_order,
+  }));
+}
+
+// ---------------------------------------------------------------------------
+// Fond de caisse et rapports X / Z (supabase/caisse-sessions.sql)
+// ---------------------------------------------------------------------------
+
+export interface RapportCaisse {
+  sessionId: string;
+  numeroZ: number | null;
+  ouverteLe: string;
+  fermeeLe: string | null;
+  cloturee: boolean;
+  fondInitial: number;
+  totalVentes: number;
+  totalEspeces: number;
+  totalAutres: number;
+  nbCommandes: number;
+  entrees: number;
+  sorties: number;
+  /** Ce qui DEVRAIT être dans le tiroir : fond + espèces + entrées − sorties. */
+  especesAttendues: number;
+  especesComptees: number | null;
+  /** `comptées − attendues`. 0 = la caisse tombe juste. `null` avant clôture. */
+  ecart: number | null;
+  ventilationTva: { taux: number; base_ht: number; tva: number; ttc: number }[];
+}
+
+export interface EtatCaisse {
+  /** Session ouverte, avec son rapport X à l'instant. `null` = caisse fermée. */
+  ouverte: RapportCaisse | null;
+  /** Les derniers Z, du plus récent au plus ancien. */
+  historique: { id: string; numeroZ: number; fermeeLe: string; totalVentes: number; ecart: number | null }[];
+  /** `false` quand supabase/caisse-sessions.sql n'a pas encore été joué. */
+  disponible: boolean;
+}
+
+function versRapport(j: Record<string, unknown>): RapportCaisse {
+  const n = (v: unknown) => Number(v ?? 0);
+  return {
+    sessionId: String(j.session_id ?? ""),
+    numeroZ: j.numero_z === null || j.numero_z === undefined ? null : Number(j.numero_z),
+    ouverteLe: String(j.ouverte_le ?? ""),
+    fermeeLe: j.fermee_le ? String(j.fermee_le) : null,
+    cloturee: j.cloturee === true,
+    fondInitial: n(j.fond_initial),
+    totalVentes: n(j.total_ventes),
+    totalEspeces: n(j.total_especes),
+    totalAutres: n(j.total_autres),
+    nbCommandes: n(j.nb_commandes),
+    entrees: n(j.entrees),
+    sorties: n(j.sorties),
+    especesAttendues: n(j.especes_attendues),
+    especesComptees: j.especes_comptees === null || j.especes_comptees === undefined ? null : n(j.especes_comptees),
+    ecart: j.ecart === null || j.ecart === undefined ? null : n(j.ecart),
+    ventilationTva: Array.isArray(j.ventilation_tva)
+      ? (j.ventilation_tva as { taux: number; base_ht: number; tva: number; ttc: number }[])
+      : [],
+  };
+}
+
+/**
+ * État de la caisse : le service en cours (rapport X vivant) et les derniers Z.
+ *
+ * Lecture DÉFENSIVE : sans le patch, la page l'annonce au lieu de faire tomber
+ * le back-office.
+ */
+export async function getEtatCaisse(): Promise<EtatCaisse> {
+  const vide: EtatCaisse = { ouverte: null, historique: [], disponible: false };
+
+  const supabase = await createClient();
+  const owner = await getOwnerScope();
+
+  const { data: sessions, error } = await supabase
+    .from("caisse_sessions")
+    .select("id, numero_z, fermee_le, total_ventes, especes_comptees, fond_initial, total_especes")
+    .eq("restaurant_id", owner.restaurantId)
+    .order("ouverte_le", { ascending: false })
+    .limit(20);
+
+  if (error) return vide;
+
+  type Row = {
+    id: string;
+    numero_z: number | null;
+    fermee_le: string | null;
+    total_ventes: number | string | null;
+    especes_comptees: number | string | null;
+    fond_initial: number | string | null;
+    total_especes: number | string | null;
+  };
+  const lignes = (sessions ?? []) as unknown as Row[];
+  const enCours = lignes.find((s) => s.fermee_le === null);
+
+  // Le rapport X est CALCULÉ, pas lu : une session ouverte n'a pas encore de
+  // totaux figés, et c'est justement ce qu'on veut voir bouger pendant le
+  // service.
+  let ouverte: RapportCaisse | null = null;
+  if (enCours) {
+    const { data: rapport } = await supabase.rpc("caisse_rapport", { p_session: enCours.id });
+    if (rapport) ouverte = versRapport(rapport as Record<string, unknown>);
+  }
+
+  return {
+    ouverte,
+    historique: lignes
+      .filter((s) => s.fermee_le !== null && s.numero_z !== null)
+      .map((s) => ({
+        id: s.id,
+        numeroZ: Number(s.numero_z),
+        fermeeLe: String(s.fermee_le),
+        totalVentes: Number(s.total_ventes ?? 0),
+        ecart:
+          s.especes_comptees === null
+            ? null
+            : Number(s.especes_comptees) - (Number(s.fond_initial ?? 0) + Number(s.total_especes ?? 0)),
+      })),
+    disponible: true,
   };
 }

@@ -1,0 +1,8 @@
+version: 1.1.0
+files:
+  - url: GuestoCaisse-Setup-1.1.0.exe
+    sha512: QBCupvj3cJTvuGu1ZV7uMuczu7LVkN9YAabmkkdr3NhIXv5f4OHJAV2ruR8W8ccLmspUMYEWE/J/hiMtzHeU5w==
+    size: 111688931
+path: GuestoCaisse-Setup-1.1.0.exe
+sha512: QBCupvj3cJTvuGu1ZV7uMuczu7LVkN9YAabmkkdr3NhIXv5f4OHJAV2ruR8W8ccLmspUMYEWE/J/hiMtzHeU5w==
+releaseDate: '2026-09-06T02:44:03.523Z'

@@ -1,7 +1,8 @@
 import Link from "next/link";
 import type { AdminOrderDetail, OrderStatus, OrderWorkflow, PaymentStatus } from "@/data/admin";
 import { FULL_WORKFLOW, displayStatus, nextManualStep, readyToCash } from "@/data/admin";
-import { advanceOrder, cancelOrder, settleCashOrder } from "@/lib/admin-actions";
+import { advanceOrder, cancelOrder } from "@/lib/admin-actions";
+import { EncaisserEspeces, ActionsCaisse } from "@/components/admin/CaisseCommande";
 import { colors } from "@/lib/theme";
 import { price } from "@/lib/format";
 import SubmitButton from "@/components/ui/SubmitButton";
@@ -217,19 +218,10 @@ export default function OrderPanel({
               </SubmitButton>
             </form>
           )}
+          {/* Encaissement : composant CLIENT, parce qu'il ouvre le tiroir —
+              et il l'ouvre à l'appui, pas au retour du serveur. */}
           {readyToCash(detail.statusRaw, workflow) && (
-            <form action={settleCashOrder}>
-              <input type="hidden" name="id" value={detail.id} />
-              <SubmitButton
-                pendingLabel="Encaissement…"
-                confirmTitle="Confirmer l'encaissement ?"
-                confirm="La commande sera marquée PAYÉE et la table libérée. À valider seulement une fois l'argent reçu."
-                confirmLabel="Encaisser"
-                style={{ ...actionBtn, background: colors.brand, color: "#fff", boxShadow: "0 10px 22px rgba(244,104,46,.3)" }}
-              >
-                Encaisser en espèces
-              </SubmitButton>
-            </form>
+            <EncaisserEspeces orderId={detail.id} numero={detail.number} />
           )}
           {["pending_confirmation", "confirmed", "preparing"].includes(detail.statusRaw) && (
             <form action={cancelOrder}>
@@ -247,6 +239,11 @@ export default function OrderPanel({
               </SubmitButton>
             </form>
           )}
+
+          {/* Réimpression et tiroir : n'apparaissent QUE dans la caisse
+              Windows — un navigateur ne sait ni imprimer en silence, ni
+              ouvrir un tiroir. */}
+          <ActionsCaisse orderId={detail.id} numero={detail.number} />
         </div>
       </aside>
     </div>
