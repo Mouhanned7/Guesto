@@ -29,6 +29,7 @@ Future<void> main() async {
       statusBarBrightness: Brightness.dark,
     ),
   );
+  //this is jjust for the test
   await Supabase.initialize(
     url: SupabaseConfig.url,
     publishableKey: SupabaseConfig.anonKey,
