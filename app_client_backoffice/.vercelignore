@@ -1,0 +1,29 @@
+# Ce qui ne monte PAS sur Vercel
+# ============================================================================
+# Vercel refuse tout fichier de plus de 100 Mo — le déploiement échoue en bloc
+# sur « File size limit exceeded », sans dire lequel est en cause.
+#
+# ── L'installeur de la caisse ───────────────────────────────────────────────
+# GuestoCaisse-Setup-*.exe pèse ~111 Mo : au-dessus de la limite. Il ne peut
+# donc pas être servi depuis ce domaine, et son hébergement doit vivre
+# ailleurs (voir app_caisse/package.json → build.publish.url).
+#
+# ⚠️ `latest.yml` reste ici volontairement (353 octets) : c'est le manifeste
+# que lit electron-updater. Tant que l'URL de publication n'a pas déménagé,
+# une caisse déjà en 1.1.0 ne télécharge rien — elle compare les versions et
+# s'arrête là. Mais publier une 1.2.0 par ce chemin donnerait un 404 au
+# téléchargement : le manifeste et le binaire doivent bouger ENSEMBLE.
+#
+# L'APK de l'App Serveur (~57 Mo), lui, passe la limite et RESTE servi ici :
+# c'est le canal de mise à jour hors Play Store, décrit dans
+# app_serveur/app_serveur/LIVRAISON.md.
+public/app/caisse/*.exe
+public/app/caisse/*.msi
+public/app/caisse/*.blockmap
+
+# Poids inutile à l'envoi : Vercel réinstalle et reconstruit de son côté.
+node_modules
+.next
+
+# Secrets — jamais dans un envoi, même si Vercel les ignore par ailleurs.
+.env.local
