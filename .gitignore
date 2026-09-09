@@ -48,3 +48,10 @@ app_client_backoffice/public/app/caisse/*.exe
 app_client_backoffice/public/app/caisse/*.msi
 app_client_backoffice/public/app/caisse/*.blockmap
 app_caisse/dist/
+
+# Aucun installeur Windows nulle part dans le depot, quel que soit le dossier :
+# la limite des 100 Mo de GitHub rejette le push (elle n'avertit pas), et un
+# binaire de build n'a de toute facon rien a faire sous Git.
+*.exe
+*.msi
+*.blockmap
