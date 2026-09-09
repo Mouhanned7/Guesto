@@ -4,9 +4,11 @@ import { FULL_WORKFLOW, displayStatus, nextManualStep, readyToCash } from "@/dat
 import { advanceOrder, cancelOrder } from "@/lib/admin-actions";
 import { EncaisserEspeces, ActionsCaisse } from "@/components/admin/CaisseCommande";
 import {
+  AjouterArticle,
   AnnulerReglement,
   Encaissement,
   GestesLigne,
+  QuantiteLigne,
   RemiseNote,
   TransfertNote,
 } from "@/components/admin/GestesNote";
@@ -56,6 +58,14 @@ export default function OrderPanel({
   autresCommandes?: { id: string; libelle: string }[];
 }) {
   const statut = displayStatus(detail.status, workflow);
+  /**
+   * Une note encore VIVANTE : on peut y toucher.
+   *
+   * `served` en fait partie — c'est justement là qu'on ajoute le café et le
+   * dessert, et que le convive lui-même a le droit d'ajouter depuis son
+   * téléphone. L'exclure aurait laissé la caisse plus démunie que le client.
+   */
+  const ouverte = !["paid", "cancelled"].includes(detail.statusRaw);
   const etapeSuivante = nextManualStep(detail.statusRaw, workflow);
   const st = ORDER_STATUS_COLORS[statut];
   const actionBtn: React.CSSProperties = {
@@ -96,6 +106,30 @@ export default function OrderPanel({
             </span>
           )}
         </div>
+
+        {/* CANAL DE VENTE — affiché seulement quand il n'est PAS « sur place ».
+            Le cas normal n'a pas besoin d'être annoncé ; à emporter et
+            livraison, eux, changent tout : la présentation en cuisine, qui
+            vient chercher, et ce qu'il y a à facturer en plus. */}
+        {detail.canal !== "sur_place" && (
+          <div style={{ marginTop: 16, padding: "13px 15px", borderRadius: 14, background: "#FFF4E8", border: "1px solid #F0DCBC" }}>
+            <div style={{ font: "800 10.5px var(--font)", color: "#8A6A1F", letterSpacing: ".06em" }}>
+              {detail.canal === "livraison" ? "LIVRAISON" : "À EMPORTER"}
+              {detail.heureVoulue &&
+                ` · POUR ${new Date(detail.heureVoulue).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}`}
+            </div>
+            {detail.adresseLivraison && (
+              <div style={{ font: "600 13.5px/1.5 var(--font)", color: "#1A1520", marginTop: 5 }}>
+                {detail.adresseLivraison}
+              </div>
+            )}
+            {detail.fraisLivraison > 0 && (
+              <div style={{ font: "600 12px var(--font)", color: "#8A6A1F", marginTop: 4 }}>
+                Frais de livraison : {price(detail.fraisLivraison)} — compris dans le total.
+              </div>
+            )}
+          </div>
+        )}
 
         {/* NUMÉRO DE RAPPEL — commandes passées par le lien « En ligne ».
             Le convive n'est pas dans la salle : c'est le seul moyen de le
@@ -182,6 +216,11 @@ export default function OrderPanel({
                   offert={it.offert}
                   annule={it.itemStatus === "rejected"}
                 />
+                {/* Correction de quantité — le geste le plus banal du
+                    comptoir, et le seul qui manquait vraiment. */}
+                {ouverte && it.itemStatus !== "rejected" && (
+                  <QuantiteLigne itemId={it.id} qty={it.qty} />
+                )}
               </div>
               <span style={{ textAlign: "right", flex: "none" }}>
                 {/* Le prix BARRÉ quand la ligne a été réduite : sans le prix
@@ -320,14 +359,15 @@ export default function OrderPanel({
               <EncaisserEspeces orderId={detail.id} numero={detail.number} />
             ))}
 
+          {/* Ajouter un produit : le café oublié, la deuxième tournée. */}
+          {ouverte && <AjouterArticle orderId={detail.id} />}
+
           {/* Remise sur la note : possible tant qu'elle n'est pas close. */}
-          {!["paid", "cancelled"].includes(detail.statusRaw) && (
-            <RemiseNote orderId={detail.id} remise={detail.remise} />
-          )}
+          {ouverte && <RemiseNote orderId={detail.id} remise={detail.remise} />}
 
           {/* Déplacement et regroupement — seulement si la page a chargé la
               salle, et sur une note encore vivante. */}
-          {tables.length > 0 && !["paid", "cancelled"].includes(detail.statusRaw) && (
+          {tables.length > 0 && ouverte && (
             <TransfertNote
               orderId={detail.id}
               tableActuelle={detail.table}
@@ -335,14 +375,23 @@ export default function OrderPanel({
               autresCommandes={autresCommandes}
             />
           )}
-          {["pending_confirmation", "confirmed", "preparing"].includes(detail.statusRaw) && (
+          {/* ANNULATION — jusqu'à « prête » incluse.
+              Le cycle l'autorise explicitement (`served → cancelled`, pour un
+              plat renvoyé ou un client parti sans régler), et la LISTE des
+              commandes le proposait déjà : ce panneau était le seul endroit
+              où le bouton manquait, c'est-à-dire celui où on le cherche. */}
+          {ouverte && (
             <form action={cancelOrder}>
               <input type="hidden" name="id" value={detail.id} />
               <SubmitButton
                 danger
                 pendingLabel="Annulation…"
                 confirmTitle="Annuler cette commande ?"
-                confirm="Le client et le serveur en sont informés. Si la cuisine a déjà commencé, prévenez-la également."
+                confirm={
+                  detail.statusRaw === "served"
+                    ? "Cette commande a déjà été servie : les plats sont sortis de cuisine. Le client et le serveur en sont informés. Pour ne retirer QU'UN plat, annulez plutôt la ligne — le motif est alors enregistré."
+                    : "Le client et le serveur en sont informés. Si la cuisine a déjà commencé, prévenez-la également."
+                }
                 confirmLabel="Oui, annuler"
                 abortLabel="Retour"
                 style={{ ...actionBtn, background: "#fff", color: colors.danger, border: `1px solid ${colors.danger}44` }}

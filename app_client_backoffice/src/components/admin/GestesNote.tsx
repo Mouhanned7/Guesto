@@ -2,8 +2,11 @@
 
 import { useActionState, useState } from "react";
 import {
+  ajouterArticleCaisse,
   annulerLigne,
   annulerReglement,
+  changerQuantiteCaisse,
+  chercherProduitCaisse,
   encaisserNote,
   offrirLigne,
   regrouperCommandes,
@@ -501,7 +504,11 @@ export function Encaissement({
         </div>
       )}
 
-      {/* ---- Montant et validation --------------------------------------- */}
+      {/* ---- Montant, pourboire et validation ----------------------------
+          Le pourboire est un champ À PART, jamais ajouté au montant : la base
+          refuse tout règlement supérieur à ce qui reste dû, et c'est ce refus
+          qui empêche d'encaisser deux fois la même table. Un client qui laisse
+          50 sur une note de 46 saisit 46 et 4. */}
       <div style={{ display: "flex", gap: 6, marginTop: 12 }}>
         <input
           name="montant"
@@ -511,6 +518,14 @@ export function Encaissement({
           placeholder={`${restant.toFixed(3)} (tout)`}
           aria-label="Montant encaissé"
           style={{ ...champ, flex: 1 }}
+        />
+        <input
+          name="pourboire"
+          inputMode="decimal"
+          placeholder="Pourboire"
+          aria-label="Pourboire laissé par le client"
+          title="Ce que le client laisse en plus. Hors chiffre d'affaires et hors TVA."
+          style={{ ...champ, width: 92 }}
         />
         <SubmitButton
           pendingLabel="…"
@@ -639,6 +654,185 @@ export function TransfertNote({
             </form>
           )}
         </div>
+      )}
+    </div>
+  );
+}
+
+/* =========================================================================
+   5. ÉDITER LES LIGNES DEPUIS LA CAISSE
+   ========================================================================= */
+
+/**
+ * Corriger la quantité d'une ligne — deux boutons, rien de plus.
+ *
+ * La quantité envoyée est ABSOLUE, jamais un incrément : deux appuis rapides
+ * au comptoir ne peuvent pas se dédoubler. C'est la même règle que dans l'App
+ * Serveur, et c'est aussi ce qui rendra ces gestes rejouables le jour où la
+ * caisse travaillera hors ligne.
+ *
+ * Il n'y a PAS de bouton qui descend à zéro : retirer un plat déjà envoyé
+ * passe par « Annuler la ligne », avec motif. La base le refuse aussi, et son
+ * message nomme le bon geste.
+ */
+export function QuantiteLigne({
+  itemId,
+  qty,
+}: {
+  itemId: string;
+  qty: number;
+}) {
+  const [etat, action] = useActionState<ActionState, FormData>(changerQuantiteCaisse, {});
+
+  const pas = (n: number) => (
+    <form action={action} onSubmit={poserIdentite} style={{ display: "inline-flex" }}>
+      <ChampsIdentite />
+      <input type="hidden" name="itemId" value={itemId} />
+      <input type="hidden" name="qty" value={n} />
+      <SubmitButton
+        pendingLabel="·"
+        aria-label={n > qty ? "Augmenter la quantité" : "Diminuer la quantité"}
+        style={{
+          width: 26,
+          height: 26,
+          borderRadius: 8,
+          border: "1px solid #E4DFDA",
+          background: "#fff",
+          color: "#5C5560",
+          font: "700 14px var(--font)",
+          lineHeight: 0,
+          cursor: "pointer",
+          padding: 0,
+        }}
+      >
+        {n > qty ? "+" : "−"}
+      </SubmitButton>
+    </form>
+  );
+
+  return (
+    <span style={{ display: "inline-flex", alignItems: "center", gap: 6, marginTop: 8 }}>
+      {qty > 1 && pas(qty - 1)}
+      {pas(qty + 1)}
+      {etat.error && (
+        <span style={{ font: "600 11px var(--font)", color: "#B23B3B" }}>{etat.error}</span>
+      )}
+    </span>
+  );
+}
+
+/**
+ * Ajouter un produit à une note ouverte — le café oublié, la deuxième tournée.
+ *
+ * ── Le prix ne traverse pas le navigateur ─────────────────────────────────
+ * Le formulaire n'envoie qu'un identifiant de produit. Le prix affiché ici sert
+ * à choisir, pas à facturer : `caisse_ajouter_article` le relit dans la carte
+ * au moment de l'écriture. Les deux peuvent différer d'une seconde — une offre
+ * qui vient d'expirer — et c'est la base qui a raison.
+ *
+ * La recherche part à deux caractères et se déclenche à la frappe : une liste
+ * déroulante de toute la carte serait inutilisable au comptoir, et charger 600
+ * produits pour en ajouter un serait absurde.
+ */
+export function AjouterArticle({ orderId }: { orderId: string }) {
+  const [ouvert, setOuvert] = useState(false);
+  const [q, setQ] = useState("");
+  const [resultats, setResultats] = useState<
+    { id: string; nom: string; prix: number; categorie: string }[]
+  >([]);
+  const [choisi, setChoisi] = useState<{ id: string; nom: string } | null>(null);
+  const [etat, action] = useActionState<ActionState, FormData>(ajouterArticleCaisse, {});
+
+  const chercher = (valeur: string) => {
+    setQ(valeur);
+    setChoisi(null);
+    if (valeur.trim().length < 2) {
+      setResultats([]);
+      return;
+    }
+    // Pas de anti-rebond : la requête est bornée à 12 lignes et le comptoir
+    // tape lentement. Un `debounce` ajouterait un délai perçu pour économiser
+    // des requêtes qui ne coûtent rien.
+    void chercherProduitCaisse(valeur).then(setResultats);
+  };
+
+  return (
+    <div>
+      <button
+        type="button"
+        onClick={() => setOuvert((v) => !v)}
+        style={{ ...petitBouton, width: "100%", height: 42, font: "700 12.5px var(--font)" }}
+      >
+        Ajouter un produit à la note
+      </button>
+
+      {ouvert && (
+        <form
+          action={action}
+          onSubmit={poserIdentite}
+          style={{ marginTop: 8, padding: 12, borderRadius: 12, background: "#fff", border: "1px solid #EDE9E5" }}
+        >
+          <ChampsIdentite />
+          <input type="hidden" name="orderId" value={orderId} />
+          <input type="hidden" name="productId" value={choisi?.id ?? ""} />
+
+          <input
+            value={q}
+            onChange={(e) => chercher(e.target.value)}
+            placeholder="Chercher un plat…"
+            aria-label="Chercher un produit"
+            style={{ ...champ, width: "100%" }}
+          />
+
+          {!choisi && resultats.length > 0 && (
+            <div style={{ display: "flex", flexDirection: "column", gap: 3, marginTop: 8, maxHeight: 190, overflowY: "auto" }}>
+              {resultats.map((r) => (
+                <button
+                  key={r.id}
+                  type="button"
+                  onClick={() => {
+                    setChoisi({ id: r.id, nom: r.nom });
+                    setQ(r.nom);
+                    setResultats([]);
+                  }}
+                  style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, padding: "9px 11px", borderRadius: 10, border: "none", background: "#F9F7F5", cursor: "pointer", textAlign: "left" }}
+                >
+                  <span style={{ minWidth: 0 }}>
+                    <span style={{ display: "block", font: "600 12.5px var(--font)", color: "#1A1520" }}>{r.nom}</span>
+                    {r.categorie && (
+                      <span style={{ display: "block", font: "500 10.5px var(--font)", color: "#9A9299" }}>{r.categorie}</span>
+                    )}
+                  </span>
+                  <span style={{ font: "700 12px var(--font)", color: colors.brand, flex: "none" }}>{price(r.prix)}</span>
+                </button>
+              ))}
+            </div>
+          )}
+
+          <div style={{ display: "flex", gap: 6, marginTop: 8 }}>
+            <input
+              name="qty"
+              inputMode="numeric"
+              defaultValue="1"
+              aria-label="Quantité"
+              style={{ ...champ, width: 66, textAlign: "center" }}
+            />
+            <input
+              name="note"
+              placeholder="Type, suppléments (facultatif)"
+              aria-label="Type et suppléments"
+              style={{ ...champ, flex: 1, font: "500 12px var(--font)" }}
+            />
+          </div>
+
+          <SubmitButton
+            pendingLabel="Ajout…"
+            style={{ ...petitBouton, width: "100%", height: 40, marginTop: 8, background: choisi ? colors.brand : "#EDE9E5", color: choisi ? "#fff" : "#9A9299", border: "none", font: "700 12.5px var(--font)" }}
+          >
+            {choisi ? `Ajouter ${choisi.nom}` : "Choisissez un produit"}
+          </SubmitButton>
+          <Message etat={etat} />
+        </form>
       )}
     </div>
   );

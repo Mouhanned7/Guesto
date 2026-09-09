@@ -1575,6 +1575,19 @@ export interface AdminOrderDetail {
     /** Pourquoi la ligne a été annulée après envoi. */
     annuleMotif: string;
   }[];
+  /**
+   * CANAL DE VENTE : `sur_place` · `a_emporter` · `livraison`.
+   *
+   * Il décide de la présentation en cuisine autant que de la note. Vaut
+   * `sur_place` tant que supabase/canaux-de-vente.sql n'est pas joué.
+   */
+  canal: string;
+  /** Adresse de livraison, en texte libre. */
+  adresseLivraison: string;
+  /** Frais facturés. Ils ENTRENT dans le total, donc dans la commission. */
+  fraisLivraison: number;
+  /** Quand le convive veut récupérer. Vide = dès que prêt. */
+  heureVoulue: string;
   /** Remise accordée sur la NOTE entière. */
   remise: number;
   remiseMotif: string;
@@ -1677,6 +1690,33 @@ export async function getOrderDetail(orderId: string): Promise<AdminOrderDetail 
           offert: x.offert === true,
           motif: x.annule_motif ?? "",
         });
+  }
+
+  // Canal de vente — colonnes optionnelles (canaux-de-vente.sql). Requête à
+  // part : un `select` qui les nomme ferait tomber TOUT le détail de la
+  // commande là où le patch n'est pas joué.
+  let canal = "sur_place";
+  let adresseLivraison = "";
+  let fraisLivraison = 0;
+  let heureVoulue = "";
+  {
+    const r = await supabase
+      .from("orders")
+      .select("canal, adresse_livraison, frais_livraison, heure_voulue")
+      .eq("id", orderId)
+      .maybeSingle();
+    if (!r.error && r.data) {
+      const d = r.data as {
+        canal: string | null;
+        adresse_livraison: string | null;
+        frais_livraison: number | string | null;
+        heure_voulue: string | null;
+      };
+      canal = d.canal ?? "sur_place";
+      adresseLivraison = (d.adresse_livraison ?? "").trim();
+      fraisLivraison = Number(d.frais_livraison) || 0;
+      heureVoulue = d.heure_voulue ?? "";
+    }
   }
 
   let remiseNote = 0;
@@ -1791,6 +1831,10 @@ export async function getOrderDetail(orderId: string): Promise<AdminOrderDetail 
       offert: remiseById.get(it.id)?.offert ?? false,
       annuleMotif: remiseById.get(it.id)?.motif ?? "",
     })),
+    canal,
+    adresseLivraison,
+    fraisLivraison,
+    heureVoulue,
     remise: remiseNote,
     remiseMotif: remiseNoteMotif,
     // Repli sur le total : avant le patch, « ce qui reste dû » et « le total »
@@ -2316,6 +2360,77 @@ export async function getStations(): Promise<AdminStation[]> {
 // Fond de caisse et rapports X / Z (supabase/caisse-sessions.sql)
 // ---------------------------------------------------------------------------
 
+/** Une plage de remise automatique (supabase/happy-hour.sql). */
+export interface HappyHour {
+  id: string;
+  nom: string;
+  /** 0 = dimanche … 6 = samedi. VIDE = tous les jours. */
+  jours: number[];
+  debut: string;
+  fin: string;
+  remisePourcent: number;
+  /** VIDE = toute la carte. */
+  categoryIds: string[];
+  actif: boolean;
+}
+
+/**
+ * Les plages du restaurant, et le fuseau qui les interprète.
+ *
+ * `disponible: false` quand supabase/happy-hour.sql n'est pas joué — l'écran
+ * le dit alors, au lieu d'afficher une liste vide qui laisserait croire qu'il
+ * n'y a rien de configuré.
+ */
+export async function getHappyHours(): Promise<{
+  plages: HappyHour[];
+  fuseau: string;
+  disponible: boolean;
+}> {
+  const supabase = await createClient();
+  const owner = await getOwner();
+
+  const [plagesRes, restoRes] = await Promise.all([
+    supabase
+      .from("happy_hours")
+      .select("id, nom, jours, debut, fin, remise_pourcent, category_ids, actif")
+      .eq("restaurant_id", owner.restaurantId)
+      .order("debut"),
+    supabase.from("restaurants").select("fuseau").eq("id", owner.restaurantId).maybeSingle(),
+  ]);
+
+  if (plagesRes.error) return { plages: [], fuseau: "Africa/Tunis", disponible: false };
+
+  return {
+    plages: (plagesRes.data ?? []).map((h) => {
+      const r = h as unknown as {
+        id: string;
+        nom: string;
+        jours: number[] | null;
+        debut: string;
+        fin: string;
+        remise_pourcent: number | string;
+        category_ids: string[] | null;
+        actif: boolean;
+      };
+      return {
+        id: r.id,
+        nom: r.nom,
+        jours: r.jours ?? [],
+        // Postgres renvoie « 17:00:00 » ; un `<input type="time">` veut « 17:00 ».
+        debut: String(r.debut).slice(0, 5),
+        fin: String(r.fin).slice(0, 5),
+        remisePourcent: Number(r.remise_pourcent) || 0,
+        categoryIds: r.category_ids ?? [],
+        actif: r.actif !== false,
+      };
+    }),
+    fuseau:
+      (!restoRes.error && (restoRes.data as { fuseau?: string } | null)?.fuseau) ||
+      "Africa/Tunis",
+    disponible: true,
+  };
+}
+
 export interface RapportCaisse {
   sessionId: string;
   numeroZ: number | null;
@@ -2329,7 +2444,21 @@ export interface RapportCaisse {
   nbCommandes: number;
   entrees: number;
   sorties: number;
-  /** Ce qui DEVRAIT être dans le tiroir : fond + espèces + entrées − sorties. */
+  /**
+   * POURBOIRES du service — hors chiffre d'affaires, donc jamais additionnés
+   * aux ventes. Zéro tant que supabase/pourboires.sql n'est pas joué.
+   */
+  pourboiresEspeces: number;
+  pourboiresAutres: number;
+  pourboiresTotal: number;
+  /**
+   * Ce qui DEVRAIT être dans le tiroir : fond + espèces + pourboires en
+   * espèces + entrées − sorties.
+   *
+   * Les pourboires en espèces y sont parce qu'ils y sont PHYSIQUEMENT. Les
+   * omettre ferait apparaître un excédent tous les soirs — et un écart qu'on
+   * voit tous les soirs est un écart que personne ne regarde plus.
+   */
   especesAttendues: number;
   especesComptees: number | null;
   /** `comptées − attendues`. 0 = la caisse tombe juste. `null` avant clôture. */
@@ -2361,6 +2490,9 @@ function versRapport(j: Record<string, unknown>): RapportCaisse {
     nbCommandes: n(j.nb_commandes),
     entrees: n(j.entrees),
     sorties: n(j.sorties),
+    pourboiresEspeces: n(j.pourboires_especes),
+    pourboiresAutres: n(j.pourboires_autres),
+    pourboiresTotal: n(j.pourboires_total),
     especesAttendues: n(j.especes_attendues),
     especesComptees: j.especes_comptees === null || j.especes_comptees === undefined ? null : n(j.especes_comptees),
     ecart: j.ecart === null || j.ecart === undefined ? null : n(j.ecart),

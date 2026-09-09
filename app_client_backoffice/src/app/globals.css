@@ -730,3 +730,131 @@ body[data-busy="1"] .admin-content a {
     white-space: nowrap;
   }
 }
+
+/* ===========================================================================
+   ÉCRAN DE VENTE — une vraie caisse, pas une page web
+   ===========================================================================
+   Trois zones qui ne bougent JAMAIS : le ticket, la carte, le paiement. Une
+   caisse s'apprend par la mémoire du geste — un bouton qui se déplace selon
+   la longueur du ticket est un bouton qu'on rate.
+
+   ⚠️ LES RÈGLES DE BASE VIENNENT AVANT LA MEDIA QUERY. Une media query
+   n'ajoute aucune spécificité : entre deux règles de même poids, c'est la
+   DERNIÈRE écrite qui gagne, quelle que soit la largeur. L'inverse avait déjà
+   fait disparaître la recherche du back-office sur mobile.
+   =========================================================================== */
+.pos {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  display: flex;
+  flex-direction: column;
+  background: #14111a;
+  font-family: var(--font);
+  /* Encoches et barres système des tablettes. */
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+.pos-tete {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 18px;
+  border-bottom: 1px solid #241f2e;
+}
+
+.pos-retour {
+  width: 46px;
+  height: 46px;
+  border-radius: 12px;
+  background: #241f2e;
+  color: #e9e4f0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font: 800 20px var(--font);
+  text-decoration: none;
+  flex: none;
+}
+
+.pos-corps {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+
+.pos-ticket {
+  width: 390px;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border-right: 1px solid #241f2e;
+}
+
+/* SEULE cette zone défile. Les totaux et le bouton d'encaissement restent
+   visibles quelle que soit la longueur du ticket. */
+.pos-lignes {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.pos-carte {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.pos-categories {
+  flex: none;
+  display: flex;
+  gap: 8px;
+  padding: 12px 14px;
+  overflow-x: auto;
+}
+
+.pos-grille {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: grid;
+  /* `auto-fill` plutôt qu'un nombre de colonnes : la même grille sert sur un
+     poste de 24 pouces et sur une tablette de salle. */
+  grid-template-columns: repeat(auto-fill, minmax(148px, 1fr));
+  gap: 10px;
+  padding: 0 14px 14px;
+  align-content: start;
+}
+
+.pos-pied {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 12px 14px;
+  border-top: 1px solid #241f2e;
+  background: #1b1723;
+}
+
+/* Tablette et poste étroit : les zones s'empilent, la CARTE au-dessus du
+   ticket. On tape plus souvent qu'on ne relit. */
+@media (max-width: 900px) {
+  .pos-corps {
+    flex-direction: column-reverse;
+  }
+
+  .pos-ticket {
+    width: 100%;
+    max-height: 42%;
+    border-right: none;
+    border-top: 1px solid #241f2e;
+  }
+
+  .pos-grille {
+    grid-template-columns: repeat(auto-fill, minmax(124px, 1fr));
+  }
+}

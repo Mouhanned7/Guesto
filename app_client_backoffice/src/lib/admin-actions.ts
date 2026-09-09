@@ -1960,6 +1960,14 @@ export async function encaisserNote(_prev: ActionState, formData: FormData): Pro
   if (montant !== null && (!Number.isFinite(montant) || montant <= 0))
     return { error: "Montant invalide." };
 
+  // POURBOIRE : ce que le client laisse EN PLUS. Il ne solde rien, donc il ne
+  // passe jamais par le montant — sans quoi il déclencherait le refus de
+  // dépassement, qui est justement ce qui protège du double encaissement.
+  const brutPb = String(formData.get("pourboire") ?? "").replace(",", ".").trim();
+  const pourboire = brutPb === "" ? 0 : Number(brutPb);
+  if (!Number.isFinite(pourboire) || pourboire < 0)
+    return { error: "Pourboire invalide." };
+
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("encaisser", {
     p_order: orderId,
@@ -1967,6 +1975,7 @@ export async function encaisserNote(_prev: ActionState, formData: FormData): Pro
     p_montant: montant,
     p_participant: participant || null,
     p_note: String(formData.get("note") ?? "").trim() || null,
+    p_pourboire: pourboire,
     ...identiteDe(formData),
   });
   if (error) return { error: erreurRpc(error, "paiements-multiples.sql") };
@@ -2007,6 +2016,230 @@ export async function annulerReglement(_prev: ActionState, formData: FormData): 
   revalidatePath("/admin/commandes");
   revalidatePath("/admin/caisse");
   return { success: "Règlement annulé." };
+}
+
+/**
+ * Cherche un produit de la carte pour l'ajouter à une note ouverte.
+ *
+ * Renvoie le prix pour L'AFFICHAGE seulement : celui qui sera facturé est relu
+ * en base par `caisse_ajouter_article`. Les deux peuvent différer d'une
+ * seconde — un prix d'offre qui vient d'expirer — et c'est la base qui a
+ * raison.
+ */
+export async function chercherProduitCaisse(
+  q: string,
+): Promise<{ id: string; nom: string; prix: number; categorie: string }[]> {
+  const terme = q.trim();
+  if (terme.length < 2) return [];
+
+  const supabase = await createClient();
+  const owner = await getOwnerScope();
+
+  const { data, error } = await supabase
+    .from("products")
+    .select("id, name, price, promo_price, categories ( name )")
+    .eq("restaurant_id", owner.restaurantId)
+    .eq("is_available", true)
+    .ilike("name", `%${terme}%`)
+    .order("name")
+    .limit(12);
+
+  if (error || !data) return [];
+
+  return (data as unknown as {
+    id: string;
+    name: string;
+    price: number | string;
+    promo_price: number | string | null;
+    categories: { name: string | null } | null;
+  }[]).map((p) => {
+    const normal = Number(p.price) || 0;
+    const promo = p.promo_price === null ? null : Number(p.promo_price);
+    return {
+      id: p.id,
+      nom: p.name,
+      prix: promo !== null && promo > 0 && promo < normal ? promo : normal,
+      categorie: p.categories?.name ?? "",
+    };
+  });
+}
+
+/**
+ * Ajoute un article à une note ouverte, depuis la caisse.
+ *
+ * Le PRIX n'est jamais envoyé : `caisse_ajouter_article` le relit dans la
+ * carte, avec la règle d'offre. C'est le plus ancien invariant du projet, et
+ * le seul qui empêche un navigateur de décider ce qu'il paie.
+ */
+export async function ajouterArticleCaisse(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const orderId = String(formData.get("orderId") ?? "");
+  const productId = String(formData.get("productId") ?? "");
+  const qty = Number(String(formData.get("qty") ?? "1"));
+
+  if (!orderId || !productId) return { error: "Choisissez un produit." };
+  if (!Number.isFinite(qty) || qty < 1) return { error: "Quantité invalide." };
+
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("caisse_ajouter_article", {
+    p_order: orderId,
+    p_product: productId,
+    p_qty: qty,
+    p_note: String(formData.get("note") ?? "").trim() || null,
+    ...identiteDe(formData),
+  });
+  if (error) return { error: erreurRpc(error, "edition-lignes-caisse.sql") };
+
+  revalidatePath("/admin/commandes");
+  revalidatePath("/admin/tables");
+  return { success: "Article ajouté." };
+}
+
+/**
+ * Corrige la quantité d'une ligne. Quantité ABSOLUE, jamais un incrément :
+ * deux appuis rapides ne peuvent pas se dédoubler.
+ *
+ * Zéro est REFUSÉ en base, et l'erreur nomme le bon geste : retirer un plat
+ * passe par « Annuler la ligne », avec motif.
+ */
+export async function changerQuantiteCaisse(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const itemId = String(formData.get("itemId") ?? "");
+  const qty = Number(String(formData.get("qty") ?? ""));
+
+  if (!itemId) return { error: "Ligne introuvable." };
+  if (!Number.isFinite(qty)) return { error: "Quantité invalide." };
+
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("caisse_changer_quantite", {
+    p_item: itemId,
+    p_qty: qty,
+    ...identiteDe(formData),
+  });
+  if (error) return { error: erreurRpc(error, "edition-lignes-caisse.sql") };
+
+  revalidatePath("/admin/commandes");
+  revalidatePath("/admin/tables");
+  return { success: "Quantité corrigée." };
+}
+
+/**
+ * Crée une plage de happy hour.
+ *
+ * ── Ce qui est validé ici, et ce qui l'est en base ───────────────────────
+ * Ici : la forme (heures présentes, pourcentage numérique) — pour donner un
+ * message utile sans aller-retour. En base : les bornes du pourcentage, via
+ * une contrainte. La contrainte est ce qui fait autorité ; cette validation
+ * n'est qu'une politesse.
+ *
+ * ⚠️ Une plage qui FRANCHIT MINUIT est permise et voulue : « 22:00 → 02:00 »
+ * est un happy hour de nuit, pas une erreur de saisie.
+ */
+export async function creerHappyHour(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const nom = String(formData.get("nom") ?? "").trim();
+  const debut = String(formData.get("debut") ?? "").trim();
+  const fin = String(formData.get("fin") ?? "").trim();
+  const remise = Number(String(formData.get("remise") ?? "").replace(",", "."));
+  const jours = formData.getAll("jours").map((j) => Number(j)).filter(Number.isFinite);
+
+  if (!nom) return { error: "Donnez un nom à cette plage." };
+  if (!debut || !fin) return { error: "Indiquez l'heure de début et de fin." };
+  if (!Number.isFinite(remise) || remise <= 0 || remise > 90)
+    return { error: "La remise doit être comprise entre 1 et 90 %." };
+
+  const supabase = await createClient();
+  const owner = await getOwnerScope();
+
+  const { error } = await supabase.from("happy_hours").insert({
+    restaurant_id: owner.restaurantId,
+    nom,
+    // Tableau VIDE = tous les jours, comme partout ailleurs dans ce schéma.
+    jours,
+    debut,
+    fin,
+    remise_pourcent: remise,
+  });
+  if (error) return { error: erreurRpc(error, "happy-hour.sql") };
+
+  // Le menu porte les prix : sans cette révocation, la remise n'apparaîtrait
+  // qu'au bout des cinq minutes de cache.
+  updateTag(menuTag(owner.restaurantId));
+  revalidatePath("/admin/happy-hour");
+  revalidatePath("/admin/menu");
+  return { success: "Plage créée." };
+}
+
+/** Active ou suspend une plage — sans la supprimer, pour la ressortir demain. */
+export async function basculerHappyHour(formData: FormData): Promise<void> {
+  const id = String(formData.get("id") ?? "");
+  const actif = String(formData.get("actif") ?? "") === "true";
+  if (!id) return;
+
+  const supabase = await createClient();
+  const owner = await getOwnerScope();
+  await supabase
+    .from("happy_hours")
+    .update({ actif })
+    .eq("id", id)
+    .eq("restaurant_id", owner.restaurantId);
+
+  updateTag(menuTag(owner.restaurantId));
+  revalidatePath("/admin/happy-hour");
+  revalidatePath("/admin/menu");
+}
+
+export async function supprimerHappyHour(formData: FormData): Promise<void> {
+  const id = String(formData.get("id") ?? "");
+  if (!id) return;
+
+  const supabase = await createClient();
+  const owner = await getOwnerScope();
+  await supabase.from("happy_hours").delete().eq("id", id).eq("restaurant_id", owner.restaurantId);
+
+  updateTag(menuTag(owner.restaurantId));
+  revalidatePath("/admin/happy-hour");
+  revalidatePath("/admin/menu");
+}
+
+/**
+ * Ouvre une vente depuis la caisse, et redirige dessus.
+ *
+ * ── Pourquoi la vente naît « confirmée » ─────────────────────────────────
+ * Le caissier a le client devant lui : il tape la commande, donc il la valide.
+ * Lui demander de confirmer ensuite serait un clic de cérémonie. La fonction
+ * SQL s'en charge, et le numéro de commande est attribué comme pour n'importe
+ * quelle autre vente.
+ *
+ * ⚠️ `redirect()` est appelé APRÈS le bloc `try` : son signal interne
+ * (`NEXT_REDIRECT`) serait avalé par un `catch`, et la page resterait sur
+ * place sans rien dire.
+ */
+export async function ouvrirVenteCaisse(formData: FormData): Promise<void> {
+  const tableId = String(formData.get("tableId") ?? "");
+  const couverts = Number(String(formData.get("couverts") ?? "1")) || 1;
+  if (!tableId) return;
+
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("caisse_ouvrir_vente", {
+    p_table: tableId,
+    p_couverts: couverts,
+    p_canal: String(formData.get("canal") ?? "sur_place"),
+    ...identiteDe(formData),
+  });
+
+  // Patch non joué, ou droit refusé : on retourne au choix de la table plutôt
+  // que d'ouvrir un écran de vente sans vente.
+  if (error || !data) {
+    redirect("/admin/caisse/vente?erreur=1");
+  }
+
+  revalidatePath("/admin/commandes");
+  revalidatePath("/admin/tables");
+  redirect(`/admin/caisse/vente?commande=${String(data)}`);
 }
 
 export type PinState = { error?: string; ok?: string };

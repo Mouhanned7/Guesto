@@ -1,6 +1,21 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Supabase : l'écran de poste ne fait QUE lire des commandes en ligne.
+         ⚠️ Flutter n'injecte cette permission qu'en DEBUG : sans cette ligne,
+         un build RELEASE n'a aucun accès réseau, et l'écran reste vide sans
+         message. C'est le piège classique d'une app Flutter qui « marche en
+         développement et pas en production ». -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
+    <!-- MISE À JOUR HORS PLAY STORE : l'application télécharge le nouvel APK
+         et le remet à l'installateur d'Android. Sans cette permission, l'écran
+         d'installation se referme aussitôt, sans message.
+         Elle n'installe RIEN toute seule : le cuisinier confirme à chaque
+         fois, et doit accorder une fois « Installer des applications
+         inconnues ». -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+
     <application
-        android:label="app_cuisine"
+        android:label="Guesto Cuisine"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <activity
@@ -25,6 +40,20 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
+
+        <!-- Remettre un APK à l'installateur par un `file://` est refusé depuis
+             Android 7 (FileUriExposedException) : le FileProvider lui donne un
+             accès en lecture, à ce fichier seul. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/provider_paths" />
+        </provider>
+
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
         <meta-data

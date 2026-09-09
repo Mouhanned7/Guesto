@@ -133,7 +133,8 @@ const fetchProducts = (restaurantId: string) =>
       // Les CINQ lectures de colonnes partent ensemble : aucune ne dépend
       // d'une autre, et chaque aller-retour Supabase coûte 120-200 ms. Le rang
       // des offres attendait les trois autres pour rien.
-      const [videosById, variantsById, suppsById, ranksRes, promosRes] = await Promise.all([
+      const [videosById, variantsById, suppsById, ranksRes, promosRes, prixRes] =
+        await Promise.all([
         readCol<string[]>("videos"),
         readCol<string[]>("variants"),
         readCol<Supp[]>("supplements"),
@@ -154,6 +155,10 @@ const fetchProducts = (restaurantId: string) =>
           .select("id, promo_price")
           .eq("restaurant_id", restaurantId)
           .not("promo_price", "is", null),
+        // PRIX EFFECTIF — celui que la base facturera vraiment : carte, offre
+        // ou HAPPY HOUR, le plus bas des trois (supabase/happy-hour.sql).
+        // Sans ce patch, l'appel échoue et l'affichage reste celui d'avant.
+        publicClient.rpc("prix_carte", { p_restaurant: restaurantId }),
       ]);
 
       const rankById = new Map<string, number>();
@@ -166,6 +171,27 @@ const fetchProducts = (restaurantId: string) =>
         for (const r of promosRes.data as { id: string; promo_price: number | string | null }[]) {
           const v = Number(r.promo_price);
           if (Number.isFinite(v) && v > 0) promoById.set(r.id, v);
+        }
+
+      // LE HAPPY HOUR PASSE PAR LE PRIX BARRÉ EXISTANT. Il n'a pas besoin de
+      // son propre affichage : une remise horaire se montre exactement comme
+      // une offre — prix carte rayé, prix réduit à côté. Écraser `promoById`
+      // avec le prix effectif suffit, et garantit que ce qui est AFFICHÉ est
+      // ce qui sera FACTURÉ.
+      //
+      // ⚠️ Le menu est en cache 5 minutes : à la bascule d'une plage, le prix
+      // affiché peut retarder d'autant. Le panier, lui, porte le prix relu à
+      // l'ajout — le convive voit donc le vrai prix avant d'envoyer.
+      if (!prixRes.error && Array.isArray(prixRes.data))
+        for (const r of prixRes.data as {
+          product_id: string;
+          prix_carte: number | string;
+          prix_effectif: number | string;
+          happy_hour: boolean;
+        }[]) {
+          if (!r.happy_hour) continue;
+          const v = Number(r.prix_effectif);
+          if (Number.isFinite(v) && v > 0) promoById.set(r.product_id, v);
         }
 
       return rows.map((r) => ({

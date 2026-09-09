@@ -720,14 +720,29 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
     return null;
   }
 
-  /// Peut-on encore AJOUTER des produits ? Oui tant que la commande n'est ni
-  /// prête, ni encaissée, ni annulée : après « Prête », l'addition est censée
-  /// être figée — le serveur ouvre alors une nouvelle commande sur la table.
+  /// Peut-on encore AJOUTER des produits ? Oui tant que la note n'est ni
+  /// encaissée ni annulée — Y COMPRIS après « Prête ».
+  ///
+  /// Ce n'était pas le cas avant, au motif que l'addition était figée une fois
+  /// la commande servie. Mais le CONVIVE, lui, a toujours pu ajouter à ce
+  /// moment-là depuis son téléphone (client-adds-to-open-order.sql) : le
+  /// serveur était le seul à ne pas pouvoir le faire pour lui, alors que le
+  /// dessert et le café se commandent précisément après le plat.
+  ///
+  /// Deux choses rendent ce geste sûr, et elles ont dû être ajoutées :
+  ///   · la policy « items : serveur ajoute apres service »
+  ///     (edition-lignes-caisse.sql) — en INSERT seulement : retirer un plat
+  ///     déjà servi passe par une annulation motivée, jamais par ici ;
+  ///   · `station_orders`, qui montre désormais à la cuisine les articles
+  ///     créés APRÈS `served_at` (cuisine-ajouts-apres-service.sql). Sans
+  ///     cela, le dessert n'apparaissait sur aucun écran et personne ne le
+  ///     préparait.
   bool _canAddProducts(Order o) => switch (o.status) {
     OrderStatus.selection ||
     OrderStatus.pendingConfirmation ||
     OrderStatus.confirmed ||
-    OrderStatus.preparing => true,
+    OrderStatus.preparing ||
+    OrderStatus.served => true,
     _ => false,
   };
 

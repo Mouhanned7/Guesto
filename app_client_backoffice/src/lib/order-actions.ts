@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
 import { scannedRestaurantSlug, scannedTableLabel } from "@/lib/scan-context";
 
@@ -197,16 +198,38 @@ async function resolveRestaurantAndTable(supabase: Awaited<ReturnType<typeof cre
 }
 
 /**
- * Prix réellement facturé d'un produit : son prix d'offre s'il en a un.
+ * Prix réellement facturé d'un produit, à cet instant.
  *
- * Un `promo_price` supérieur ou égal au prix normal est ignoré : le
- * back-office l'interdit à la saisie, mais une écriture SQL directe ne le sait
- * pas — et on ne facture jamais plus que le prix affiché.
+ * ── C'est la BASE qui décide, pas ce fichier ──────────────────────────────
+ * Un prix se lit à quatre endroits dans ce projet : ici, dans l'App Serveur,
+ * dans la caisse et dans le passe-plat QR. Chacun qui recalculerait la règle
+ * dans son coin finirait par diverger — et le convive verrait 9 DT pour se
+ * faire facturer 12.
+ *
+ * `prix_effectif` (supabase/happy-hour.sql) est donc l'unique arbitre : prix
+ * carte, prix d'offre ou happy hour, le plus bas des trois.
+ *
+ * ── Repli si le patch n'est pas joué ──────────────────────────────────────
+ * On retombe sur la règle d'offre seule — exactement le comportement d'avant.
+ * Un patch manquant ne doit jamais empêcher d'ajouter au panier.
  */
-function prixFacture(product: { price: number | string; promo_price?: number | string | null }) {
-  const normal = Number(product.price);
-  const promo = Number(product.promo_price);
-  return Number.isFinite(promo) && promo > 0 && promo < normal ? promo : normal;
+async function prixFacture(
+  supabase: SupabaseClient,
+  product: { id: string; price: number | string; promo_price?: number | string | null },
+): Promise<number> {
+  const local = () => {
+    const normal = Number(product.price);
+    const promo = Number(product.promo_price);
+    return Number.isFinite(promo) && promo > 0 && promo < normal ? promo : normal;
+  };
+
+  const { data, error } = await supabase.rpc("prix_effectif", { p_product: product.id });
+  if (error || data === null || data === undefined) return local();
+
+  const v = Number(data);
+  // Un zéro ou un NaN venu de la base ne doit pas offrir le plat : on préfère
+  // le prix carte à un prix aberrant.
+  return Number.isFinite(v) && v > 0 ? v : local();
 }
 
 /**
@@ -344,7 +367,7 @@ export async function addToCart(
       // les suppléments : c'est ce que le convive voit affiché, et une remise
       // annoncée qui n'est pas décomptée à l'addition est une promesse rompue
       // en salle.
-      unit_price: prixFacture(product) + extraPrice,
+      unit_price: (await prixFacture(supabase, product)) + extraPrice,
       image_url: product.image_url,
       qty,
       // Type et suppléments choisis — c'est ce que liront la cuisine,

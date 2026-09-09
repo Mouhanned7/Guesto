@@ -1,0 +1,23 @@
+{
+  "_lisezMoi": "Manifeste de mise à jour de l'App Cuisine Guesto. La tablette de passe le lit AU DÉMARRAGE et se compare à lui. À METTRE À JOUR EN MÊME TEMPS QUE guesto-cuisine.apk, dans le même commit : un APK neuf avec un manifeste périmé ne sera jamais proposé, et l'inverse enverrait les cuisines télécharger une version qui n'existe pas. DISTINCT de /app/version.json, qui est celui de l'App Serveur : les deux applications ont leur propre versionCode, et les confondre proposerait à la cuisine la version des serveurs.",
+  "versionCode": 1,
+  "versionName": "1.0.0",
+  "minVersionCode": 1,
+  "apkUrl": "https://www.guesto-service.com/app/cuisine/guesto-cuisine.apk",
+  "publishedAt": "2026-09-09",
+  "notes": [
+    "Chaque assiette a sa propre carte et son propre bouton",
+    "Affichage tablette : tout en plus grand, bouton à droite",
+    "Suppléments listés ligne par ligne",
+    "Une assiette rayée par erreur se remet à préparer",
+    "La commande passe « Prête » quand tout est sorti"
+  ],
+  "_champs": {
+    "versionCode": "Entier, celui du build (le +N de pubspec.yaml). C'est LUI qui est comparé — jamais versionName.",
+    "versionName": "Affiché au cuisinier (1.0.0). Décoratif.",
+    "minVersionCode": "Plancher. En dessous, la mise à jour devient OBLIGATOIRE et la boîte ne se ferme plus : à ne relever que lorsqu'une ancienne version devient réellement dangereuse — une fonction SQL renommée, par exemple, comme station_marquer_fait devenue station_article_fait.",
+    "apkUrl": "Adresse ABSOLUE et en https. L'application télécharge ce fichier.",
+    "notes": "Ce que le cuisinier lit avant d'accepter. Une ligne par changement visible au passe — pas de détail technique.",
+    "_hebergement": "⚠️ L'APK doit peser moins de 100 Mo pour être servi par Vercel. Au-delà, il faut l'héberger ailleurs et ne garder ici que ce manifeste, en pointant apkUrl vers la nouvelle adresse."
+  }
+}

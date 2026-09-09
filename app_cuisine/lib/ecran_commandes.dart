@@ -1,8 +1,10 @@
 import 'dart:async';
 
+import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'dialogue_maj.dart';
 import 'ecran_appairage.dart';
 import 'poste.dart';
 import 'theme.dart';
@@ -79,17 +81,49 @@ class _EcranCommandesState extends State<EcranCommandes> {
   /// Assiettes déjà vues : une NOUVELLE doit s'annoncer au son.
   final Set<String> _vues = {};
 
+  /// LE JINGLE DE LA CHARTE, pas un bip système.
+  ///
+  /// `commande_a_confirmer.mp3` est déjà ce que la salle et la caisse
+  /// entendent quand du travail arrive : une salle où les trois écrans disent
+  /// la même chose s'apprend en un service. `SystemSound.play` donnait un son
+  /// différent sur chaque tablette, et parfois aucun.
+  ///
+  /// Le lecteur est gardé pour toute la vie de l'écran : en recréer un à
+  /// chaque commande laisserait des ressources audio ouvertes derrière soi.
+  final _sonneur = AudioPlayer();
+
+  Future<void> _sonner() async {
+    try {
+      // `stop` d'abord : deux commandes à trois secondes d'écart ne doivent
+      // pas se superposer en un bruit indistinct.
+      await _sonneur.stop();
+      await _sonneur.play(AssetSource('sounds/commande_a_confirmer.mp3'));
+    } catch (_) {
+      // Volume coupé, sortie audio occupée, fichier absent : le vibreur reste,
+      // et l'écran affiche la commande de toute façon. Un son raté ne doit
+      // jamais interrompre un service.
+    }
+  }
+
   @override
   void initState() {
     super.initState();
     _relire();
     _minuteur = Timer.periodic(const Duration(seconds: 3), (_) => _relire());
+
+    // MISE A JOUR : au demarrage, et seulement la. Une boite qui s ouvre en
+    // plein coup de feu par-dessus les commandes est une boite qu on ferme
+    // sans lire. Le passe redemarre la tablette au moins une fois par jour.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) proposerMaj(context);
+    });
   }
 
   @override
   void dispose() {
     _minuteur?.cancel();
     _champFiltre.dispose();
+    _sonneur.dispose();
     super.dispose();
   }
 
@@ -103,7 +137,7 @@ class _EcranCommandesState extends State<EcranCommandes> {
       // jamais en mode historique, où « nouveau » ne veut rien dire.
       final nouvelles = liste.where((l) => !_vues.contains(l.cle));
       if (!_premierChargement && !_historique && nouvelles.isNotEmpty) {
-        SystemSound.play(SystemSoundType.alert);
+        unawaited(_sonner());
         HapticFeedback.heavyImpact();
       }
       _vues
@@ -361,9 +395,8 @@ class _EcranCommandesState extends State<EcranCommandes> {
       children: [
         Row(
           children: [
-           SizedBox(width: 10 * e),
+            SizedBox(width: 10 * e),
             _bascule(e),
-            
           ],
         ),
         SizedBox(height: 8 * e),
@@ -776,6 +809,29 @@ class _EcranCommandesState extends State<EcranCommandes> {
           ),
         ),
       ),
+      // CANAL DE VENTE. Affiché seulement quand il n'est PAS « sur place » :
+      // le cas normal n'a pas besoin d'être annoncé, et un badge sur chaque
+      // carte finirait par ne plus être lu. À emporter et livraison, eux,
+      // changent le geste — on dresse ou on emballe.
+      if (l.canalLibelle.isNotEmpty) ...[
+        SizedBox(width: 8 * e),
+        Container(
+          padding: EdgeInsets.symmetric(horizontal: 9 * e, vertical: 4 * e),
+          decoration: BoxDecoration(
+            color: Cuisine.alerte,
+            borderRadius: BorderRadius.circular(8 * e),
+          ),
+          child: Text(
+            l.canalLibelle,
+            style: TextStyle(
+              color: Colors.black,
+              fontSize: 12 * e,
+              fontWeight: FontWeight.w900,
+              letterSpacing: 0.4,
+            ),
+          ),
+        ),
+      ],
       SizedBox(width: 8 * e),
       Expanded(
         child: Text(
@@ -790,9 +846,18 @@ class _EcranCommandesState extends State<EcranCommandes> {
       ),
       if (!_historique)
         Text(
-          '${l.minutes} min',
+          // HEURE VOULUE quand il y en a une : « pour 20h15 » est ce qui
+          // compte pour une commande à emporter, pas depuis combien de temps
+          // elle attend. Le compteur de minutes ne dit rien d'utile sur un
+          // plat qu'on ne doit pas encore préparer.
+          l.heureVoulue != null
+              ? 'pour ${l.heureVoulue!.toLocal().hour.toString().padLeft(2, '0')}h'
+                    '${l.heureVoulue!.toLocal().minute.toString().padLeft(2, '0')}'
+              : '${l.minutes} min',
           style: TextStyle(
-            color: enRetard ? Cuisine.alerte : Cuisine.texteAttenue,
+            color: l.heureVoulue != null
+                ? Cuisine.alerte
+                : (enRetard ? Cuisine.alerte : Cuisine.texteAttenue),
             fontSize: 14 * e,
             fontWeight: FontWeight.w900,
           ),

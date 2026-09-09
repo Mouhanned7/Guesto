@@ -109,6 +109,10 @@ class Poste {
         convive: (m['diner_name'] ?? 'client_anonyme') as String,
         image: (m['image_url'] ?? '') as String,
         fait: (m['fait'] ?? false) as bool,
+        canal: (m['canal'] ?? 'sur_place') as String,
+        heureVoulue: DateTime.tryParse(
+          (m['heure_voulue'] ?? '') as String? ?? '',
+        ),
       );
     }).toList();
   }
@@ -197,6 +201,16 @@ class LignePoste {
   /// Déjà rayée par ce poste — vrai seulement en mode historique.
   final bool fait;
 
+  /// `sur_place` · `a_emporter` · `livraison`.
+  ///
+  /// C'est l'information qui décide du GESTE : dresser une assiette ou remplir
+  /// une barquette. Un plat à emporter dressé comme un plat de salle arrive
+  /// froid et renversé.
+  final String canal;
+
+  /// Quand le convive veut récupérer. Null = dès que prêt.
+  final DateTime? heureVoulue;
+
   const LignePoste({
     required this.itemId,
     required this.orderId,
@@ -211,7 +225,17 @@ class LignePoste {
     required this.convive,
     required this.image,
     required this.fait,
+    this.canal = 'sur_place',
+    this.heureVoulue,
   });
+
+  /// Libellé court du canal, ou vide pour une commande de salle — le cas
+  /// normal n'a pas besoin d'être annoncé.
+  String get canalLibelle => switch (canal) {
+    'a_emporter' => 'À EMPORTER',
+    'livraison' => 'LIVRAISON',
+    _ => '',
+  };
 
   /// Identifiant STABLE de l'assiette. `itemId` ne suffit plus : trois
   /// assiettes d'une même ligne le partagent, et s'en servir comme clé ferait

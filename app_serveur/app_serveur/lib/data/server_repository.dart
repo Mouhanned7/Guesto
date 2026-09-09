@@ -139,27 +139,66 @@ class ServerRepo {
     return (promo != null && promo > 0 && promo < normal) ? promo : normal;
   }
 
+  /// Les PRIX EFFECTIFS de toute la carte : produit → prix à cet instant.
+  ///
+  /// ── Pourquoi ce n'est plus calculé ici ────────────────────────────────
+  /// Un prix se lit à quatre endroits dans ce projet : l'app client, cette
+  /// application, la caisse et le passe-plat QR. Chacun qui recalculerait la
+  /// règle dans son coin finirait par diverger — et la même assiette
+  /// coûterait deux prix à la même table.
+  ///
+  /// `prix_carte` (supabase/happy-hour.sql) tranche pour tout le monde : prix
+  /// carte, prix d'offre ou happy hour, le plus bas des trois. En UN appel
+  /// pour toute la carte — en interroger 600 fois serait absurde.
+  ///
+  /// Carte vide en cas d'échec : l'appelant retombe alors sur `_prixFacture`,
+  /// c'est-à-dire exactement le comportement d'avant le patch.
+  Future<Map<String, double>> _prixEffectifs() async {
+    final rid = await restaurantId();
+    if (rid == null) return const {};
+    try {
+      final rows =
+          await _db.rpc('prix_carte', params: {'p_restaurant': rid}) as List;
+      return {
+        for (final r in rows)
+          (r as Map<String, dynamic>)['product_id'] as String:
+              (r['prix_effectif'] as num?)?.toDouble() ?? 0,
+      };
+    } catch (_) {
+      // Patch non joué, réseau coupé : on ne bloque pas la prise de commande.
+      return const {};
+    }
+  }
+
   Future<List<MenuItem>> menuProducts(String categoryId) async {
-    final rows =
-        await _db
-                .from('products')
-                .select(
-                  'id, name, description, tagline, price, promo_price, image_url, gallery, ingredients',
-                )
-                .eq('category_id', categoryId)
-                .eq('is_available', true)
-                .order('sort_order')
-            as List;
+    // Les deux LANCÉES ensemble, attendues ensuite : la liste ne dépend pas
+    // des prix, et les prix ne dépendent pas de la liste. `Future.wait` ne
+    // convient pas ici — les deux types n'ont pas d'ancêtre commun, et
+    // l'inférence de Dart s'y perd.
+    final futRows = _db
+        .from('products')
+        .select(
+          'id, name, description, tagline, price, promo_price, image_url, gallery, ingredients',
+        )
+        .eq('category_id', categoryId)
+        .eq('is_available', true)
+        .order('sort_order');
+    final futPrix = _prixEffectifs();
+
+    final rows = await futRows as List;
+    final prix = await futPrix;
+
     return rows
         .map(
           (p) => MenuItem(
             id: p['id'] as String,
             name: (p['name'] ?? '') as String,
             description: (p['description'] ?? p['tagline'] ?? '') as String,
-            // PRIX D'OFFRE s'il y en a un : le convive voit la remise sur son
-            // téléphone, elle doit valoir aussi quand c'est le serveur qui
-            // saisit — sinon la même assiette coûte deux prix à la même table.
-            price: _prixFacture(p),
+            // LE PRIX QUE LA BASE FACTURERA : carte, offre ou happy hour. Le
+            // convive voit la remise sur son téléphone, elle doit valoir aussi
+            // quand c'est le serveur qui saisit — sinon la même assiette coûte
+            // deux prix à la même table.
+            price: prix[p['id'] as String] ?? _prixFacture(p),
             imageUrl: p['image_url'] as String?,
             gallery: ((p['gallery'] as List?) ?? const []).cast<String>(),
             ingredients: ((p['ingredients'] as List?) ?? const [])
@@ -184,16 +223,18 @@ class ServerRepo {
     final rid = await restaurantId();
     if (rid == null || slugs.isEmpty) return const {};
 
-    final rows =
-        await _db
-                .from('products')
-                .select(
-                  'id, slug, name, description, tagline, price, promo_price, image_url, gallery, ingredients',
-                )
-                .eq('restaurant_id', rid)
-                .eq('is_available', true)
-                .inFilter('slug', slugs.toSet().toList())
-            as List;
+    final futRows = _db
+        .from('products')
+        .select(
+          'id, slug, name, description, tagline, price, promo_price, image_url, gallery, ingredients',
+        )
+        .eq('restaurant_id', rid)
+        .eq('is_available', true)
+        .inFilter('slug', slugs.toSet().toList());
+    final futPrix = _prixEffectifs();
+
+    final rows = await futRows as List;
+    final prix = await futPrix;
 
     final parSlug = <String, MenuItem>{};
     for (final p in rows) {
@@ -203,13 +244,123 @@ class ServerRepo {
         id: p['id'] as String,
         name: (p['name'] ?? '') as String,
         description: (p['description'] ?? p['tagline'] ?? '') as String,
-        price: _prixFacture(p as Map<String, dynamic>),
+        // Même arbitre que partout : le QR ne porte aucun prix, et celui-ci
+        // est relu à l'instant de la validation.
+        price:
+            prix[p['id'] as String] ?? _prixFacture(p as Map<String, dynamic>),
         imageUrl: p['image_url'] as String?,
         gallery: ((p['gallery'] as List?) ?? const []).cast<String>(),
         ingredients: ((p['ingredients'] as List?) ?? const []).cast<String>(),
       );
     }
     return parSlug;
+  }
+
+  // -------------------------------------------------------------------------
+  // RUPTURES DE STOCK — « on n'a plus de loup »
+  // -------------------------------------------------------------------------
+  // Celui qui APPREND la rupture, c'est le serveur : la cuisine le lui dit au
+  // passe, en plein coup de feu. S'il doit trouver le patron pour qu'il ouvre
+  // le back-office, le plat continue d'être vendu vingt minutes de plus — et
+  // vingt minutes plus tard, ce sont trois convives à qui il faut expliquer
+  // que leur plat n'existe pas.
+  //
+  // Le nom de l'auteur passe par le PROFIL et non par la session : c'est lui
+  // qui apparaîtra dans le journal, et « le compte du restaurant » n'aide
+  // personne à savoir qui a retiré le plat.
+
+  /// Nom affiché du serveur connecté, pour le journal. Vide si indisponible —
+  /// une rupture ne doit jamais échouer parce qu'on n'a pas su lire un nom.
+  Future<String?> _monNom() async {
+    final me = Session.serverId;
+    if (me == null) return null;
+    try {
+      final row = await _db
+          .from('profiles')
+          .select('full_name')
+          .eq('id', me)
+          .maybeSingle();
+      return (row?['full_name'] as String?)?.trim();
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Marque un plat en rupture (ou le remet à la carte).
+  ///
+  /// Renvoie `null` si tout va bien, le message d'erreur sinon.
+  Future<String?> marquerRupture(
+    String productId, {
+    bool rupture = true,
+  }) async {
+    try {
+      await _db.rpc(
+        'marquer_rupture',
+        params: {
+          'p_product': productId,
+          'p_rupture': rupture,
+          'p_server': Session.serverId,
+          'p_nom': await _monNom(),
+        },
+      );
+      return null;
+    } on PostgrestException catch (e) {
+      // 42883 : le patch rupture-de-stock.sql n'est pas joué. On le NOMME —
+      // « fonction inconnue » n'aide personne au comptoir.
+      if (e.code == '42883') {
+        return 'Les ruptures ne sont pas activées en base (patch rupture-de-stock.sql).';
+      }
+      return e.message;
+    } catch (e) {
+      return e.toString();
+    }
+  }
+
+  /// Les plats retirés PAR CE GESTE, pour l'écran qui les remet.
+  ///
+  /// Volontairement distinct des plats désactivés depuis la fiche produit : un
+  /// plat d'hiver rangé en juin n'a rien à faire dans les ruptures du soir.
+  Future<List<ProduitEnRupture>> produitsEnRupture() async {
+    final rid = await restaurantId();
+    if (rid == null) return const [];
+    try {
+      final rows =
+          await _db.rpc('produits_en_rupture', params: {'p_restaurant': rid})
+              as List;
+      return rows.map((r) {
+        final m = r as Map<String, dynamic>;
+        return ProduitEnRupture(
+          id: m['id'] as String,
+          nom: (m['nom'] ?? '') as String,
+          categorie: (m['categorie'] ?? '') as String,
+          depuis: DateTime.tryParse((m['depuis'] ?? '') as String? ?? ''),
+          par: (m['par'] ?? '') as String,
+        );
+      }).toList();
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  /// Tout remettre à la carte — le geste de début de service.
+  ///
+  /// Renvoie le nombre de plats remis, ou `-1` en cas d'échec.
+  Future<int> leverToutesRuptures() async {
+    final rid = await restaurantId();
+    if (rid == null) return -1;
+    try {
+      final n = await _db.rpc(
+        'lever_toutes_ruptures',
+        params: {
+          'p_restaurant': rid,
+          'p_server': Session.serverId,
+          'p_nom': await _monNom(),
+        },
+      );
+      return (n as num?)?.toInt() ?? 0;
+    } catch (_) {
+      return -1;
+    }
   }
 
   /// Pose la CONSIGNE DU CONVIVE sur une ligne — « sans oignons », une allergie.
@@ -1793,6 +1944,27 @@ class MenuCategory {
 }
 
 /// Produit du menu, à ajouter à la commande d'une table.
+/// Un plat retiré de la carte pour cause de rupture — avec QUAND et PAR QUI.
+///
+/// Sans ces deux informations, un plat disparaît de la carte sans que personne
+/// sache depuis quand, et au service suivant personne n'ose le remettre de peur
+/// qu'il manque encore.
+class ProduitEnRupture {
+  final String id;
+  final String nom;
+  final String categorie;
+  final DateTime? depuis;
+  final String par;
+
+  const ProduitEnRupture({
+    required this.id,
+    required this.nom,
+    required this.categorie,
+    required this.depuis,
+    required this.par,
+  });
+}
+
 class MenuItem {
   final String id;
   final String name;

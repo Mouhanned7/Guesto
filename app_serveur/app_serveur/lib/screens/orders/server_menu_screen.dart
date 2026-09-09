@@ -281,6 +281,17 @@ class _MenuProductsScreenState extends State<MenuProductsScreen> {
   );
   List<MenuItem> _products = const [];
 
+  /// Liste RELUE après une rupture, qui prime sur celle du `FutureBuilder`.
+  ///
+  /// `_productsFuture` est un `late final` chargé une seule fois — c'est
+  /// délibéré, une requête recréée à chaque rendu faisait clignoter l'écran.
+  /// Mais un plat retiré de la carte doit disparaître tout de suite : cette
+  /// liste optionnelle est le seul moyen de le faire sans relancer le future.
+  List<MenuItem>? _produitsRelus;
+
+  /// Combien de plats sont actuellement en rupture, tous services confondus.
+  int _ruptures = 0;
+
   /// La commande : c'est ELLE qui fait foi pour les quantités affichées.
   ///
   /// Elle est mise à jour LOCALEMENT à chaque appui (`copyWithItems`), sans
@@ -292,6 +303,21 @@ class _MenuProductsScreenState extends State<MenuProductsScreen> {
   void initState() {
     super.initState();
     _reloadOrder();
+    _compterRuptures();
+  }
+
+  Future<void> _compterRuptures() async {
+    final l = await _repo.produitsEnRupture();
+    if (mounted) setState(() => _ruptures = l.length);
+  }
+
+  /// Après une rupture (ou une remise à la carte) : la liste doit refléter la
+  /// nouvelle carte immédiatement, et le compteur du bandeau avec elle.
+  Future<void> _rechargerApresRupture() async {
+    final l = await _repo.menuProducts(widget.category.id);
+    if (!mounted) return;
+    setState(() => _produitsRelus = l);
+    await _compterRuptures();
   }
 
   Future<void> _reloadOrder() async {
@@ -482,6 +508,61 @@ class _MenuProductsScreenState extends State<MenuProductsScreen> {
               iconColor: AppColors.textMuted,
             ),
           ),
+          // BANDEAU DES RUPTURES. En haut, au-dessus de la carte : c'est le
+          // premier chose que le serveur voit en arrivant, et le seul endroit
+          // d'où l'on répare. Rien ne revient tout seul — une carte qui se
+          // rétablit à minuit vendrait le plat avant la livraison du matin.
+          if (_ruptures > 0)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(24, 12, 24, 0),
+              child: Material(
+                color: AppColors.tint(AppColors.danger),
+                borderRadius: BorderRadius.circular(13),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(13),
+                  onTap: _ouvrirRuptures,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 11,
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(
+                          Icons.block,
+                          size: 17,
+                          color: AppColors.danger,
+                        ),
+                        const SizedBox(width: 9),
+                        Expanded(
+                          child: Text(
+                            '$_ruptures plat${_ruptures > 1 ? 's' : ''} en rupture',
+                            style: const TextStyle(
+                              color: AppColors.danger,
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
+                        const Text(
+                          'Remettre',
+                          style: TextStyle(
+                            color: AppColors.danger,
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        const Icon(
+                          Icons.chevron_right,
+                          size: 18,
+                          color: AppColors.danger,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
           Expanded(
             child: FutureBuilder<List<MenuItem>>(
               future: _productsFuture,
@@ -491,7 +572,9 @@ class _MenuProductsScreenState extends State<MenuProductsScreen> {
                     child: CircularProgressIndicator(color: AppColors.brand),
                   );
                 }
-                _products = snap.data ?? const [];
+                // La liste relue prime : elle porte la carte d'APRÈS la
+                // rupture, le future celle d'avant.
+                _products = _produitsRelus ?? snap.data ?? const [];
                 if (_products.isEmpty) {
                   return const Center(
                     child: Text(
@@ -684,6 +767,54 @@ class _MenuProductsScreenState extends State<MenuProductsScreen> {
                       ),
                     ),
                   ],
+                  // SIGNALER UNE RUPTURE. Ici et pas ailleurs : c'est
+                  // l'écran où le serveur a le plat sous les yeux au moment
+                  // où la cuisine lui dit qu'il n'y en a plus. Discret et
+                  // bordé de rouge — c'est un geste rare, qui retire un plat
+                  // de la carte pour tout le monde.
+                  const SizedBox(height: 16),
+                  Material(
+                    color: Colors.transparent,
+                    borderRadius: BorderRadius.circular(15),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(15),
+                      onTap: () {
+                        Navigator.of(sheet).pop();
+                        _signalerRupture(p);
+                      },
+                      child: Container(
+                        height: 46,
+                        width: double.infinity,
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(15),
+                          border: Border.all(
+                            color: AppColors.danger,
+                            width: 1.4,
+                          ),
+                        ),
+                        child: const Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(
+                              Icons.block,
+                              size: 17,
+                              color: AppColors.danger,
+                            ),
+                            SizedBox(width: 8),
+                            Text(
+                              'Signaler une rupture',
+                              style: TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w800,
+                                color: AppColors.danger,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+
                   if (widget.orderId != null) ...[
                     const SizedBox(height: 18),
                     Material(
@@ -715,6 +846,189 @@ class _MenuProductsScreenState extends State<MenuProductsScreen> {
                 ],
               ),
             ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Retirer un plat de la carte, en un geste et pour tout le monde.
+  ///
+  /// On CONFIRME : le plat disparaît de l'app client, de l'app serveur et du
+  /// menu en ligne d'un coup. Ce n'est pas un réglage personnel, c'est une
+  /// décision de service — elle mérite une seconde de réflexion.
+  Future<void> _signalerRupture(MenuItem p) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (d) => AlertDialog(
+        backgroundColor: AppColors.surface,
+        title: Text(
+          'Plus de ${p.name} ?',
+          style: const TextStyle(
+            color: AppColors.textPrimary,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+        content: const Text(
+          'Le plat sera retiré de la carte immédiatement — pour les convives '
+          'comme pour vos collègues. Vous pourrez le remettre depuis le '
+          'bandeau « en rupture », en haut du menu.',
+          style: TextStyle(color: AppColors.textSecondary, height: 1.5),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(d).pop(false),
+            child: const Text(
+              'Annuler',
+              style: TextStyle(color: AppColors.textMuted),
+            ),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(d).pop(true),
+            child: const Text(
+              'Retirer de la carte',
+              style: TextStyle(
+                color: AppColors.danger,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+
+    final messenger = ScaffoldMessenger.of(context);
+    final erreur = await ServerRepo.instance.marquerRupture(p.id);
+    if (!mounted) return;
+
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(erreur ?? '${p.name} retiré de la carte.'),
+        backgroundColor: erreur == null
+            ? AppColors.successDeep
+            : AppColors.danger,
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
+    if (erreur == null) await _rechargerApresRupture();
+  }
+
+  /// La liste de ce qui est en rupture, et de quoi tout remettre.
+  ///
+  /// ⚠️ `isScrollControlled` : sans lui, une feuille est plafonnée à ~56 % de
+  /// la hauteur d'écran, et une carte avec dix ruptures déborde aussitôt.
+  Future<void> _ouvrirRuptures() async {
+    final repo = ServerRepo.instance;
+    final liste = await repo.produitsEnRupture();
+    if (!mounted) return;
+
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: AppColors.surface,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
+      ),
+      builder: (sheet) => SafeArea(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.of(sheet).size.height * .8,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Padding(
+                padding: EdgeInsets.fromLTRB(22, 20, 22, 4),
+                child: Text(
+                  'Plats en rupture',
+                  style: TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.textPrimary,
+                  ),
+                ),
+              ),
+              const Padding(
+                padding: EdgeInsets.fromLTRB(22, 0, 22, 12),
+                child: Text(
+                  'Rien ne revient tout seul : une carte qui se répare à minuit '
+                  'vendrait le plat au premier convive du lendemain, avant la '
+                  'livraison.',
+                  style: TextStyle(
+                    color: AppColors.textMuted,
+                    fontSize: 12.5,
+                    height: 1.5,
+                  ),
+                ),
+              ),
+              Flexible(
+                child: ListView.builder(
+                  shrinkWrap: true,
+                  itemCount: liste.length,
+                  itemBuilder: (_, i) {
+                    final r = liste[i];
+                    final h = r.depuis == null
+                        ? ''
+                        : ' · depuis ${r.depuis!.toLocal().hour.toString().padLeft(2, '0')}h'
+                              '${r.depuis!.toLocal().minute.toString().padLeft(2, '0')}';
+                    return ListTile(
+                      title: Text(
+                        r.nom,
+                        style: const TextStyle(
+                          color: AppColors.textPrimary,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      subtitle: Text(
+                        '${r.categorie}$h${r.par.isEmpty ? '' : ' · ${r.par}'}',
+                        style: const TextStyle(
+                          color: AppColors.textMuted,
+                          fontSize: 12,
+                        ),
+                      ),
+                      trailing: TextButton(
+                        onPressed: () async {
+                          await repo.marquerRupture(r.id, rupture: false);
+                          if (sheet.mounted) Navigator.of(sheet).pop();
+                          await _rechargerApresRupture();
+                        },
+                        child: const Text(
+                          'Remettre',
+                          style: TextStyle(
+                            color: AppColors.brand,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ),
+              if (liste.length > 1)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(22, 8, 22, 18),
+                  child: SizedBox(
+                    width: double.infinity,
+                    height: 48,
+                    child: FilledButton(
+                      style: FilledButton.styleFrom(
+                        backgroundColor: AppColors.brand,
+                      ),
+                      onPressed: () async {
+                        await repo.leverToutesRuptures();
+                        if (sheet.mounted) Navigator.of(sheet).pop();
+                        await _rechargerApresRupture();
+                      },
+                      child: Text(
+                        'Tout remettre à la carte (${liste.length})',
+                        style: const TextStyle(fontWeight: FontWeight.w800),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
           ),
         ),
       ),

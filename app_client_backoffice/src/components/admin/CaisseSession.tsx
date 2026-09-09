@@ -135,11 +135,33 @@ function ServiceEnCours({ rapport }: { rapport: NonNullable<EtatCaisse["ouverte"
         <div style={{ marginTop: 18, padding: "14px 16px", borderRadius: 14, background: "#F9F7F5" }}>
           <Ligne label="Fond de caisse" valeur={rapport.fondInitial} />
           <Ligne label="Encaissements en espèces" valeur={rapport.totalEspeces} />
+          {/* Le pourboire en espèces est DANS le tiroir : il compte au
+              comptage, même s'il ne compte pas au chiffre d'affaires. */}
+          {rapport.pourboiresEspeces > 0 && (
+            <Ligne label="Pourboires en espèces" valeur={rapport.pourboiresEspeces} />
+          )}
           {rapport.entrees > 0 && <Ligne label="Entrées hors vente" valeur={rapport.entrees} />}
           {rapport.sorties > 0 && <Ligne label="Sorties hors vente" valeur={-rapport.sorties} />}
           <div style={{ borderTop: "1px dashed #DCD6D0", margin: "9px 0" }} />
           <Ligne label="Attendu dans le tiroir" valeur={rapport.especesAttendues} fort />
         </div>
+
+        {/* POURBOIRES — à part, jamais mêlés aux ventes : ils ne sont ni du
+            chiffre d'affaires, ni soumis à TVA, ni commissionnables. */}
+        {rapport.pourboiresTotal > 0 && (
+          <div style={{ marginTop: 14, padding: "12px 16px", borderRadius: 14, background: "#F3F7F4" }}>
+            <div style={{ font: "700 10.5px var(--font)", color: "#1F7A4C", letterSpacing: ".05em", marginBottom: 6 }}>
+              POURBOIRES · HORS CHIFFRE D&apos;AFFAIRES
+            </div>
+            {rapport.pourboiresEspeces > 0 && (
+              <Ligne label="En espèces" valeur={rapport.pourboiresEspeces} />
+            )}
+            {rapport.pourboiresAutres > 0 && (
+              <Ligne label="Autres moyens" valeur={rapport.pourboiresAutres} />
+            )}
+            <Ligne label="Total à répartir" valeur={rapport.pourboiresTotal} fort />
+          </div>
+        )}
 
         {rapport.ventilationTva.length > 0 && (
           <div style={{ marginTop: 14 }}>

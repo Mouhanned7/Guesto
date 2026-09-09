@@ -52,6 +52,10 @@ dependencies:
 
   # Le code d'appairage, retenu entre deux lancements.
   shared_preferences: ^2.3.2
+  # SONS DE LA CHARTE : la salle, la caisse et la cuisine doivent dire la même
+  # chose. `SystemSound.play` donnait un bip système, différent sur chaque
+  # tablette — une salle qui parle trois langues ne s'apprend pas en un service.
+  audioplayers: ^6.1.0
 
 dev_dependencies:
   flutter_test:
@@ -74,6 +78,18 @@ flutter:
   # included with your application, so that you can use the icons in
   # the material Icons class.
   uses-material-design: true
+
+  # ⚠️ COPIES À GARDER SYNCHRONISÉES. Ces fichiers viennent de
+  # app_serveur/app_serveur/assets/sounds/ — la référence. Ils existent aussi
+  # dans app_client_backoffice/public/sounds/ (web) et dans
+  # android/app/src/main/res/raw/ de l'App Serveur (canaux Android).
+  # Changer un son demande de le changer PARTOUT, sinon la salle et la cuisine
+  # se répondent avec deux jingles différents.
+  #
+  # Noms en ASCII sans espace : accents et apostrophes cassent les chemins
+  # d'assets Flutter.
+  assets:
+    - assets/sounds/
 
   # To add assets to your application, add an assets section, like this:
   # assets:
