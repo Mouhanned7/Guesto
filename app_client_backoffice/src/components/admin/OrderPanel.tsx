@@ -3,6 +3,13 @@ import type { AdminOrderDetail, OrderStatus, OrderWorkflow, PaymentStatus } from
 import { FULL_WORKFLOW, displayStatus, nextManualStep, readyToCash } from "@/data/admin";
 import { advanceOrder, cancelOrder } from "@/lib/admin-actions";
 import { EncaisserEspeces, ActionsCaisse } from "@/components/admin/CaisseCommande";
+import {
+  AnnulerReglement,
+  Encaissement,
+  GestesLigne,
+  RemiseNote,
+  TransfertNote,
+} from "@/components/admin/GestesNote";
 import { colors } from "@/lib/theme";
 import { price } from "@/lib/format";
 import SubmitButton from "@/components/ui/SubmitButton";
@@ -32,11 +39,21 @@ export default function OrderPanel({
   detail,
   closeHref,
   workflow = FULL_WORKFLOW,
+  tables = [],
+  autresCommandes = [],
 }: {
   detail: AdminOrderDetail;
   closeHref: string;
   /** Parcours du restaurant : certaines étapes peuvent avoir été retirées. */
   workflow?: OrderWorkflow;
+  /**
+   * Tables du restaurant, pour le déplacement. Vide = le bloc « déplacer ou
+   * regrouper » ne s'affiche pas : un sélecteur sans destination n'aide
+   * personne, et toutes les pages n'ont pas besoin de charger la salle.
+   */
+  tables?: { id: string; label: string }[];
+  /** Autres commandes vivantes, candidates au regroupement. */
+  autresCommandes?: { id: string; libelle: string }[];
 }) {
   const statut = displayStatus(detail.status, workflow);
   const etapeSuivante = nextManualStep(detail.statusRaw, workflow);
@@ -152,28 +169,87 @@ export default function OrderPanel({
                 )}
                 {it.itemStatus === "rejected" && (
                   <span style={{ display: "inline-block", marginTop: 3, padding: "2px 8px", borderRadius: 8, background: "#F0EDEA", color: "#8b8490", font: "600 10.5px var(--font)" }}>
-                    Refusé
+                    {it.annuleMotif ? `Annulé — ${it.annuleMotif}` : "Refusé"}
                   </span>
                 )}
+                {/* Remise, plat offert, annulation. Repliés : ce sont des
+                    gestes rares, et un bouton d'annulation aussi visible que
+                    le reste se fait appuyer par erreur. */}
+                <GestesLigne
+                  itemId={it.id}
+                  nom={it.name}
+                  remise={it.remise}
+                  offert={it.offert}
+                  annule={it.itemStatus === "rejected"}
+                />
               </div>
-              <span style={{ font: "700 13px var(--font)", color: "#1A1520" }}>{price(it.total)}</span>
+              <span style={{ textAlign: "right", flex: "none" }}>
+                {/* Le prix BARRÉ quand la ligne a été réduite : sans le prix
+                    d'origine à côté, personne ne voit qu'une remise a été
+                    accordée — et c'est précisément ce qu'il faut voir. */}
+                {(it.offert || it.remise > 0) && (
+                  <span style={{ display: "block", font: "500 11px var(--font)", color: "#B0A8AE", textDecoration: "line-through" }}>
+                    {price(it.total)}
+                  </span>
+                )}
+                <span style={{ font: "700 13px var(--font)", color: it.offert ? colors.success : "#1A1520" }}>
+                  {it.offert ? "Offert" : price(Math.max(it.total - it.remise, 0))}
+                </span>
+              </span>
             </div>
           ))}
         </div>
+
+        {detail.remise > 0 && (
+          <div style={{ display: "flex", justifyContent: "space-between", padding: "14px 4px 0", font: "600 13px var(--font)", color: colors.brand }}>
+            <span>Remise sur la note{detail.remiseMotif ? ` · ${detail.remiseMotif}` : ""}</span>
+            <span>− {price(detail.remise)}</span>
+          </div>
+        )}
 
         <div style={{ display: "flex", justifyContent: "space-between", padding: "16px 4px 0", font: "700 16px var(--font)", color: "#1A1520" }}>
           <span>Total</span>
           <span>{price(detail.total)}</span>
         </div>
 
+        {/* RESTE À ENCAISSER — affiché seulement s'il diffère du total,
+            c'est-à-dire dès qu'un règlement partiel est passé. L'afficher
+            toujours ferait deux fois le même chiffre, et on finirait par ne
+            plus lire ni l'un ni l'autre. */}
+        {detail.paiementsAvances && detail.restant > 0 && detail.restant !== detail.total && (
+          <div style={{ display: "flex", justifyContent: "space-between", padding: "6px 4px 0", font: "700 14px var(--font)", color: colors.brand }}>
+            <span>Reste à encaisser</span>
+            <span>{price(detail.restant)}</span>
+          </div>
+        )}
+
         {/* paiements */}
         {detail.payments.length > 0 && (
           <>
             <div style={{ font: "600 11px var(--font)", color: "#9A9299", letterSpacing: ".05em", margin: "20px 0 8px" }}>PAIEMENTS</div>
-            {detail.payments.map((p, i) => (
-              <div key={i} style={{ display: "flex", justifyContent: "space-between", font: "500 12px var(--font)", color: "#5C5560", padding: "5px 4px" }}>
-                <span style={{ textTransform: "capitalize" }}>{p.provider.replace(/_/g, " ")} · {p.at}</span>
-                <span style={{ font: "600 12px var(--font)", color: p.state === "succeeded" ? colors.success : colors.amber }}>{price(p.amount)}</span>
+            {detail.payments.map((p) => (
+              <div key={p.id} style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 8, justifyContent: "space-between", font: "500 12px var(--font)", color: "#5C5560", padding: "5px 4px" }}>
+                <span style={{ textTransform: "capitalize" }}>
+                  {p.provider.replace(/_/g, " ")} · {p.at}
+                  {p.state === "refunded" && " · annulé"}
+                </span>
+                <span style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                  <span
+                    style={{
+                      font: "600 12px var(--font)",
+                      color: p.state === "succeeded" ? colors.success : colors.amber,
+                      textDecoration: p.state === "refunded" ? "line-through" : "none",
+                    }}
+                  >
+                    {price(p.amount)}
+                  </span>
+                  {/* Un règlement ne se SUPPRIME pas — il se marque annulé, et
+                      reste au journal. Effacer une ligne de caisse, même
+                      fausse, c'est ce qu'on ne fait jamais. */}
+                  {p.state === "succeeded" && detail.paiementsAvances && (
+                    <AnnulerReglement paymentId={p.id} />
+                  )}
+                </span>
               </div>
             ))}
           </>
@@ -218,10 +294,46 @@ export default function OrderPanel({
               </SubmitButton>
             </form>
           )}
-          {/* Encaissement : composant CLIENT, parce qu'il ouvre le tiroir —
-              et il l'ouvre à l'appui, pas au retour du serveur. */}
-          {readyToCash(detail.statusRaw, workflow) && (
-            <EncaisserEspeces orderId={detail.id} numero={detail.number} />
+          {/* ENCAISSEMENT.
+              Avec `paiements-multiples.sql` : le panneau complet — plusieurs
+              moyens, règlement partiel, partage entre convives.
+              Sans lui : le bouton « espèces » d'avant, qui solde la note d'un
+              coup. On ne propose JAMAIS les deux — un encaissement partiel par
+              carte suivi d'un « tout en espèces » marquerait la note payée sans
+              enregistrer le second montant. */}
+          {readyToCash(detail.statusRaw, workflow) &&
+            (detail.paiementsAvances ? (
+              <Encaissement
+                orderId={detail.id}
+                restant={detail.restant}
+                guestCount={detail.guestCount}
+                repartition={detail.repartition}
+                articles={detail.items
+                  .filter((it) => it.itemStatus !== "rejected" && !it.offert)
+                  .map((it) => ({
+                    id: it.id,
+                    nom: `${it.qty} × ${it.name}`,
+                    total: Math.max(it.total - it.remise, 0),
+                  }))}
+              />
+            ) : (
+              <EncaisserEspeces orderId={detail.id} numero={detail.number} />
+            ))}
+
+          {/* Remise sur la note : possible tant qu'elle n'est pas close. */}
+          {!["paid", "cancelled"].includes(detail.statusRaw) && (
+            <RemiseNote orderId={detail.id} remise={detail.remise} />
+          )}
+
+          {/* Déplacement et regroupement — seulement si la page a chargé la
+              salle, et sur une note encore vivante. */}
+          {tables.length > 0 && !["paid", "cancelled"].includes(detail.statusRaw) && (
+            <TransfertNote
+              orderId={detail.id}
+              tableActuelle={detail.table}
+              tables={tables}
+              autresCommandes={autresCommandes}
+            />
           )}
           {["pending_confirmation", "confirmed", "preparing"].includes(detail.statusRaw) && (
             <form action={cancelOrder}>

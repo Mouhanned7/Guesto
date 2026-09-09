@@ -73,6 +73,10 @@ dependencies:
   # (nouvelle commande, ajout à valider, paiement, message, statut…) —
   # fichiers WAV embarqués dans assets/sounds/.
   audioplayers: ^6.1.0
+  # PASSE-PLAT : lire le QR affiche par le convive quand sa commande ne peut
+  # pas atteindre la cuisine par le reseau (restaurant hors ligne, convive en
+  # 4G). L'ecran franchit le fosse sans reseau commun.
+  mobile_scanner: ^5.2.3
 
 dev_dependencies:
   flutter_test:

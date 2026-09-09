@@ -37,3 +37,14 @@ supabase/dump/
 *.jks
 *.keystore
 app_serveur/app_serveur/android/key.properties
+
+# Installeurs de la Caisse Windows — ~111 Mo pièce.
+# GitHub REFUSE tout fichier de plus de 100 Mo (rejet du push, pas un
+# avertissement), et Vercel s'arrete a la meme limite : ces binaires
+# s'heberrgent ailleurs, jamais dans le depot.
+# L'APK de l'App Serveur (~57 Mo) reste suivi : il passe sous la limite et
+# c'est lui que telecharge la mise a jour hors Play Store.
+app_client_backoffice/public/app/caisse/*.exe
+app_client_backoffice/public/app/caisse/*.msi
+app_client_backoffice/public/app/caisse/*.blockmap
+app_caisse/dist/

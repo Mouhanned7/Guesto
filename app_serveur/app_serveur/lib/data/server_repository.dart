@@ -169,6 +169,90 @@ class ServerRepo {
         .toList();
   }
 
+  /// Résout des SLUGS de produits en articles facturables — le passe-plat.
+  ///
+  /// Le QR du convive ne porte que des références (`pizza-margherita`), jamais
+  /// de prix : c'est ici que le prix est relu, en base, avec la même règle
+  /// d'offre que la saisie manuelle. Un QR modifié à la main ne peut donc pas
+  /// offrir un plat — au pire il demande des produits réels, que le serveur
+  /// voit à l'écran avant de confirmer.
+  ///
+  /// Les slugs inconnus ne sont PAS ignorés : ils manquent simplement de la
+  /// carte renvoyée, et l'appelant doit le dire. Une commande amputée d'un plat
+  /// sans que personne le remarque est le pire résultat possible.
+  Future<Map<String, MenuItem>> produitsParSlugs(List<String> slugs) async {
+    final rid = await restaurantId();
+    if (rid == null || slugs.isEmpty) return const {};
+
+    final rows =
+        await _db
+                .from('products')
+                .select(
+                  'id, slug, name, description, tagline, price, promo_price, image_url, gallery, ingredients',
+                )
+                .eq('restaurant_id', rid)
+                .eq('is_available', true)
+                .inFilter('slug', slugs.toSet().toList())
+            as List;
+
+    final parSlug = <String, MenuItem>{};
+    for (final p in rows) {
+      final slug = p['slug'] as String?;
+      if (slug == null) continue;
+      parSlug[slug] = MenuItem(
+        id: p['id'] as String,
+        name: (p['name'] ?? '') as String,
+        description: (p['description'] ?? p['tagline'] ?? '') as String,
+        price: _prixFacture(p as Map<String, dynamic>),
+        imageUrl: p['image_url'] as String?,
+        gallery: ((p['gallery'] as List?) ?? const []).cast<String>(),
+        ingredients: ((p['ingredients'] as List?) ?? const []).cast<String>(),
+      );
+    }
+    return parSlug;
+  }
+
+  /// Pose la CONSIGNE DU CONVIVE sur une ligne — « sans oignons », une allergie.
+  ///
+  /// Distincte de `note`, qui porte le type et les suppléments : la cuisine les
+  /// affiche séparément, et c'est la consigne qu'il ne faut jamais rater.
+  ///
+  /// Sert au passe-plat : le QR du convive transporte ses consignes, et sans
+  /// cette écriture elles se perdraient entre son téléphone et la cuisine.
+  ///
+  /// ⚠️ ÉCHEC SILENCIEUX ASSUMÉ : `client_note` n'existe que si le patch
+  /// order-item-client-note.sql a été joué. Faire échouer toute la prise de
+  /// commande pour une consigne facultative serait pire — le serveur, lui, a la
+  /// commande sous les yeux et peut la transmettre de vive voix.
+  Future<void> poserConsigneClient(
+    String orderId, {
+    required String productId,
+    required String note,
+    required String consigne,
+  }) async {
+    final valeur = consigne.trim();
+    if (valeur.isEmpty) return;
+    try {
+      final rows = await _db
+          .from('order_items')
+          .select('id, note')
+          .eq('order_id', orderId)
+          .eq('product_id', productId);
+      final cible = note.trim();
+      final ids = rows
+          .where((r) => ((r['note'] ?? '') as String).trim() == cible)
+          .map<String>((r) => r['id'] as String)
+          .toList();
+      if (ids.isEmpty) return;
+      await _db
+          .from('order_items')
+          .update({'client_note': valeur})
+          .inFilter('id', ids);
+    } catch (_) {
+      // Colonne absente : on continue. La commande est déjà enregistrée.
+    }
+  }
+
   /// Fixe la quantité d'UN produit sur la commande. `qty <= 0` le retire.
   ///
   /// Le serveur saisit produit par produit, en appuyant sur + et − : il n'y a

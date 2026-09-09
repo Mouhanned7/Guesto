@@ -1,0 +1,62 @@
+{
+  "name": "guesto-caisse",
+  "productName": "Guesto Caisse",
+  "version": "1.1.0",
+  "description": "Caisse Guesto — le back-office en application Windows, avec impression automatique des tickets",
+  "author": "Guesto",
+  "license": "UNLICENSED",
+  "private": true,
+  "main": "src/main.js",
+  "scripts": {
+    "start": "node scripts/dev.js",
+    "start:direct": "electron .",
+    "dist": "electron-builder --win"
+  },
+  "devDependencies": {
+    "electron": "^44.2.0",
+    "electron-builder": "^26.15.3"
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.9"
+  },
+  "build": {
+    "appId": "tn.guesto.caisse",
+    "productName": "Guesto Caisse",
+    "copyright": "Guesto",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "src/**/*",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.png",
+      "artifactName": "GuestoCaisse-Setup-${version}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Guesto Caisse",
+      "deleteAppDataOnUninstall": false
+    },
+    "publish": [
+      {
+        "provider": "generic",
+        "url": "https://www.guesto-service.com/app/caisse/"
+      }
+    ]
+  }
+}

@@ -10,6 +10,15 @@
          et doit accorder une fois « Installer des applications inconnues ». -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
+    <!-- PASSE-PLAT : lire le QR affiché par le convive quand sa commande ne
+         peut pas atteindre la cuisine par le réseau (restaurant hors ligne,
+         convive en 4G). Sans cette permission, l'écran de scan s'ouvre sur du
+         noir, sans message — la caméra est simplement refusée.
+         `required="false"` : un téléphone sans caméra doit pouvoir installer
+         l'application, il perd le passe-plat, pas le reste. -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+
     <!-- android:name = classe Application maison : elle déclare les CANAUX DE
          NOTIFICATION (un son par événement) dès le démarrage du processus,
          y compris quand c'est un push qui le réveille. Sans elle, les jingles

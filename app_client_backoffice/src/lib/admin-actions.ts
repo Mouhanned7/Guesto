@@ -1770,6 +1770,289 @@ export async function mouvementCaisse(_prev: ActionState, formData: FormData): P
 
 export type IdentiteState = { error?: string; serverId?: string; nom?: string };
 
+// ===========================================================================
+// GESTES DE CAISSE : remises, offerts, annulations, transferts, encaissements
+// ===========================================================================
+// Toutes ces actions délèguent à une fonction SQL `security definer`. Ce n'est
+// pas de la préférence de style : le contrôle des droits, le plafonnement des
+// remises, le recalcul du montant dû et l'écriture au journal doivent se faire
+// dans UNE transaction. Réparties entre l'interface et la base, elles auraient
+// fini par diverger — et une remise sans trace est le premier vecteur de fraude
+// en restauration.
+//
+// ── L'identité vient du PIN, et elle est facultative ──────────────────────
+// `serverId` / `nom` arrivent de `sessionStorage` (IdentitePin). Personne ne
+// s'étant identifié, le geste reste possible mais le journal l'attribue au
+// compte connecté — le patron. C'est un choix : bloquer la caisse parce que
+// personne n'a tapé son code arrêterait le service.
+
+/** Un patch SQL manquant : on le NOMME, au lieu d'un code d'erreur opaque. */
+function erreurRpc(error: { code?: string; message: string }, patch: string): string {
+  if (error.code === "42883" || /does not exist/i.test(error.message))
+    return `Fonctionnalité non activée en base — exécutez supabase/${patch}.`;
+  return error.message;
+}
+
+/** Identité facultative issue du PIN, commune à tous les gestes. */
+function identiteDe(formData: FormData) {
+  const serverId = String(formData.get("serverId") ?? "").trim();
+  const nom = String(formData.get("nom") ?? "").trim();
+  return { p_server: serverId || null, p_nom: nom || null };
+}
+
+/**
+ * Remise sur UNE ligne — en valeur ou en pourcentage.
+ *
+ * Le formulaire envoie l'un OU l'autre ; la conversion du pourcentage se fait
+ * en base, jamais ici : deux écrans qui arrondissent différemment font une note
+ * qui ne tombe plus juste.
+ */
+export async function remiseLigne(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const itemId = String(formData.get("itemId") ?? "");
+  const mode = String(formData.get("mode") ?? "montant");
+  const valeur = Number(String(formData.get("valeur") ?? "").replace(",", "."));
+
+  if (!itemId) return { error: "Ligne introuvable." };
+  if (!Number.isFinite(valeur) || valeur < 0) return { error: "Montant invalide." };
+
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("remise_ligne", {
+    p_item: itemId,
+    p_montant: mode === "montant" ? valeur : null,
+    p_pourcent: mode === "pourcent" ? valeur : null,
+    p_motif: String(formData.get("motif") ?? "").trim() || null,
+    ...identiteDe(formData),
+  });
+  if (error) return { error: erreurRpc(error, "remises-et-annulations.sql") };
+
+  revalidatePath("/admin/commandes");
+  revalidatePath("/admin/tables");
+  return { success: "Remise appliquée." };
+}
+
+/** Plat OFFERT — distinct d'une remise à 100 % : la statistique diffère. */
+export async function offrirLigne(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const itemId = String(formData.get("itemId") ?? "");
+  if (!itemId) return { error: "Ligne introuvable." };
+
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("offrir_ligne", {
+    p_item: itemId,
+    p_offert: String(formData.get("offert") ?? "true") === "true",
+    p_motif: String(formData.get("motif") ?? "").trim() || null,
+    ...identiteDe(formData),
+  });
+  if (error) return { error: erreurRpc(error, "remises-et-annulations.sql") };
+
+  revalidatePath("/admin/commandes");
+  revalidatePath("/admin/tables");
+  return { success: "Enregistré." };
+}
+
+/**
+ * Annuler une ligne DÉJÀ ENVOYÉE. Motif obligatoire — c'est le geste par
+ * lequel un plat disparaît d'une note après avoir été préparé.
+ */
+export async function annulerLigne(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const itemId = String(formData.get("itemId") ?? "");
+  const motif = String(formData.get("motif") ?? "").trim();
+  if (!itemId) return { error: "Ligne introuvable." };
+  if (!motif) return { error: "Indiquez pourquoi cette ligne est annulée." };
+
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("annuler_ligne", {
+    p_item: itemId,
+    p_motif: motif,
+    ...identiteDe(formData),
+  });
+  if (error) return { error: erreurRpc(error, "remises-et-annulations.sql") };
+
+  revalidatePath("/admin/commandes");
+  revalidatePath("/admin/tables");
+  return { success: "Ligne annulée." };
+}
+
+/** Remise sur la NOTE entière. */
+export async function remiseNote(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const orderId = String(formData.get("orderId") ?? "");
+  const mode = String(formData.get("mode") ?? "montant");
+  const valeur = Number(String(formData.get("valeur") ?? "").replace(",", "."));
+
+  if (!orderId) return { error: "Commande introuvable." };
+  if (!Number.isFinite(valeur) || valeur < 0) return { error: "Montant invalide." };
+
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("remise_commande", {
+    p_order: orderId,
+    p_montant: mode === "montant" ? valeur : null,
+    p_pourcent: mode === "pourcent" ? valeur : null,
+    p_motif: String(formData.get("motif") ?? "").trim() || null,
+    ...identiteDe(formData),
+  });
+  if (error) return { error: erreurRpc(error, "remises-et-annulations.sql") };
+
+  revalidatePath("/admin/commandes");
+  revalidatePath("/admin/tables");
+  return { success: "Remise appliquée à la note." };
+}
+
+/** Déplacer une commande vers une autre table. */
+export async function transfererCommande(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const orderId = String(formData.get("orderId") ?? "");
+  const tableId = String(formData.get("tableId") ?? "");
+  if (!orderId || !tableId) return { error: "Choisissez une table de destination." };
+
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("transferer_commande", {
+    p_order: orderId,
+    p_table: tableId,
+    ...identiteDe(formData),
+  });
+  if (error) return { error: erreurRpc(error, "transfert-tables.sql") };
+
+  revalidatePath("/admin/commandes");
+  revalidatePath("/admin/tables");
+  return { success: "Commande déplacée." };
+}
+
+/**
+ * Réunir plusieurs commandes en une seule.
+ *
+ * Les sources sont SUPPRIMÉES, pas annulées : une annulation pousserait
+ * « votre commande a été annulée » à des convives dont le plat est en train de
+ * cuire. C'est la base qui s'en charge — voir transfert-tables.sql.
+ */
+export async function regrouperCommandes(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const cible = String(formData.get("cible") ?? "");
+  const sources = formData.getAll("sources").map(String).filter(Boolean);
+  if (!cible) return { error: "Commande de destination introuvable." };
+  if (sources.length === 0) return { error: "Choisissez au moins une commande à rattacher." };
+
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("regrouper_commandes", {
+    p_cible: cible,
+    p_sources: sources,
+    ...identiteDe(formData),
+  });
+  if (error) return { error: erreurRpc(error, "transfert-tables.sql") };
+
+  revalidatePath("/admin/commandes");
+  revalidatePath("/admin/tables");
+  return { success: `${sources.length} commande(s) rattachée(s).` };
+}
+
+/**
+ * ENCAISSER tout ou partie d'une note.
+ *
+ * Le montant restant n'est JAMAIS repris de l'interface : la fonction SQL le
+ * relit dans sa transaction et refuse tout dépassement. Sans cela, deux
+ * caissiers — ou un double-clic — encaisseraient deux fois la même table.
+ */
+export async function encaisserNote(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const orderId = String(formData.get("orderId") ?? "");
+  const moyen = String(formData.get("moyen") ?? "cash");
+  const brut = String(formData.get("montant") ?? "").replace(",", ".").trim();
+  const participant = String(formData.get("participantId") ?? "").trim();
+
+  if (!orderId) return { error: "Commande introuvable." };
+  // Champ vide = on solde. C'est le cas courant, et le geste le plus rapide.
+  const montant = brut === "" ? null : Number(brut);
+  if (montant !== null && (!Number.isFinite(montant) || montant <= 0))
+    return { error: "Montant invalide." };
+
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("encaisser", {
+    p_order: orderId,
+    p_moyen: moyen,
+    p_montant: montant,
+    p_participant: participant || null,
+    p_note: String(formData.get("note") ?? "").trim() || null,
+    ...identiteDe(formData),
+  });
+  if (error) return { error: erreurRpc(error, "paiements-multiples.sql") };
+
+  revalidatePath("/admin/commandes");
+  revalidatePath("/admin/tables");
+  revalidatePath("/admin/caisse");
+
+  const restant = Number(data) || 0;
+  return {
+    success:
+      restant > 0
+        ? `Encaissé. Reste ${restant.toFixed(3)} DT.`
+        : "Note soldée.",
+  };
+}
+
+/**
+ * Annuler un règlement saisi par erreur.
+ *
+ * Il n'est pas supprimé mais passé en « remboursé » : effacer une ligne de
+ * caisse, même fausse, c'est ce qu'on ne fait jamais.
+ */
+export async function annulerReglement(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const paymentId = String(formData.get("paymentId") ?? "");
+  const motif = String(formData.get("motif") ?? "").trim();
+  if (!paymentId) return { error: "Règlement introuvable." };
+  if (!motif) return { error: "Indiquez pourquoi ce règlement est annulé." };
+
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("annuler_encaissement", {
+    p_payment: paymentId,
+    p_motif: motif,
+    ...identiteDe(formData),
+  });
+  if (error) return { error: erreurRpc(error, "paiements-multiples.sql") };
+
+  revalidatePath("/admin/commandes");
+  revalidatePath("/admin/caisse");
+  return { success: "Règlement annulé." };
+}
+
+export type PinState = { error?: string; ok?: string };
+
+/**
+ * Attribue (ou remplace) le code de caisse d'un serveur.
+ *
+ * Le hachage et le contrôle d'unicité vivent en base (`definir_pin_serveur`,
+ * supabase/caisse-pin.sql) : le PIN en clair ne doit jamais toucher une table,
+ * et deux serveurs qui partageraient un code feraient attribuer les actes à la
+ * mauvaise personne. Cette action ne fait que la validation de surface — celle
+ * qui donne un message utile avant l'aller-retour.
+ */
+export async function definirPinServeur(
+  _prev: PinState,
+  formData: FormData,
+): Promise<PinState> {
+  const serverId = String(formData.get("serverId") ?? "").trim();
+  const pin = String(formData.get("pin") ?? "").trim();
+
+  if (!serverId) return { error: "Serveur introuvable." };
+  if (!/^\d{4}$/.test(pin)) return { error: "Quatre chiffres, exactement." };
+  // Un code deviné du premier coup ne trace personne. Ces trois-là sont les
+  // premiers essayés par quiconque veut ouvrir un tiroir sans son code.
+  if (/^(\d)\1{3}$/.test(pin) || pin === "1234" || pin === "4321")
+    return { error: "Code trop évident (0000, 1111, 1234…). Choisissez-en un autre." };
+
+  const supabase = await createClient();
+  // Cadre le geste au restaurant de l'appelant ; la fonction SQL revérifie.
+  await getOwnerScope();
+
+  const { error } = await supabase.rpc("definir_pin_serveur", {
+    p_server: serverId,
+    p_pin: pin,
+  });
+
+  if (error) {
+    if (error.code === "42883")
+      return { error: "Les codes PIN ne sont pas activés (patch supabase/caisse-pin.sql)." };
+    return { error: error.message };
+  }
+
+  revalidatePath("/admin/serveurs");
+  return { ok: "Code enregistré. Communiquez-le au serveur — il ne sera plus lisible." };
+}
+
 /**
  * « Qui êtes-vous ? » — identification par code à quatre chiffres.
  *

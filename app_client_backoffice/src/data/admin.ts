@@ -712,6 +712,12 @@ export interface AdminServer {
   tables: string[];
   assignedTableIds: string[];
   status: "actif" | "invitation envoyée";
+  /**
+   * Un code de caisse est-il défini ? Un BOOLÉEN, jamais le haché : celui-ci
+   * ne doit pas traverser jusqu'au navigateur, et il n'y servirait à rien —
+   * bcrypt ne se relit pas.
+   */
+  hasPin: boolean;
 }
 
 type LinkRow = {
@@ -729,7 +735,7 @@ export async function getAdminServers(): Promise<AdminServer[]> {
   const supabase = await createClient();
   const owner = await getOwner();
 
-  const [linksRes, tablesRes, ratingsRes, ordersRes] = await Promise.all([
+  const [linksRes, tablesRes, pinsRes, ratingsRes, ordersRes] = await Promise.all([
     supabase
       .from("server_restaurant_links")
       .select(
@@ -738,6 +744,10 @@ export async function getAdminServers(): Promise<AdminServer[]> {
       .eq("restaurant_id", owner.restaurantId)
       .in("status", ["active", "pending"]),
     supabase.from("tables").select("id, label").eq("restaurant_id", owner.restaurantId),
+    // Lecture DÉFENSIVE, à part : `pin_hash` n'existe que si
+    // supabase/caisse-pin.sql a été joué. Dans la requête principale, une
+    // colonne absente ferait tomber TOUTE la page Serveurs.
+    supabase.from("servers").select("id, pin_hash"),
     supabase
       .from("ratings")
       .select("server_id, rating")
@@ -763,6 +773,11 @@ export async function getAdminServers(): Promise<AdminServer[]> {
 
   const tableLabel = new Map((tablesRes.data ?? []).map((t) => [t.id, t.label]));
 
+  const avecPin = new Set<string>();
+  if (!pinsRes.error)
+    for (const r of (pinsRes.data ?? []) as { id: string; pin_hash: string | null }[])
+      if (r.pin_hash) avecPin.add(r.id);
+
   const ratingsByServer = new Map<string, number[]>();
   for (const r of ratingsRes.data ?? []) {
     if (!r.server_id) continue;
@@ -785,6 +800,7 @@ export async function getAdminServers(): Promise<AdminServer[]> {
       return {
         id: s.id,
         linkId: l.id,
+        hasPin: avecPin.has(s.id),
         name: s.profiles?.full_name ?? "Serveur",
         code: s.unique_server_id,
         rating: ratings.length
@@ -1546,14 +1562,50 @@ export interface AdminOrderDetail {
     total: number;
     image: string;
     participant: string;
+    participantId: string | null;
     note: string;
     /** accepted | pending (ajout client à valider) | rejected (refusé). */
     itemStatus: string;
     /** Consigne du convive pour CE plat (order-item-client-note.sql). */
     clientNote: string;
+    /** Remise accordée sur cette ligne (remises-et-annulations.sql). */
+    remise: number;
+    /** Plat offert — geste commercial, distinct d'une remise à 100 %. */
+    offert: boolean;
+    /** Pourquoi la ligne a été annulée après envoi. */
+    annuleMotif: string;
   }[];
-  participants: { name: string; isGuest: boolean }[];
-  payments: { provider: string; amount: number; state: string; at: string }[];
+  /** Remise accordée sur la NOTE entière. */
+  remise: number;
+  remiseMotif: string;
+  /**
+   * Ce qu'il RESTE à encaisser, relu en base. Vaut `total` tant que
+   * paiements-multiples.sql n'est pas joué — c'est le comportement d'avant.
+   */
+  restant: number;
+  /**
+   * Les règlements partiels et les moyens multiples sont-ils disponibles ?
+   *
+   * Autrement dit : `paiements-multiples.sql` a-t-il été joué ? Sans cet
+   * indicateur, l'interface ne pourrait pas distinguer « note entièrement due »
+   * de « fonctionnalité absente », et proposerait un encaissement partiel qui
+   * échouerait à l'envoi. Faux, la caisse garde son bouton « espèces » d'avant.
+   */
+  paiementsAvances: boolean;
+  /**
+   * Partage de note : ce que doit chaque convive, et ce qu'il a déjà réglé.
+   * Vide tant que le patch n'est pas joué.
+   */
+  repartition: { participantId: string | null; nom: string; du: number; regle: number; restant: number }[];
+  participants: { id: string; name: string; isGuest: boolean }[];
+  payments: {
+    id: string;
+    provider: string;
+    amount: number;
+    state: string;
+    at: string;
+    participantId: string | null;
+  }[];
   timeline: { label: string; at: string | null }[];
 }
 
@@ -1570,7 +1622,7 @@ export async function getOrderDetail(orderId: string): Promise<AdminOrderDetail 
        servers ( profiles ( full_name, avatar_url ) ),
        order_participants ( id, display_name, is_guest ),
        order_items ( id, product_name, unit_price, qty, image_url, note, participant_id ),
-       payments ( provider, amount, state, created_at )`,
+       payments ( id, provider, amount, state, created_at, participant_id )`,
     )
     .eq("id", orderId)
     .eq("restaurant_id", owner.restaurantId)
@@ -1602,6 +1654,53 @@ export async function getOrderDetail(orderId: string): Promise<AdminOrderDetail 
     for (const r of rows)
       itemExtraById.set(r.id, { status: r.item_status ?? null, comment: r.client_note ?? "" });
   }
+
+  // Remises, offerts et motifs d'annulation — patch
+  // supabase/remises-et-annulations.sql. Requête à part et repli silencieux :
+  // avant le patch, la caisse doit continuer d'afficher le détail, simplement
+  // sans ces gestes.
+  const remiseById = new Map<string, { remise: number; offert: boolean; motif: string }>();
+  {
+    const r = await supabase
+      .from("order_items")
+      .select("id, remise_montant, offert, annule_motif")
+      .eq("order_id", orderId);
+    if (!r.error && r.data)
+      for (const x of r.data as unknown as {
+        id: string;
+        remise_montant: number | string | null;
+        offert: boolean | null;
+        annule_motif: string | null;
+      }[])
+        remiseById.set(x.id, {
+          remise: Number(x.remise_montant) || 0,
+          offert: x.offert === true,
+          motif: x.annule_motif ?? "",
+        });
+  }
+
+  let remiseNote = 0;
+  let remiseNoteMotif = "";
+  {
+    const r = await supabase
+      .from("orders")
+      .select("remise_montant, remise_motif")
+      .eq("id", orderId)
+      .maybeSingle();
+    if (!r.error && r.data) {
+      const d = r.data as { remise_montant: number | string | null; remise_motif: string | null };
+      remiseNote = Number(d.remise_montant) || 0;
+      remiseNoteMotif = d.remise_motif ?? "";
+    }
+  }
+
+  // Ce qui reste dû et le partage par convive — patch
+  // supabase/paiements-multiples.sql. Les deux RPC ensemble : ni l'une ni
+  // l'autre ne dépend du reste du panneau.
+  const [restantRes, repartRes] = await Promise.all([
+    supabase.rpc("montant_restant", { p_order: orderId }),
+    supabase.rpc("note_repartition", { p_order: orderId }),
+  ]);
 
   // Numéro de rappel : colonne optionnelle (patch
   // commande-en-ligne-telephone.sql). Requête à part — un `select` qui la
@@ -1645,7 +1744,14 @@ export async function getOrderDetail(orderId: string): Promise<AdminOrderDetail 
       note: string | null;
       participant_id: string | null;
     }[];
-    payments: { provider: string; amount: number | string; state: string; created_at: string }[];
+    payments: {
+      id: string;
+      provider: string;
+      amount: number | string;
+      state: string;
+      created_at: string;
+      participant_id: string | null;
+    }[];
   };
   const row = o as unknown as DetailRow;
 
@@ -1677,19 +1783,51 @@ export async function getOrderDetail(orderId: string): Promise<AdminOrderDetail 
       total: Number(it.unit_price) * it.qty,
       image: toWebp(it.image_url ?? IMG.food1),
       participant: (it.participant_id && participantName.get(it.participant_id)) || "—",
+      participantId: it.participant_id,
       note: it.note ?? "",
       itemStatus: itemExtraById.get(it.id)?.status ?? "accepted",
       clientNote: itemExtraById.get(it.id)?.comment ?? "",
+      remise: remiseById.get(it.id)?.remise ?? 0,
+      offert: remiseById.get(it.id)?.offert ?? false,
+      annuleMotif: remiseById.get(it.id)?.motif ?? "",
     })),
+    remise: remiseNote,
+    remiseMotif: remiseNoteMotif,
+    // Repli sur le total : avant le patch, « ce qui reste dû » et « le total »
+    // sont la même chose — il n'existe pas de règlement partiel.
+    paiementsAvances: !restantRes.error && restantRes.data !== null,
+    restant:
+      !restantRes.error && restantRes.data !== null
+        ? Number(restantRes.data)
+        : Number(row.total_amount),
+    repartition:
+      !repartRes.error && Array.isArray(repartRes.data)
+        ? (repartRes.data as {
+            participant_id: string | null;
+            nom: string;
+            du: number | string;
+            regle: number | string;
+            restant: number | string;
+          }[]).map((r) => ({
+            participantId: r.participant_id,
+            nom: r.nom,
+            du: Number(r.du) || 0,
+            regle: Number(r.regle) || 0,
+            restant: Number(r.restant) || 0,
+          }))
+        : [],
     participants: row.order_participants.map((p) => ({
+      id: p.id,
       name: p.display_name,
       isGuest: p.is_guest,
     })),
     payments: row.payments.map((p) => ({
+      id: p.id,
       provider: p.provider,
       amount: Number(p.amount),
       state: p.state,
       at: timeOfDay(p.created_at),
+      participantId: p.participant_id,
     })),
     timeline: [
       { label: "Envoyée", at: row.submitted_at },

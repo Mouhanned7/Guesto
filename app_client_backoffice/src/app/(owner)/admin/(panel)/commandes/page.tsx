@@ -1,6 +1,6 @@
 import Link from "next/link";
 import RealtimeRefresher from "@/components/admin/RealtimeRefresher";
-import { getAdminServers, getOrderDetail, getOrdersJournal } from "@/data/admin";
+import { getAdminServers, getAdminTables, getOrderDetail, getOrdersJournal } from "@/data/admin";
 import OrderPanel, { ORDER_STATUS_COLORS, PAYMENT_COLORS } from "@/components/admin/OrderPanel";
 import { advanceOrder, cancelOrder, settleCashOrder } from "@/lib/admin-actions";
 import { getOrderWorkflow, displayStatus, nextManualStep, readyToCash, type OrderStatus, type OrderWorkflow } from "@/data/admin";
@@ -87,7 +87,7 @@ export default async function OrdersJournalPage({
   // journal à charger et le bouton s'affiche.
   const shown = Math.min(500, Math.max(50, Number(params.n) || 50));
 
-  const [fetched, servers, detail] = await Promise.all([
+  const [fetched, servers, detail, salle] = await Promise.all([
     getOrdersJournal({
       serverId: serverId || undefined,
       status: status || undefined,
@@ -97,8 +97,20 @@ export default async function OrdersJournalPage({
     }),
     getAdminServers(),
     detailId ? getOrderDetail(detailId) : Promise.resolve(null),
+    // La salle n'est chargée QUE pour le panneau de détail (déplacement d'une
+    // commande). Sans détail ouvert, on ne paie pas la requête.
+    detailId ? getAdminTables() : Promise.resolve([]),
   ]);
   const workflow = await getOrderWorkflow();
+  // Candidates au REGROUPEMENT : les commandes encore vivantes, autres que
+  // celle qu'on regarde. Une commande payée ou annulée n'a plus rien à
+  // rattacher, et la fonction SQL la refuserait de toute façon.
+  const aRegrouper = detail
+    ? fetched
+        .filter((o) => o.id !== detail.id && !["paid", "cancelled"].includes(o.statusRaw))
+        .map((o) => ({ id: o.id, libelle: `#${o.number} · ${o.table} · ${o.total.toFixed(3)} DT` }))
+    : [];
+
   const hasMore = fetched.length > shown;
   const orders = fetched.slice(0, shown);
   const team = servers.filter((s) => s.status === "actif");
@@ -137,6 +149,14 @@ export default async function OrdersJournalPage({
 
   // Combien de filtres sont posés — sert au compteur du bouton et décide si le
   // panneau s'ouvre d'office.
+  // Plage par défaut de l'export comptable : le mois en cours. C'est la
+  // maille dont un comptable a besoin, et elle évite d'ouvrir un sélecteur
+  // de dates pour le cas le plus fréquent.
+  const moisDebut = new Date();
+  moisDebut.setDate(1);
+  const exportDu = moisDebut.toLocaleDateString("sv-SE");
+  const exportAu = todayIso;
+
   const activeCount = [serverId, status, date || periode].filter(Boolean).length;
   const hasFilter = activeCount > 0;
 
@@ -157,7 +177,52 @@ export default async function OrdersJournalPage({
   return (
     <div>
       <RealtimeRefresher tables={["orders", "order_items", "payments"]} />
-      <div style={{ font: "700 24px var(--font)", color: "#1A1520" }}>Commandes</div>
+      <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 16, flexWrap: "wrap" }}>
+        <div style={{ font: "700 24px var(--font)", color: "#1A1520" }}>Commandes</div>
+
+        {/* ---- EXPORT COMPTABLE ------------------------------------------
+            Un `<form method="get">` vers la route d'export : aucun JavaScript,
+            la page reste un composant serveur, et le navigateur télécharge le
+            fichier lui-même. Le CSV est généré à la demande depuis la base et
+            n'est stocké nulle part — il n'y a rien à purger, rien à faire
+            grossir sur le disque. */}
+        <form
+          method="get"
+          action="/admin/commandes/export"
+          style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}
+        >
+          <label htmlFor="export-du" style={{ font: "600 11.5px var(--font)", color: "#9A9299" }}>
+            Export du
+          </label>
+          <input
+            id="export-du"
+            type="date"
+            name="du"
+            defaultValue={exportDu}
+            style={{ height: 36, borderRadius: 10, border: "1px solid #E4DFDA", background: "#fff", padding: "0 10px", font: "600 12px var(--font)", color: "#5C5560" }}
+          />
+          <label htmlFor="export-au" style={{ font: "600 11.5px var(--font)", color: "#9A9299" }}>
+            au
+          </label>
+          <input
+            id="export-au"
+            type="date"
+            name="au"
+            defaultValue={exportAu}
+            style={{ height: 36, borderRadius: 10, border: "1px solid #E4DFDA", background: "#fff", padding: "0 10px", font: "600 12px var(--font)", color: "#5C5560" }}
+          />
+          <button
+            type="submit"
+            title="Une ligne par article vendu, ouvrable directement dans Excel"
+            style={{ display: "inline-flex", alignItems: "center", gap: 7, height: 36, padding: "0 14px", borderRadius: 11, border: "none", background: "#fff", color: "#5C5560", font: "700 12px var(--font)", cursor: "pointer", boxShadow: "0 4px 12px rgba(23,19,28,.05)" }}
+          >
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M7 10l5 5 5-5M12 15V3" />
+            </svg>
+            Exporter en CSV
+          </button>
+        </form>
+      </div>
       <div style={{ font: "500 13px var(--font)", color: "#9A9299", marginTop: 3 }}>
         {orders.length}
         {hasMore ? "+" : ""} commande{orders.length > 1 ? "s" : ""}
@@ -443,7 +508,15 @@ export default async function OrdersJournalPage({
       {/* Détail en panneau latéral, PAR-DESSUS le journal. `closeHref` reprend
           les filtres courants : on retrouve la liste exactement comme on l'a
           quittée. */}
-      {detail && <OrderPanel detail={detail} closeHref={href({})} workflow={workflow} />}
+      {detail && (
+        <OrderPanel
+          detail={detail}
+          closeHref={href({})}
+          workflow={workflow}
+          tables={salle.map((t) => ({ id: t.id, label: t.label }))}
+          autresCommandes={aRegrouper}
+        />
+      )}
     </div>
   );
 }

@@ -2,6 +2,7 @@ import PhoneFrame from "@/components/device/PhoneFrame";
 import AppBackdrop from "@/components/device/AppBackdrop";
 import ServiceWorker from "@/components/device/ServiceWorker";
 import CartFab from "@/components/navigation/CartFab";
+import PullToRefresh from "@/components/device/PullToRefresh";
 import RestaurantPicker from "@/components/device/RestaurantPicker";
 import { MenuOnlyProvider } from "@/lib/menu-only";
 import OneSignalProvider from "@/components/push/OneSignalProvider";
@@ -63,6 +64,11 @@ export default async function ClientLayout({
 
               `children` n'est volontairement PAS rendu : c'est ce qui empêche
               la page dessous de relancer la lecture qui vient d'échouer. */}
+          {/* Rafraîchir : geste de haut en bas, ou bouton. Monté ici, dans
+              la couche positionnée, et HORS du ternaire — le sélecteur de
+              restaurant est justement l'écran où l'on veut réessayer. */}
+          <PullToRefresh />
+
           {!restaurant ? (
             <RestaurantPicker />
           ) : (

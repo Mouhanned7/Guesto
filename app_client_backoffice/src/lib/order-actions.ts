@@ -526,6 +526,35 @@ function revalidateCoque(): void {
 export async function setItemComment(itemId: string, comment: string): Promise<ActionResult> {
   const text = comment.trim().slice(0, 200);
   const supabase = await createClient();
+
+  // ── Pourquoi une fonction, et pas seulement l'écriture directe ──────────
+  // La policy « items : membres gèrent tant que sélection » s'arrête à
+  // `pending_confirmation`. Sur un ajout « à valider » posé sur une commande
+  // déjà confirmée, l'UPDATE direct ne renvoie AUCUNE erreur : la RLS filtre,
+  // zéro ligne est touchée, et le convive voit sa consigne s'afficher puis
+  // disparaître au rafraîchissement suivant. Un échec muet, le pire des cas.
+  //
+  // `client_consigne_article` (supabase/consigne-article-en-attente.sql) est
+  // le seul chemin qui couvre ce cas, et il n'écrit QUE `client_note`.
+  const { data: viaRpc, error: rpcError } = await supabase.rpc("client_consigne_article", {
+    p_item: itemId,
+    p_note: text,
+  });
+
+  if (!rpcError) {
+    // La fonction dit `false` quand l'écriture n'était pas permise — plat déjà
+    // parti en cuisine, commande d'un autre convive. On le DIT, plutôt que de
+    // laisser croire que c'est enregistré.
+    if (viaRpc !== true)
+      return { error: "Ce plat est déjà parti en cuisine : sa consigne ne peut plus changer." };
+    revalidatePath("/panier");
+    revalidateCoque();
+    return {};
+  }
+
+  // Patch pas encore joué (PGRST202) : on retombe sur l'écriture directe, qui
+  // couvre le cas courant (commande encore modifiable). Le reste du fichier
+  // suit la même règle — une lecture ne casse jamais parce qu'un patch manque.
   const { error } = await supabase
     .from("order_items")
     .update({ client_note: text || null })

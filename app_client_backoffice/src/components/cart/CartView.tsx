@@ -12,6 +12,7 @@ import Icon from "@/components/ui/Icon";
 import { PushOptIn } from "@/components/push/OneSignalProvider";
 import OrderLive from "@/components/cart/OrderLive";
 import ReviewModal from "@/components/cart/ReviewModal";
+import PassePlatQr from "@/components/cart/PassePlatQr";
 
 /** Plat notable dans le pop-up d'avis (rattaché à un produit du menu). */
 type ReviewLine = { slug: string; name: string; image: string };
@@ -111,6 +112,19 @@ export default function CartView({
   const [reviewDone, setReviewDone] = useState(false);
 
   const editable = status === "selection" && orderId !== null;
+
+  /**
+   * Peut-on encore poser une consigne sur CE plat ?
+   *
+   * Tant que la commande est modifiable, évidemment. Mais aussi sur un ajout
+   * « en attente de validation » : le serveur ne l'a pas encore accepté, donc
+   * il n'est pas parti en cuisine — c'est précisément le moment où le convive
+   * se souvient qu'il ne voulait pas d'oignons.
+   *
+   * Les quantités, elles, restent verrouillées : ce qui est déjà envoyé ne se
+   * modifie plus, seule la consigne suit le plat.
+   */
+  const consigneOuverte = (l: CartLine) => editable || l.itemStatus === "pending";
 
   // ORDRE DES ÉTAPES (jamais court-circuité) : le paiement ne s'ouvre qu'une
   // fois la commande SERVIE — pas avant. Ensuite, c'est le serveur (ou le
@@ -468,7 +482,7 @@ export default function CartView({
                     Sous la ligne et non dans la colonne des quantités : là, il
                     aurait été le cinquième petit bouton d'une rangée déjà
                     serrée, et le convive vise avec le pouce. */}
-                {editable && (
+                {consigneOuverte(r) && (
                   <button
                     onClick={() => openNote(r)}
                     style={{ width: "100%", marginTop: 10, height: 36, borderRadius: 12, background: r.comment ? "#FDF0E3" : colors.peachB, color: r.comment ? "#8A6A1F" : colors.brand, font: "600 12.5px var(--font)", display: "flex", alignItems: "center", justifyContent: "center", gap: 7 }}
@@ -531,6 +545,7 @@ export default function CartView({
           bouton d'envoi hors de vue sur un petit téléphone. */}
       <div style={{ flex: "none", padding: "10px 24px calc(20px + env(safe-area-inset-bottom, 0px))", background: "#F6F5F4" }}>
         {status === "selection" ? (
+          <>
           <button
             onClick={submit}
             disabled={pending || rows.length === 0 || !orderId}
@@ -547,6 +562,27 @@ export default function CartView({
           >
             {pending ? "Envoi…" : <>Envoyer au serveur&nbsp;•&nbsp;{price(subtotal)}</>}
           </button>
+
+          {/* ---- LE PASSE-PLAT ------------------------------------------
+              Proposé en second, discrètement — l'envoi direct reste le geste
+              normal. Mais il devient MIS EN AVANT dès qu'un envoi a échoué :
+              un envoi qui échoue, c'est précisément le symptôme d'un
+              restaurant hors ligne, et c'est là que le QR est la seule voie
+              qui reste pour atteindre la cuisine. */}
+          {error && (
+            <div style={{ marginTop: 12, padding: "11px 14px", borderRadius: 14, background: "#FFF4E8", border: "1px solid #F0DCBC", font: "600 12px/1.6 var(--font)", color: "#8A6A1F" }}>
+              L&apos;envoi n&apos;est pas passé. Le restaurant est peut-être hors
+              ligne : montrez votre commande au serveur, il la scannera.
+            </div>
+          )}
+          <div style={{ marginTop: 10 }}>
+            <PassePlatQr
+              lignes={rows}
+              tableLabel={tableLabel}
+              note={note}
+            />
+          </div>
+          </>
         ) : canPay ? (
           <button
             onClick={() => router.push("/paiement")}

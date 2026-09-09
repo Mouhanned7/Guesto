@@ -5,6 +5,7 @@ import 'package:app_serveur/models/models.dart';
 import 'package:app_serveur/theme/app_colors.dart';
 import 'package:app_serveur/widgets/widgets.dart';
 import 'order_detail_screen.dart';
+import 'passe_plat_scan.dart';
 import 'server_menu_screen.dart';
 
 /// Les commandes EN COURS d'UNE table, filtrables par statut.
@@ -77,6 +78,100 @@ class _TableOrdersScreenState extends State<TableOrdersScreen> {
   /// intermédiaires, la salle n'aurait plus aucune issue — seule la caisse
   /// pourrait clore la commande.
   bool _encaissable(Order o) => _workflow.readyToCash(o.status);
+
+  /// LE PASSE-PLAT : scanner la commande affichée par le convive.
+  ///
+  /// Trois étapes, et la deuxième est celle qui compte :
+  ///   1. lire le QR — il ne porte que des références de produits ;
+  ///   2. RÉSOUDRE ces références en base, avec leurs prix réels, et montrer
+  ///      le résultat au serveur ;
+  ///   3. créer la commande par le chemin normal, celui de la saisie manuelle.
+  ///
+  /// Rien n'est écrit avant l'étape 3 : un QR mal lu, un menu qui a changé, un
+  /// serveur qui se ravise — tout cela s'arrête sans laisser de commande
+  /// fantôme sur la table.
+  Future<void> _scannerCommande() async {
+    if (_creating) return;
+
+    final repo = ServerRepo.instance;
+    final navigator = Navigator.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+
+    final commande = await navigator.push<CommandeScannee>(
+      MaterialPageRoute(builder: (_) => const PassePlatScan()),
+    );
+    if (commande == null || !mounted) return;
+
+    setState(() => _creating = true);
+    try {
+      // LES PRIX VIENNENT D'ICI, jamais du QR.
+      final resolus = await repo.produitsParSlugs(commande.slugs);
+      if (!mounted) return;
+      setState(() => _creating = false);
+
+      final valide = await navigator.push<bool>(
+        MaterialPageRoute(
+          builder: (_) =>
+              PassePlatConfirmation(commande: commande, resolus: resolus),
+        ),
+      );
+      if (valide != true || !mounted) return;
+
+      setState(() => _creating = true);
+      final orderId = await repo.createOrderForTable(widget.tableId);
+
+      for (final l in commande.lignes) {
+        final p = resolus[l.slug];
+        if (p == null) continue; // signalé à l'écran précédent
+        final note = l.options.trim();
+        await repo.setOrderItemQty(
+          orderId,
+          productId: p.id,
+          qty: l.qty,
+          name: p.name,
+          price: p.price,
+          image: p.imageUrl,
+          note: note,
+        );
+        // La consigne se pose APRÈS : la ligne doit exister pour être visée.
+        await repo.poserConsigneClient(
+          orderId,
+          productId: p.id,
+          note: note,
+          consigne: l.consigne,
+        );
+      }
+
+      if (!mounted) return;
+      setState(() => _creating = false);
+
+      final order = await repo.orderDetail(orderId);
+      if (order == null || !mounted) return;
+
+      if (order.itemCount == 0) {
+        // Aucun plat n'a pu être créé : on annule plutôt que de laisser une
+        // commande vide sur la table.
+        await repo.advanceOrder(orderId, OrderStatus.cancelled);
+        return;
+      }
+
+      // Même règle que la saisie manuelle : rien ne part en cuisine sans un
+      // geste explicite du serveur.
+      if (order.status == OrderStatus.pendingConfirmation) {
+        await _reviewOrder(order);
+      }
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _creating = false);
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text('Commande scannée non enregistrée : $e'),
+          backgroundColor: AppColors.danger,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    }
+  }
 
   /// Ouvre une commande à la place du client (commande de vive voix, client
   /// sans téléphone…), enchaîne sur le menu pour saisir les produits, puis
@@ -651,42 +746,92 @@ class _TableOrdersScreenState extends State<TableOrdersScreen> {
   Widget _newOrderButton() {
     return Padding(
       padding: const EdgeInsets.fromLTRB(24, 16, 24, 14),
-      child: SizedBox(
-        width: double.infinity,
-        child: Material(
-          color: AppColors.brand,
-          borderRadius: BorderRadius.circular(15),
-          child: InkWell(
-            borderRadius: BorderRadius.circular(15),
-            onTap: _creating ? null : _newOrder,
-            child: SizedBox(
-              height: 50,
-              child: Center(
-                child: _creating
-                    ? const SizedBox(
-                        width: 20,
-                        height: 20,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2.2,
-                          color: Colors.white,
-                        ),
-                      )
-                    : const Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Icon(Icons.add, size: 19, color: Colors.white),
-                          SizedBox(width: 8),
-                          Text(
-                            'Prendre la commande',
-                            style: TextStyle(
-                              fontSize: 15,
-                              fontWeight: FontWeight.w700,
-                              color: Colors.white,
-                            ),
-                          ),
-                        ],
+      child: Column(
+        children: [
+          _boutonPrendreCommande(),
+          const SizedBox(height: 10),
+          // LE PASSE-PLAT, en second et discret : la saisie reste le geste
+          // normal. Il devient la seule voie quand le restaurant est hors
+          // ligne et le convive en 4G — sa commande ne peut alors atteindre la
+          // cuisine que par l'écran.
+          SizedBox(
+            width: double.infinity,
+            child: Material(
+              color: Colors.transparent,
+              borderRadius: BorderRadius.circular(15),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(15),
+                onTap: _creating ? null : _scannerCommande,
+                child: Container(
+                  height: 46,
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(15),
+                    border: Border.all(color: AppColors.lineStrong),
+                  ),
+                  child: const Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(
+                        Icons.qr_code_scanner,
+                        size: 18,
+                        color: AppColors.textSecondary,
                       ),
+                      SizedBox(width: 8),
+                      Text(
+                        'Scanner la commande du client',
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.textSecondary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _boutonPrendreCommande() {
+    return SizedBox(
+      width: double.infinity,
+      child: Material(
+        color: AppColors.brand,
+        borderRadius: BorderRadius.circular(15),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(15),
+          onTap: _creating ? null : _newOrder,
+          child: SizedBox(
+            height: 50,
+            child: Center(
+              child: _creating
+                  ? const SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2.2,
+                        color: Colors.white,
+                      ),
+                    )
+                  : const Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(Icons.add, size: 19, color: Colors.white),
+                        SizedBox(width: 8),
+                        Text(
+                          'Prendre la commande',
+                          style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w700,
+                            color: Colors.white,
+                          ),
+                        ),
+                      ],
+                    ),
             ),
           ),
         ),

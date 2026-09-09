@@ -1,6 +1,7 @@
 import Link from "next/link";
 import RealtimeRefresher from "@/components/admin/RealtimeRefresher";
 import ServerProfile from "@/components/admin/ServerProfile";
+import ServerPin from "@/components/admin/ServerPin";
 import { colors } from "@/lib/theme";
 import { getAdminServers, getAdminTables, type AdminServer, type AdminTable } from "@/data/admin";
 import { getServerProfile } from "@/data/server-profile";
@@ -15,6 +16,7 @@ export default async function ServersPage({
   const params = await searchParams;
   const assignLinkId = typeof params.assigner === "string" ? params.assigner : "";
   const serverId = typeof params.serveur === "string" ? params.serveur : "";
+  const pinServerId = typeof params.pin === "string" ? params.pin : "";
 
   const [servers, tables, profile] = await Promise.all([
     getAdminServers(),
@@ -23,6 +25,7 @@ export default async function ServersPage({
   ]);
   const activeCount = servers.filter((s) => s.status === "actif").length;
   const assigning = assignLinkId ? servers.find((s) => s.linkId === assignLinkId) ?? null : null;
+  const pinFor = pinServerId ? servers.find((s) => s.id === pinServerId) ?? null : null;
 
   return (
     <div>
@@ -75,6 +78,21 @@ export default async function ServersPage({
                   Assigner les tables
                 </Link>
               )}
+              {/* CODE DE CAISSE. Le point orange signale l'absence de code :
+                  sans lui, tous les actes de ce serveur à la caisse sont
+                  attribués au patron, et le rapport Z ne désigne personne. */}
+              {s.status === "actif" && (
+                <Link
+                  href={`/admin/serveurs?pin=${s.id}`}
+                  title={s.hasPin ? "Remplacer le code de caisse" : "Aucun code de caisse — les actes seront attribués au patron"}
+                  style={{ flex: 1, height: 40, borderRadius: 11, border: `1px solid ${s.hasPin ? "#E4DFDA" : `${colors.brand}55`}`, background: "#fff", color: s.hasPin ? "#5C5560" : colors.brand, font: "600 12px var(--font)", display: "flex", alignItems: "center", justifyContent: "center", gap: 7 }}
+                >
+                  {!s.hasPin && (
+                    <span style={{ width: 7, height: 7, borderRadius: "50%", background: colors.brand, flex: "none" }} />
+                  )}
+                  Code caisse
+                </Link>
+              )}
               <form action={removeServerLink} style={{ flex: 1, display: "flex" }}>
                 <input type="hidden" name="linkId" value={s.linkId} />
                 <SubmitButton
@@ -104,6 +122,7 @@ export default async function ServersPage({
       </div>
 
       {assigning && <AssignTablesModal server={assigning} tables={tables} servers={servers} />}
+      {pinFor && <ServerPin serverId={pinFor.id} nom={pinFor.name} aDejaUnCode={pinFor.hasPin} />}
       {profile && <ServerProfile profile={profile} />}
     </div>
   );

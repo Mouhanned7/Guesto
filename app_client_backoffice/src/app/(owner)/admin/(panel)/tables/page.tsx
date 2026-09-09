@@ -159,7 +159,14 @@ export default async function TablesPage({
       {historyTable && !detail && (
         <HistoryPanel table={historyTable} orders={history} workflow={workflow} />
       )}
-      {detail && <OrderPanel detail={detail} closeHref={backHref} workflow={workflow} />}
+      {detail && (
+        <OrderPanel
+          detail={detail}
+          closeHref={backHref}
+          workflow={workflow}
+          tables={tables.map((t) => ({ id: t.id, label: t.label }))}
+        />
+      )}
     </div>
   );
 }
