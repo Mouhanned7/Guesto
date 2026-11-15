@@ -1,0 +1,15 @@
+name: guesto_core
+description: >-
+  Règles métier de la caisse Guesto, en Dart pur (aucune dépendance Flutter,
+  aucune base de données). Partagé par la caisse, l'App Serveur et l'écran
+  cuisine : une seule implémentation des montants, de la TVA et du cycle de
+  commande.
+publish_to: none
+version: 0.1.0
+
+environment:
+  sdk: ">=3.4.0 <4.0.0"
+
+dev_dependencies:
+  lints: ^6.0.0
+  test: ^1.25.0

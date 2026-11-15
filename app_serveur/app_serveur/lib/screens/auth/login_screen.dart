@@ -187,6 +187,17 @@ class _LoginScreenState extends State<LoginScreen> {
                           ),
                         ],
                       ),
+                      const SizedBox(height: 12),
+                      // Plus d'Internet en salle ? Le téléphone parle alors
+                      // directement à la caisse, sur le Wi-Fi du restaurant.
+                      Center(
+                        child: TextButton.icon(
+                          key: const Key('mode-hors-ligne'),
+                          onPressed: () => Navigator.pushNamed(context, '/lan'),
+                          icon: const Icon(Icons.wifi_tethering, size: 18),
+                          label: const Text('Mode salle hors ligne'),
+                        ),
+                      ),
                       const SizedBox(height: 28),
                     ],
                   ),

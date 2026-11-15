@@ -1,0 +1,1823 @@
+{
+  "_lisez_moi": [
+    "Cas de test de référence pour le portage Dart des règles de caisse (étape 0 du plan).",
+    "Source : lecture des patchs SQL de la branche 10/9Brache. Ils n'ont PAS été exécutés sur un Postgres.",
+    "Tous les montants sont en MILLIMES entiers (12,500 TND = 12500). Arrondi : demi vers l'extérieur (round() de Postgres).",
+    "Section `calculs` : fonctions pures, vérifiées par verifier_cas.py (modèle Python indépendant du futur code Dart).",
+    "Section `scenarios` : gestes qui modifient l'état (droits, erreurs, transitions). Non vérifiés par le script : à traduire en tests Dart, puis à rejouer sur un Supabase de test pour confirmer.",
+    "`divergence: true` = le comportement du SQL d'origine est suspect. Depuis la décision du 15/11/2026 (pratique tunisienne par défaut), les cas concernés portent l'attendu CORRIGÉ et mentionnent le comportement d'origine dans `ancien_sql`."
+  ],
+  "calculs": [
+    {
+      "id": "TOT-01",
+      "fn": "total",
+      "source": "canaux-de-vente.sql:82 recalculer_total_commande",
+      "titre": "Somme simple de deux lignes",
+      "entree": {
+        "lignes": [
+          {
+            "pu": 6500,
+            "qty": 2
+          },
+          {
+            "pu": 4000,
+            "qty": 1
+          }
+        ],
+        "remise_commande": 0,
+        "frais": 0
+      },
+      "attendu": {
+        "total": 17000
+      }
+    },
+    {
+      "id": "TOT-02",
+      "fn": "total",
+      "source": "canaux-de-vente.sql:82",
+      "titre": "Une ligne offerte vaut 0",
+      "entree": {
+        "lignes": [
+          {
+            "pu": 6500,
+            "qty": 2
+          },
+          {
+            "pu": 4000,
+            "qty": 1,
+            "offert": true
+          }
+        ],
+        "remise_commande": 0,
+        "frais": 0
+      },
+      "attendu": {
+        "total": 13000
+      }
+    },
+    {
+      "id": "TOT-03",
+      "fn": "total",
+      "source": "canaux-de-vente.sql:82",
+      "titre": "Remise de ligne en valeur (déjà multipliée par la quantité)",
+      "entree": {
+        "lignes": [
+          {
+            "pu": 6500,
+            "qty": 2,
+            "remise": 1500
+          },
+          {
+            "pu": 4000,
+            "qty": 1
+          }
+        ],
+        "remise_commande": 0,
+        "frais": 0
+      },
+      "attendu": {
+        "total": 15500
+      }
+    },
+    {
+      "id": "TOT-04",
+      "fn": "total",
+      "source": "canaux-de-vente.sql:82",
+      "titre": "Remise de note après remises de ligne, puis frais de livraison ajoutés",
+      "entree": {
+        "lignes": [
+          {
+            "pu": 6500,
+            "qty": 2,
+            "remise": 1500
+          },
+          {
+            "pu": 4000,
+            "qty": 1
+          }
+        ],
+        "remise_commande": 1000,
+        "frais": 3000
+      },
+      "attendu": {
+        "total": 17500
+      }
+    },
+    {
+      "id": "TOT-05",
+      "fn": "total",
+      "source": "canaux-de-vente.sql:82",
+      "titre": "Une ligne rejetée (item_status = rejected) est ignorée",
+      "entree": {
+        "lignes": [
+          {
+            "pu": 6500,
+            "qty": 2
+          },
+          {
+            "pu": 4000,
+            "qty": 1,
+            "rejete": true
+          }
+        ],
+        "remise_commande": 0,
+        "frais": 0
+      },
+      "attendu": {
+        "total": 13000
+      }
+    },
+    {
+      "id": "TOT-06",
+      "fn": "total",
+      "source": "canaux-de-vente.sql:82",
+      "titre": "Remise de ligne supérieure au brut : la ligne vaut 0, jamais négatif",
+      "entree": {
+        "lignes": [
+          {
+            "pu": 6500,
+            "qty": 2,
+            "remise": 20000
+          }
+        ],
+        "remise_commande": 0,
+        "frais": 0
+      },
+      "attendu": {
+        "total": 0
+      }
+    },
+    {
+      "id": "TOT-07",
+      "fn": "total",
+      "source": "canaux-de-vente.sql:82",
+      "titre": "Remise de note supérieure aux lignes : plancher à 0",
+      "entree": {
+        "lignes": [
+          {
+            "pu": 6500,
+            "qty": 2
+          }
+        ],
+        "remise_commande": 20000,
+        "frais": 0
+      },
+      "attendu": {
+        "total": 0
+      }
+    },
+    {
+      "id": "TOT-08",
+      "fn": "total",
+      "source": "canaux-de-vente.sql:82",
+      "titre": "Les frais de livraison s'ajoutent APRÈS le plancher : une note vide avec frais vaut les frais",
+      "entree": {
+        "lignes": [],
+        "remise_commande": 0,
+        "frais": 3000
+      },
+      "attendu": {
+        "total": 3000
+      }
+    },
+    {
+      "id": "TOT-09",
+      "fn": "total",
+      "source": "edition-lignes-caisse.sql:133 caisse_changer_quantite",
+      "titre": "Quantité 3 avec une remise de ligne de 2500 sur 3000 de brut",
+      "entree": {
+        "lignes": [
+          {
+            "pu": 1000,
+            "qty": 3,
+            "remise": 2500
+          }
+        ],
+        "remise_commande": 0,
+        "frais": 0
+      },
+      "attendu": {
+        "total": 500
+      }
+    },
+    {
+      "id": "TOT-10",
+      "fn": "total",
+      "source": "edition-lignes-caisse.sql:133",
+      "titre": "Fonction pure `total` : une remise en valeur supérieure au brut donne une ligne à 0. (Dans la caisse, changer la quantité fait suivre la remise : voir REMQTE-01.)",
+      "entree": {
+        "lignes": [
+          {
+            "pu": 1000,
+            "qty": 2,
+            "remise": 2500
+          }
+        ],
+        "remise_commande": 0,
+        "frais": 0
+      },
+      "attendu": {
+        "total": 0
+      }
+    },
+    {
+      "id": "TVA-01",
+      "fn": "tva",
+      "source": "remises-et-annulations.sql:455 order_tva (version avec prorata)",
+      "titre": "Un taux, 19 % : base arrondie au millime, TVA = TTC - base",
+      "entree": {
+        "lignes": [
+          {
+            "pu": 5500,
+            "qty": 2,
+            "taux": 19
+          }
+        ],
+        "remise_commande": 0
+      },
+      "attendu": [
+        {
+          "taux": 19,
+          "base_ht": 9244,
+          "tva": 1756,
+          "ttc": 11000
+        }
+      ]
+    },
+    {
+      "id": "TVA-02",
+      "fn": "tva",
+      "source": "remises-et-annulations.sql:455",
+      "titre": "Deux taux, sans remise, triés par taux croissant",
+      "entree": {
+        "lignes": [
+          {
+            "pu": 11900,
+            "qty": 1,
+            "taux": 19
+          },
+          {
+            "pu": 10700,
+            "qty": 1,
+            "taux": 7
+          }
+        ],
+        "remise_commande": 0
+      },
+      "attendu": [
+        {
+          "taux": 7,
+          "base_ht": 10000,
+          "tva": 700,
+          "ttc": 10700
+        },
+        {
+          "taux": 19,
+          "base_ht": 10000,
+          "tva": 1900,
+          "ttc": 11900
+        }
+      ]
+    },
+    {
+      "id": "TVA-03",
+      "fn": "tva",
+      "source": "remises-et-annulations.sql:455",
+      "titre": "Remise de note de 10 % répartie AU PRORATA des taux",
+      "entree": {
+        "lignes": [
+          {
+            "pu": 10700,
+            "qty": 1,
+            "taux": 7
+          },
+          {
+            "pu": 11900,
+            "qty": 1,
+            "taux": 19
+          }
+        ],
+        "remise_commande": 2260
+      },
+      "attendu": [
+        {
+          "taux": 7,
+          "base_ht": 9000,
+          "tva": 630,
+          "ttc": 9630
+        },
+        {
+          "taux": 19,
+          "base_ht": 9000,
+          "tva": 1710,
+          "ttc": 10710
+        }
+      ]
+    },
+    {
+      "id": "TVA-04",
+      "fn": "tva",
+      "source": "remises-et-annulations.sql:455",
+      "titre": "Résidu d'arrondi : remise de 1 millime sur deux lignes de 1000. Chaque part s'arrondit à 1000 (999,5 → 1000), le total dû est 1999, l'écart de 1 est retiré à la ligne de rang 1 (TTC le plus fort, puis taux le plus bas).",
+      "entree": {
+        "lignes": [
+          {
+            "pu": 1000,
+            "qty": 1,
+            "taux": 7
+          },
+          {
+            "pu": 1000,
+            "qty": 1,
+            "taux": 19
+          }
+        ],
+        "remise_commande": 1
+      },
+      "attendu": [
+        {
+          "taux": 7,
+          "base_ht": 934,
+          "tva": 65,
+          "ttc": 999
+        },
+        {
+          "taux": 19,
+          "base_ht": 840,
+          "tva": 160,
+          "ttc": 1000
+        }
+      ]
+    },
+    {
+      "id": "TVA-05",
+      "fn": "tva",
+      "source": "remises-et-annulations.sql:455",
+      "titre": "Une ligne offerte disparaît de la ventilation (ttc = 0 écarté)",
+      "entree": {
+        "lignes": [
+          {
+            "pu": 5000,
+            "qty": 1,
+            "taux": 19,
+            "offert": true
+          },
+          {
+            "pu": 10700,
+            "qty": 1,
+            "taux": 7
+          }
+        ],
+        "remise_commande": 0
+      },
+      "attendu": [
+        {
+          "taux": 7,
+          "base_ht": 10000,
+          "tva": 700,
+          "ttc": 10700
+        }
+      ]
+    },
+    {
+      "id": "TVA-06",
+      "fn": "tva",
+      "source": "remises-et-annulations.sql:455",
+      "titre": "Une ligne rejetée est ignorée",
+      "entree": {
+        "lignes": [
+          {
+            "pu": 5000,
+            "qty": 1,
+            "taux": 19,
+            "rejete": true
+          },
+          {
+            "pu": 10700,
+            "qty": 1,
+            "taux": 7
+          }
+        ],
+        "remise_commande": 0
+      },
+      "attendu": [
+        {
+          "taux": 7,
+          "base_ht": 10000,
+          "tva": 700,
+          "ttc": 10700
+        }
+      ]
+    },
+    {
+      "id": "TVA-07",
+      "fn": "tva",
+      "source": "remises-et-annulations.sql:455 + canaux-de-vente.sql:82",
+      "titre": "FRAIS DE LIVRAISON : ils sont ventilés comme les autres TTC (au taux par défaut, 19 %), après la remise. La ventilation somme exactement le total de la commande (13000). Le SQL d'origine s'arrêtait à 10000.",
+      "entree": {
+        "lignes": [
+          {
+            "pu": 10000,
+            "qty": 1,
+            "taux": 19
+          }
+        ],
+        "remise_commande": 0,
+        "frais": 3000
+      },
+      "attendu": [
+        {
+          "taux": 19,
+          "base_ht": 10924,
+          "tva": 2076,
+          "ttc": 13000
+        }
+      ],
+      "total_commande_pour_comparaison": 13000,
+      "ancien_sql": [
+        {
+          "taux": 19,
+          "base_ht": 8403,
+          "tva": 1597,
+          "ttc": 10000
+        }
+      ]
+    },
+    {
+      "id": "REP-01",
+      "fn": "repartition",
+      "source": "paiements-multiples.sql:90 note_repartition",
+      "titre": "Deux convives, remise de note de 1600 répartie au prorata de leurs lignes",
+      "entree": {
+        "lignes": [
+          {
+            "convive": "Ali",
+            "pu": 5000,
+            "qty": 2
+          },
+          {
+            "convive": "Sami",
+            "pu": 6000,
+            "qty": 1
+          }
+        ],
+        "remise_commande": 1600,
+        "paiements": []
+      },
+      "attendu": [
+        {
+          "convive": "Ali",
+          "du": 9000,
+          "regle": 0,
+          "restant": 9000
+        },
+        {
+          "convive": "Sami",
+          "du": 5400,
+          "regle": 0,
+          "restant": 5400
+        }
+      ]
+    },
+    {
+      "id": "REP-02",
+      "fn": "repartition",
+      "source": "paiements-multiples.sql:90",
+      "titre": "Ali règle sa part : son restant tombe à 0, celui de Sami ne bouge pas",
+      "entree": {
+        "lignes": [
+          {
+            "convive": "Ali",
+            "pu": 5000,
+            "qty": 2
+          },
+          {
+            "convive": "Sami",
+            "pu": 6000,
+            "qty": 1
+          }
+        ],
+        "remise_commande": 1600,
+        "paiements": [
+          {
+            "convive": "Ali",
+            "montant": 9000
+          }
+        ]
+      },
+      "attendu": [
+        {
+          "convive": "Ali",
+          "du": 9000,
+          "regle": 9000,
+          "restant": 0
+        },
+        {
+          "convive": "Sami",
+          "du": 5400,
+          "regle": 0,
+          "restant": 5400
+        }
+      ]
+    },
+    {
+      "id": "REP-03",
+      "fn": "repartition",
+      "source": "paiements-multiples.sql:90",
+      "titre": "Un convive qui a réglé plus que sa part : restant plancher à 0, `regle` garde la vraie valeur",
+      "entree": {
+        "lignes": [
+          {
+            "convive": "Ali",
+            "pu": 5000,
+            "qty": 2
+          },
+          {
+            "convive": "Sami",
+            "pu": 6000,
+            "qty": 1
+          }
+        ],
+        "remise_commande": 1600,
+        "paiements": [
+          {
+            "convive": "Ali",
+            "montant": 9500
+          }
+        ]
+      },
+      "attendu": [
+        {
+          "convive": "Ali",
+          "du": 9000,
+          "regle": 9500,
+          "restant": 0
+        },
+        {
+          "convive": "Sami",
+          "du": 5400,
+          "regle": 0,
+          "restant": 5400
+        }
+      ]
+    },
+    {
+      "id": "REP-04",
+      "fn": "repartition",
+      "source": "paiements-multiples.sql:90",
+      "titre": "Trois convives à 1000, remise de 1 : les parts somment EXACTEMENT le total (2999) par la méthode du plus fort reste. Le SQL d'origine donnait 3 × 1000 = 3000.",
+      "entree": {
+        "lignes": [
+          {
+            "convive": "A",
+            "pu": 1000,
+            "qty": 1
+          },
+          {
+            "convive": "B",
+            "pu": 1000,
+            "qty": 1
+          },
+          {
+            "convive": "C",
+            "pu": 1000,
+            "qty": 1
+          }
+        ],
+        "remise_commande": 1,
+        "paiements": []
+      },
+      "attendu": [
+        {
+          "convive": "A",
+          "du": 1000,
+          "regle": 0,
+          "restant": 1000
+        },
+        {
+          "convive": "B",
+          "du": 1000,
+          "regle": 0,
+          "restant": 1000
+        },
+        {
+          "convive": "C",
+          "du": 999,
+          "regle": 0,
+          "restant": 999
+        }
+      ],
+      "total_commande_pour_comparaison": 2999,
+      "ancien_sql": "3 × 1000"
+    },
+    {
+      "id": "REP-05",
+      "fn": "repartition",
+      "source": "paiements-multiples.sql:90",
+      "titre": "Les lignes sans convive (participant_id nul) s'affichent « Sans convive » et passent EN DERNIER",
+      "entree": {
+        "lignes": [
+          {
+            "convive": null,
+            "pu": 1000,
+            "qty": 1
+          },
+          {
+            "convive": "Zed",
+            "pu": 1000,
+            "qty": 1
+          }
+        ],
+        "remise_commande": 0,
+        "paiements": []
+      },
+      "attendu": [
+        {
+          "convive": "Zed",
+          "du": 1000,
+          "regle": 0,
+          "restant": 1000
+        },
+        {
+          "convive": "Sans convive",
+          "du": 1000,
+          "regle": 0,
+          "restant": 1000
+        }
+      ]
+    },
+    {
+      "id": "RAP-01",
+      "fn": "rapport",
+      "source": "pourboires.sql:189 caisse_rapport (dernière version)",
+      "titre": "Espèces attendues = fond + espèces + pourboires espèces + entrées - sorties. Les paiements non espèces n'y entrent pas.",
+      "entree": {
+        "fond": 50000,
+        "especes": 120000,
+        "autres": 80000,
+        "pb_especes": 5000,
+        "pb_autres": 2000,
+        "entrees": 10000,
+        "sorties": 20000,
+        "comptees": 164000
+      },
+      "attendu": {
+        "especes_attendues": 165000,
+        "ecart": -1000,
+        "pourboires_total": 7000
+      }
+    },
+    {
+      "id": "RAP-02",
+      "fn": "rapport",
+      "source": "pourboires.sql:189",
+      "titre": "Rapport X (session ouverte, rien de compté) : l'écart est nul (null), pas 0",
+      "entree": {
+        "fond": 30000,
+        "especes": 0,
+        "autres": 0,
+        "pb_especes": 0,
+        "pb_autres": 0,
+        "entrees": 0,
+        "sorties": 0,
+        "comptees": null
+      },
+      "attendu": {
+        "especes_attendues": 30000,
+        "ecart": null,
+        "pourboires_total": 0
+      }
+    },
+    {
+      "id": "RAP-03",
+      "fn": "rapport",
+      "source": "pourboires.sql:189",
+      "titre": "Caisse juste : écart 0",
+      "entree": {
+        "fond": 30000,
+        "especes": 0,
+        "autres": 0,
+        "pb_especes": 0,
+        "pb_autres": 0,
+        "entrees": 0,
+        "sorties": 0,
+        "comptees": 30000
+      },
+      "attendu": {
+        "especes_attendues": 30000,
+        "ecart": 0,
+        "pourboires_total": 0
+      }
+    },
+    {
+      "id": "PRIX-01",
+      "fn": "prix",
+      "source": "happy-hour.sql:130 prix_effectif",
+      "titre": "Ni offre ni happy hour : le prix de carte",
+      "entree": {
+        "prix": 10000,
+        "promo": null,
+        "hh": 0
+      },
+      "attendu": {
+        "prix": 10000
+      }
+    },
+    {
+      "id": "PRIX-02",
+      "fn": "prix",
+      "source": "happy-hour.sql:130",
+      "titre": "Une offre inférieure au prix s'applique",
+      "entree": {
+        "prix": 10000,
+        "promo": 8000,
+        "hh": 0
+      },
+      "attendu": {
+        "prix": 8000
+      }
+    },
+    {
+      "id": "PRIX-03",
+      "fn": "prix",
+      "source": "happy-hour.sql:130",
+      "titre": "Une offre supérieure ou égale au prix est ignorée",
+      "entree": {
+        "prix": 10000,
+        "promo": 12000,
+        "hh": 0
+      },
+      "attendu": {
+        "prix": 10000
+      }
+    },
+    {
+      "id": "PRIX-04",
+      "fn": "prix",
+      "source": "happy-hour.sql:130",
+      "titre": "Une offre à 0 est ignorée (elle exige promo > 0)",
+      "entree": {
+        "prix": 10000,
+        "promo": 0,
+        "hh": 0
+      },
+      "attendu": {
+        "prix": 10000
+      }
+    },
+    {
+      "id": "PRIX-05",
+      "fn": "prix",
+      "source": "happy-hour.sql:130",
+      "titre": "Happy hour 30 % contre offre à 8000 : le plus bas gagne, jamais cumulés",
+      "entree": {
+        "prix": 10000,
+        "promo": 8000,
+        "hh": 30
+      },
+      "attendu": {
+        "prix": 7000
+      }
+    },
+    {
+      "id": "PRIX-06",
+      "fn": "prix",
+      "source": "happy-hour.sql:130",
+      "titre": "Happy hour 10 % (9000) contre offre à 8000 : l'offre gagne",
+      "entree": {
+        "prix": 10000,
+        "promo": 8000,
+        "hh": 10
+      },
+      "attendu": {
+        "prix": 8000
+      }
+    },
+    {
+      "id": "PRIX-07",
+      "fn": "prix",
+      "source": "happy-hour.sql:130",
+      "titre": "Arrondi : 9990 × 0,67 = 6693,3 → 6693",
+      "entree": {
+        "prix": 9990,
+        "promo": null,
+        "hh": 33
+      },
+      "attendu": {
+        "prix": 6693
+      }
+    },
+    {
+      "id": "PRIX-08",
+      "fn": "prix",
+      "source": "happy-hour.sql:130",
+      "titre": "Arrondi demi vers l'extérieur : 1005 × 0,5 = 502,5 → 503",
+      "entree": {
+        "prix": 1005,
+        "promo": null,
+        "hh": 50
+      },
+      "attendu": {
+        "prix": 503
+      }
+    },
+    {
+      "id": "HH-01",
+      "fn": "remise_hh",
+      "source": "happy-hour.sql:96 remise_happy_hour",
+      "titre": "Plage 18:00-20:00, il est 19:30 à Tunis (UTC+1)",
+      "entree": {
+        "plages": [
+          {
+            "debut": "18:00",
+            "fin": "20:00",
+            "jours": [],
+            "categories": [],
+            "pct": 20
+          }
+        ],
+        "categorie": "c1",
+        "instant_utc": "2026-11-15T18:30:00Z",
+        "fuseau": "Africa/Tunis"
+      },
+      "attendu": {
+        "remise": 20
+      }
+    },
+    {
+      "id": "HH-02",
+      "fn": "remise_hh",
+      "source": "happy-hour.sql:96",
+      "titre": "Borne de fin INCLUSIVE : 20:00:00 est encore dans la plage",
+      "entree": {
+        "plages": [
+          {
+            "debut": "18:00",
+            "fin": "20:00",
+            "jours": [],
+            "categories": [],
+            "pct": 20
+          }
+        ],
+        "categorie": "c1",
+        "instant_utc": "2026-11-15T19:00:00Z",
+        "fuseau": "Africa/Tunis"
+      },
+      "attendu": {
+        "remise": 20
+      }
+    },
+    {
+      "id": "HH-03",
+      "fn": "remise_hh",
+      "source": "happy-hour.sql:96",
+      "titre": "Une milliseconde après la fin : hors plage",
+      "entree": {
+        "plages": [
+          {
+            "debut": "18:00",
+            "fin": "20:00",
+            "jours": [],
+            "categories": [],
+            "pct": 20
+          }
+        ],
+        "categorie": "c1",
+        "instant_utc": "2026-11-15T19:00:00.001Z",
+        "fuseau": "Africa/Tunis"
+      },
+      "attendu": {
+        "remise": 0
+      }
+    },
+    {
+      "id": "HH-04",
+      "fn": "remise_hh",
+      "source": "happy-hour.sql:96",
+      "titre": "Plage qui franchit minuit (22:00-02:00) : 01:30 à Tunis est dedans",
+      "entree": {
+        "plages": [
+          {
+            "debut": "22:00",
+            "fin": "02:00",
+            "jours": [],
+            "categories": [],
+            "pct": 15
+          }
+        ],
+        "categorie": "c1",
+        "instant_utc": "2026-11-15T00:30:00Z",
+        "fuseau": "Africa/Tunis"
+      },
+      "attendu": {
+        "remise": 15
+      }
+    },
+    {
+      "id": "HH-05",
+      "fn": "remise_hh",
+      "source": "happy-hour.sql:96",
+      "titre": "La même plage à midi : hors plage",
+      "entree": {
+        "plages": [
+          {
+            "debut": "22:00",
+            "fin": "02:00",
+            "jours": [],
+            "categories": [],
+            "pct": 15
+          }
+        ],
+        "categorie": "c1",
+        "instant_utc": "2026-11-15T11:00:00Z",
+        "fuseau": "Africa/Tunis"
+      },
+      "attendu": {
+        "remise": 0
+      }
+    },
+    {
+      "id": "HH-06",
+      "fn": "remise_hh",
+      "source": "happy-hour.sql:96",
+      "titre": "Le JOUR se lit dans le fuseau du restaurant : dimanche 23:30 UTC = lundi 00:30 à Tunis (0 = dimanche, 1 = lundi). Plage « lundi » : active.",
+      "entree": {
+        "plages": [
+          {
+            "debut": "00:00",
+            "fin": "23:59",
+            "jours": [
+              1
+            ],
+            "categories": [],
+            "pct": 10
+          }
+        ],
+        "categorie": "c1",
+        "instant_utc": "2026-11-15T23:30:00Z",
+        "fuseau": "Africa/Tunis"
+      },
+      "attendu": {
+        "remise": 10
+      }
+    },
+    {
+      "id": "HH-07",
+      "fn": "remise_hh",
+      "source": "happy-hour.sql:96",
+      "titre": "Même instant, plage « dimanche » : inactive, bien qu'il soit encore dimanche en UTC",
+      "entree": {
+        "plages": [
+          {
+            "debut": "00:00",
+            "fin": "23:59",
+            "jours": [
+              0
+            ],
+            "categories": [],
+            "pct": 10
+          }
+        ],
+        "categorie": "c1",
+        "instant_utc": "2026-11-15T23:30:00Z",
+        "fuseau": "Africa/Tunis"
+      },
+      "attendu": {
+        "remise": 0
+      }
+    },
+    {
+      "id": "HH-08",
+      "fn": "remise_hh",
+      "source": "happy-hour.sql:96",
+      "titre": "Plage de dimanche soir 22:00-02:00 : à 01:30 lundi elle S'APPLIQUE encore (le jour est celui du DÉBUT de la plage). Le SQL d'origine s'arrêtait à minuit.",
+      "entree": {
+        "plages": [
+          {
+            "debut": "22:00",
+            "fin": "02:00",
+            "jours": [
+              0
+            ],
+            "categories": [],
+            "pct": 15
+          }
+        ],
+        "categorie": "c1",
+        "instant_utc": "2026-11-16T00:30:00Z",
+        "fuseau": "Africa/Tunis"
+      },
+      "attendu": {
+        "remise": 15
+      },
+      "ancien_sql": {
+        "remise": 0
+      }
+    },
+    {
+      "id": "HH-09",
+      "fn": "remise_hh",
+      "source": "happy-hour.sql:96",
+      "titre": "Catégories : la plage ne vise que c1",
+      "entree": {
+        "plages": [
+          {
+            "debut": "00:00",
+            "fin": "23:59",
+            "jours": [],
+            "categories": [
+              "c1"
+            ],
+            "pct": 10
+          }
+        ],
+        "categorie": "c2",
+        "instant_utc": "2026-11-15T10:00:00Z",
+        "fuseau": "Africa/Tunis"
+      },
+      "attendu": {
+        "remise": 0
+      }
+    },
+    {
+      "id": "HH-10",
+      "fn": "remise_hh",
+      "source": "happy-hour.sql:96",
+      "titre": "Plusieurs plages actives : on retient la plus forte, sans cumul. Une plage inactive (actif = false) est ignorée.",
+      "entree": {
+        "plages": [
+          {
+            "debut": "00:00",
+            "fin": "23:59",
+            "jours": [],
+            "categories": [],
+            "pct": 10
+          },
+          {
+            "debut": "00:00",
+            "fin": "23:59",
+            "jours": [],
+            "categories": [],
+            "pct": 25
+          },
+          {
+            "debut": "00:00",
+            "fin": "23:59",
+            "jours": [],
+            "categories": [],
+            "pct": 40,
+            "actif": false
+          }
+        ],
+        "categorie": "c1",
+        "instant_utc": "2026-11-15T10:00:00Z",
+        "fuseau": "Africa/Tunis"
+      },
+      "attendu": {
+        "remise": 25
+      }
+    },
+    {
+      "id": "REP-06",
+      "fn": "repartition",
+      "source": "decision 15/11/2026",
+      "titre": "Les frais de livraison entrent dans la répartition : Ali et Sami (10000 / 6000), remise 1600, frais 3000 → total 17400 réparti 10875 / 6525.",
+      "entree": {
+        "lignes": [
+          {
+            "convive": "Ali",
+            "pu": 5000,
+            "qty": 2
+          },
+          {
+            "convive": "Sami",
+            "pu": 6000,
+            "qty": 1
+          }
+        ],
+        "remise_commande": 1600,
+        "frais": 3000,
+        "paiements": []
+      },
+      "attendu": [
+        {
+          "convive": "Ali",
+          "du": 10875,
+          "regle": 0,
+          "restant": 10875
+        },
+        {
+          "convive": "Sami",
+          "du": 6525,
+          "regle": 0,
+          "restant": 6525
+        }
+      ]
+    },
+    {
+      "id": "PARTS-01",
+      "fn": "parts",
+      "source": "decision 15/11/2026",
+      "titre": "10000 en 3 parts égales : le millime en trop va aux premières parts",
+      "entree": {
+        "total": 10000,
+        "n": 3
+      },
+      "attendu": {
+        "parts": [
+          3334,
+          3333,
+          3333
+        ]
+      }
+    },
+    {
+      "id": "PARTS-02",
+      "fn": "parts",
+      "source": "decision 15/11/2026",
+      "titre": "Une division exacte",
+      "entree": {
+        "total": 9000,
+        "n": 3
+      },
+      "attendu": {
+        "parts": [
+          3000,
+          3000,
+          3000
+        ]
+      }
+    },
+    {
+      "id": "REMQTE-01",
+      "fn": "remise_qte",
+      "source": "decision 15/11/2026",
+      "titre": "Remise de 2500 sur 3 articles, quantité ramenée à 2 : 1667",
+      "entree": {
+        "remise": 2500,
+        "ancienne": 3,
+        "nouvelle": 2
+      },
+      "attendu": {
+        "remise": 1667
+      }
+    },
+    {
+      "id": "REMQTE-02",
+      "fn": "remise_qte",
+      "source": "decision 15/11/2026",
+      "titre": "Quantité augmentée : la remise suit (1000 sur 2 → 1500 sur 3)",
+      "entree": {
+        "remise": 1000,
+        "ancienne": 2,
+        "nouvelle": 3
+      },
+      "attendu": {
+        "remise": 1500
+      }
+    },
+    {
+      "id": "REMB-01",
+      "fn": "remboursement_tva",
+      "source": "decision 15/11/2026",
+      "titre": "Remboursement de 5000 sur une note à deux taux (10700 à 7 % + 11900 à 19 %, total 22600) : réparti au prorata par le plus fort reste (2367 / 2633), somme exacte",
+      "entree": {
+        "note": [
+          {
+            "pu": 10700,
+            "qty": 1,
+            "taux": 7
+          },
+          {
+            "pu": 11900,
+            "qty": 1,
+            "taux": 19
+          }
+        ],
+        "montant": 5000
+      },
+      "attendu": [
+        {
+          "taux": 7,
+          "base_ht": 2212,
+          "tva": 155,
+          "ttc": 2367
+        },
+        {
+          "taux": 19,
+          "base_ht": 2213,
+          "tva": 420,
+          "ttc": 2633
+        }
+      ]
+    },
+    {
+      "id": "DROIT-01",
+      "fn": "droits",
+      "source": "decision 15/11/2026",
+      "titre": "Grille des droits : un serveur ne remise pas, un caissier remise jusqu'à 10 %, un responsable sans limite",
+      "entree": {
+        "role": "caissier",
+        "pourcent": 1000
+      },
+      "attendu": {
+        "autorisation_requise": false
+      }
+    },
+    {
+      "id": "DROIT-02",
+      "fn": "droits",
+      "source": "decision 15/11/2026",
+      "titre": "Caissier à 10,01 % : un responsable doit valider",
+      "entree": {
+        "role": "caissier",
+        "pourcent": 1001
+      },
+      "attendu": {
+        "autorisation_requise": true
+      }
+    },
+    {
+      "id": "DROIT-03",
+      "fn": "droits",
+      "source": "decision 15/11/2026",
+      "titre": "Serveur : toute remise demande une autorisation",
+      "entree": {
+        "role": "serveur",
+        "pourcent": 100
+      },
+      "attendu": {
+        "autorisation_requise": true
+      }
+    },
+    {
+      "id": "DROIT-04",
+      "fn": "droits",
+      "source": "decision 15/11/2026",
+      "titre": "Manager : aucune limite",
+      "entree": {
+        "role": "manager",
+        "pourcent": 9000
+      },
+      "attendu": {
+        "autorisation_requise": false
+      }
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "SCN-REM-01",
+      "source": "remises-et-annulations.sql:193 remise_ligne",
+      "given": "ligne 2×6500 (brut 13000), commande confirmed",
+      "when": "remise_ligne(pourcent = 10)",
+      "then": "remise_montant = 1300, retourne 1300, total recalculé, ligne `remise` ajoutée au journal avec le motif « remise sur une ligne »"
+    },
+    {
+      "id": "SCN-REM-02",
+      "source": "remises-et-annulations.sql:193",
+      "given": "ligne de brut 10000",
+      "when": "remise_ligne(pourcent = 33.333)",
+      "then": "remise 3333 (10 000 × 33,333 / 100 = 3333,3 arrondi au millime)"
+    },
+    {
+      "id": "SCN-REM-03",
+      "source": "remises-et-annulations.sql:193",
+      "given": "ligne de brut 13000",
+      "when": "remise_ligne(montant = 20000)",
+      "then": "remise ramenée à 13000 SANS erreur, retourne 13000"
+    },
+    {
+      "id": "SCN-REM-04",
+      "source": "remises-et-annulations.sql:193",
+      "given": "n'importe quelle ligne",
+      "when": "remise_ligne(pourcent = 101) ou (pourcent = -1)",
+      "then": "erreur « Le pourcentage doit être compris entre 0 et 100. »"
+    },
+    {
+      "id": "SCN-REM-05",
+      "source": "remises-et-annulations.sql:193",
+      "given": "ligne dont la commande est paid ou cancelled",
+      "when": "remise_ligne / offrir_ligne / annuler_ligne",
+      "then": "erreur « Cette note est close : ses lignes ne changent plus. » (annuler_ligne : « ... annulez plutôt le règlement. »)"
+    },
+    {
+      "id": "SCN-REM-06",
+      "source": "remises-et-annulations.sql:193",
+      "given": "p_pourcent ET p_montant tous deux fournis",
+      "when": "remise_ligne",
+      "then": "le POURCENTAGE gagne, le montant est ignoré"
+    },
+    {
+      "id": "SCN-REM-07",
+      "source": "remises-et-annulations.sql:264 offrir_ligne",
+      "given": "ligne 2×6500",
+      "when": "offrir_ligne(true) puis offrir_ligne(false)",
+      "then": "total = 0 puis retour au prix plein ; journal : `offert` avec montant 13000, puis `offert` avec montant 0 et motif « offert annulé »"
+    },
+    {
+      "id": "SCN-REM-08",
+      "source": "remises-et-annulations.sql:314 annuler_ligne",
+      "given": "ligne 2×6500",
+      "when": "annuler_ligne(motif = '   ')",
+      "then": "erreur « Le motif d'annulation est obligatoire. » ; rien n'est écrit"
+    },
+    {
+      "id": "SCN-REM-09",
+      "source": "remises-et-annulations.sql:314",
+      "given": "ligne 2×6500 et ligne 4000",
+      "when": "annuler_ligne(motif = 'plat renvoyé')",
+      "then": "item_status = rejected, annule_motif = 'plat renvoyé', total = 4000, la ligne reste en base (non supprimée), journal `annulation` montant 13000"
+    },
+    {
+      "id": "SCN-REM-10",
+      "source": "remises-et-annulations.sql:370 remise_commande",
+      "given": "lignes : A 13000 avec remise de ligne 1500 (=11500), B 4000 offerte",
+      "when": "remise_commande(pourcent = 10)",
+      "then": "base = 11500 (remises de ligne et offerts déduits AVANT), remise = 1150, total = 10350"
+    },
+    {
+      "id": "SCN-REM-11",
+      "source": "remises-et-annulations.sql:370",
+      "given": "lignes pour 11500",
+      "when": "remise_commande(montant = 99999)",
+      "then": "remise ramenée à 11500, total = 0 (+ frais éventuels)"
+    },
+    {
+      "id": "SCN-REM-12",
+      "source": "remises-et-annulations.sql:141 _peut_geste_caisse",
+      "given": "un serveur actif du restaurant, sans PIN, non owner",
+      "when": "remise_commande / annuler_ligne / offrir_ligne",
+      "then": "AUTORISÉ : le droit est « owner OU serveur actif OU admin ». Le PIN ne sert qu'à attribuer l'acte, il ne contrôle aucun droit."
+    },
+    {
+      "id": "SCN-PAY-01",
+      "source": "pourboires.sql:48 encaisser (dernière version, 8 paramètres)",
+      "given": "commande served, total 17000, aucun règlement",
+      "when": "encaisser(moyen = cash) sans montant",
+      "then": "paiement de 17000 (le restant) ; retourne 0 ; commande passe à `paid` (paid_at posé par le trigger de transition)"
+    },
+    {
+      "id": "SCN-PAY-02",
+      "source": "pourboires.sql:48",
+      "given": "commande served, total 17000",
+      "when": "encaisser(cash, 10000)",
+      "then": "retourne 7000 ; payment_status = partial ; la commande reste `served`"
+    },
+    {
+      "id": "SCN-PAY-03",
+      "source": "pourboires.sql:48",
+      "given": "restant 7000",
+      "when": "encaisser(cash, 8000)",
+      "then": "erreur « Le montant dépasse ce qui reste dû (7.000 DT). Un surplus se saisit en pourboire. »"
+    },
+    {
+      "id": "SCN-PAY-04",
+      "source": "pourboires.sql:48",
+      "given": "restant 0",
+      "when": "encaisser(...)",
+      "then": "erreur « Cette note est déjà réglée. »"
+    },
+    {
+      "id": "SCN-PAY-05",
+      "source": "pourboires.sql:48",
+      "given": "commande cancelled",
+      "when": "encaisser(...)",
+      "then": "erreur « Cette commande est annulée. » (testée AVANT le restant)"
+    },
+    {
+      "id": "SCN-PAY-06",
+      "source": "pourboires.sql:48",
+      "given": "restant 17000",
+      "when": "encaisser(cash, 17000, pourboire = 2000)",
+      "then": "paiement amount = 17000 et pourboire = 2000 ; le pourboire ne réduit pas le restant et n'entre pas dans total_amount ; journal « cash · pourboire 2.000 »"
+    },
+    {
+      "id": "SCN-PAY-07",
+      "source": "pourboires.sql:48",
+      "given": "n'importe quel restant",
+      "when": "encaisser(..., pourboire = -500)",
+      "then": "pourboire ramené à 0 sans erreur"
+    },
+    {
+      "id": "SCN-PAY-08",
+      "source": "pourboires.sql:48",
+      "given": "commande confirmed (pas encore servie), total 17000",
+      "when": "encaisser(cash) du solde",
+      "then": "payment_status = paid MAIS status reste `confirmed` ; la commande ne passe à `paid` que si elle est `served`. Les paiements d'avance sont donc possibles ; qui passe ensuite la commande à `paid` à la sortie est à vérifier (voir INVENTAIRE, trouvaille 11)."
+    },
+    {
+      "id": "SCN-PAY-09",
+      "source": "paiements-multiples.sql:234 annuler_encaissement",
+      "divergence": true,
+      "given": "deux règlements : 10000 et 7000 sur une note de 17000 (soldée)",
+      "when": "annuler_encaissement(le règlement de 10000, motif)",
+      "then": "règlement passe à `refunded` (pas supprimé) ; restant = 10000 ; payment_status = partial. La fonction ne touche pas à `status` : une commande déjà `paid` reste `paid` avec payment_status = partial (état incohérent), et les points / commissions déjà distribués ne sont jamais repris."
+    },
+    {
+      "id": "SCN-PAY-10",
+      "source": "paiements-multiples.sql:234",
+      "given": "un règlement unique de 17000",
+      "when": "annuler_encaissement(motif)",
+      "then": "restant = 17000 ; payment_status = unpaid"
+    },
+    {
+      "id": "SCN-PAY-11",
+      "source": "paiements-multiples.sql:234",
+      "given": "règlement déjà `refunded`",
+      "when": "annuler_encaissement",
+      "then": "erreur « Règlement introuvable, ou déjà annulé. »"
+    },
+    {
+      "id": "SCN-PAY-12",
+      "source": "paiements-multiples.sql:61 montant_restant",
+      "given": "total 17000, règlements : 10000 succeeded, 7000 refunded, 3000 failed",
+      "when": "montant_restant",
+      "then": "7000 (seuls les `succeeded` comptent), plancher à 0"
+    },
+    {
+      "id": "SCN-SES-01",
+      "source": "caisse-sessions.sql:238 caisse_cloturer",
+      "given": "restaurant avec des sessions Z n°1 et n°2 clôturées, une session ouverte",
+      "when": "caisse_cloturer(comptées = 164000)",
+      "then": "numero_z = 3 (max + 1 PAR RESTAURANT), fermee_le posé, totaux écrits dans la session (total_ventes, total_especes, total_autres, nb_commandes, ventilation_tva), retourne le rapport"
+    },
+    {
+      "id": "SCN-SES-02",
+      "source": "caisse-sessions.sql:238",
+      "given": "session déjà clôturée Z n°3",
+      "when": "caisse_cloturer",
+      "then": "erreur « Cette session est déjà clôturée (Z n°3). »"
+    },
+    {
+      "id": "SCN-SES-03",
+      "source": "caisse-sessions.sql:29",
+      "given": "une session déjà ouverte pour le restaurant",
+      "when": "ouvrir une seconde session",
+      "then": "refusé par l'index unique partiel `caisse_sessions_une_seule_ouverte` (une seule session sans fermee_le par restaurant)"
+    },
+    {
+      "id": "SCN-SES-04",
+      "source": "caisse-sessions.sql:238",
+      "given": "un serveur actif, non owner",
+      "when": "caisse_cloturer",
+      "then": "erreur « Clôture réservée au responsable du restaurant. »"
+    },
+    {
+      "id": "SCN-SES-05",
+      "source": "pourboires.sql:189 caisse_rapport",
+      "given": "paiements cash 120000 et carte 80000, commandes `paid` de 200000 dans la fenêtre [ouverte_le ; fermee_le ou maintenant]",
+      "when": "caisse_rapport",
+      "then": "total_ventes = somme des total_amount des commandes `paid` dont paid_at est dans la fenêtre (bornes incluses) ; total_especes / total_autres = somme des règlements `succeeded` dont created_at est dans la fenêtre. Deux critères de date différents (paid_at et created_at) : voir INVENTAIRE, trouvaille 12."
+    },
+    {
+      "id": "SCN-SES-06",
+      "source": "pourboires.sql:189",
+      "given": "règlement espèces de 5000 annulé (`refunded`) dans la session",
+      "when": "caisse_rapport",
+      "then": "non compté (seuls les `succeeded`) ; MAIS une annulation faite dans une session ultérieure modifie le rapport recalculé d'une session passée non clôturée, et pas celui d'une session clôturée dont les totaux sont figés"
+    },
+    {
+      "id": "SCN-SES-07",
+      "source": "caisse-sessions.sql:75 caisse_mouvements",
+      "given": "mouvement d'espèces",
+      "when": "insertion",
+      "then": "sens ∈ {entree, sortie}, montant > 0 strict, motif obligatoire (not null)"
+    },
+    {
+      "id": "SCN-VTE-01",
+      "source": "caisse-vente.sql:29 caisse_ouvrir_vente",
+      "given": "table valide du restaurant",
+      "when": "caisse_ouvrir_vente(couverts = 0)",
+      "then": "commande créée DIRECTEMENT `confirmed`, submitted_at et confirmed_at = maintenant, guest_count = 1 (plancher), journal `vente`"
+    },
+    {
+      "id": "SCN-VTE-02",
+      "source": "caisse-vente.sql:29",
+      "given": "identifiant de table inconnu",
+      "when": "caisse_ouvrir_vente",
+      "then": "erreur « Table introuvable. »"
+    },
+    {
+      "id": "SCN-VTE-03",
+      "source": "caisse-vente.sql:29",
+      "divergence": true,
+      "given": "canal = 'pizza'",
+      "when": "caisse_ouvrir_vente(canal = 'pizza')",
+      "then": "la vente est créée en `sur_place` SANS erreur : la violation de la contrainte `orders_canal_connu` est avalée par un `exception when others`"
+    },
+    {
+      "id": "SCN-VTE-04",
+      "source": "caisse-vente.sql:91 caisse_derniere_vente",
+      "given": "plusieurs commandes `paid`",
+      "when": "caisse_derniere_vente",
+      "then": "celle dont paid_at est le plus récent ; null si aucune"
+    },
+    {
+      "id": "SCN-ART-01",
+      "source": "happy-hour.sql:218 caisse_ajouter_article (dernière version)",
+      "given": "ligne existante : produit P, note null, prix 10000, qty 1",
+      "when": "ajouter P ×2 sans note",
+      "then": "FUSION : la ligne passe à qty 3, aucune nouvelle ligne ; l'identité d'une ligne = (produit, note normalisée, unit_price, non rejetée)"
+    },
+    {
+      "id": "SCN-ART-02",
+      "source": "happy-hour.sql:218",
+      "given": "ligne existante de P à 10000 posée AVANT l'happy hour",
+      "when": "ajouter P pendant l'happy hour (prix 7000)",
+      "then": "NOUVELLE ligne à 7000 : deux cafés à deux tarifs ne fusionnent pas"
+    },
+    {
+      "id": "SCN-ART-03",
+      "source": "happy-hour.sql:218",
+      "given": "ligne de P avec note null",
+      "when": "ajouter P avec note '   ' (espaces)",
+      "then": "note normalisée en null → fusion avec la ligne existante"
+    },
+    {
+      "id": "SCN-ART-04",
+      "source": "happy-hour.sql:218",
+      "given": "produit d'un autre restaurant",
+      "when": "ajouter",
+      "then": "erreur « Produit introuvable dans votre carte. »"
+    },
+    {
+      "id": "SCN-ART-05",
+      "source": "happy-hour.sql:218",
+      "divergence": true,
+      "given": "produit à déclinaisons (variantes) ou à suppléments",
+      "when": "caisse_ajouter_article",
+      "then": "AUCUN choix de variante ni de supplément possible : la fonction facture prix_effectif(produit) seul. Sur l'app client, la variante part dans `order_items.note` et le supplément s'ajoute à unit_price côté Next.js (order-actions.ts), jamais en SQL. À porter dans la caisse locale."
+    },
+    {
+      "id": "SCN-ART-06",
+      "source": "happy-hour.sql:218",
+      "given": "quantité 0 ou négative",
+      "when": "ajouter",
+      "then": "quantité ramenée à 1 (greatest(qty, 1))"
+    },
+    {
+      "id": "SCN-ART-07",
+      "source": "edition-lignes-caisse.sql:133 caisse_changer_quantite",
+      "given": "ligne qty 2",
+      "when": "caisse_changer_quantite(0)",
+      "then": "erreur « Pour retirer un plat, utilisez « Annuler la ligne » — un motif est obligatoire. »"
+    },
+    {
+      "id": "SCN-ART-08",
+      "source": "edition-lignes-caisse.sql:133",
+      "given": "ligne qty 2",
+      "when": "caisse_changer_quantite(2)",
+      "then": "retourne 2, rien n'est écrit, rien n'est journalisé"
+    },
+    {
+      "id": "SCN-ART-09",
+      "source": "edition-lignes-caisse.sql:133",
+      "given": "ligne « Café » qty 2",
+      "when": "caisse_changer_quantite(3)",
+      "then": "journal `quantite`, motif « Café : 2 → 3 », montant null"
+    },
+    {
+      "id": "SCN-CAN-01",
+      "source": "canaux-de-vente.sql:123 definir_canal",
+      "given": "commande en cours",
+      "when": "definir_canal('livraison') sans adresse (ou adresse '  ')",
+      "then": "erreur « Une livraison demande une adresse. »"
+    },
+    {
+      "id": "SCN-CAN-02",
+      "source": "canaux-de-vente.sql:123",
+      "given": "restaurants.frais_livraison_defaut = 3000, lignes 17000",
+      "when": "definir_canal('livraison', adresse = 'Rue X', frais = null)",
+      "then": "frais_livraison = 3000 (défaut du restaurant), total = 20000, journal `canal` montant 3000"
+    },
+    {
+      "id": "SCN-CAN-03",
+      "source": "canaux-de-vente.sql:123",
+      "given": "même cas",
+      "when": "definir_canal('livraison', adresse, frais = 0)",
+      "then": "frais = 0 : un 0 explicite gagne sur le défaut (coalesce ne traite que null)"
+    },
+    {
+      "id": "SCN-CAN-04",
+      "source": "canaux-de-vente.sql:123",
+      "given": "commande en livraison avec frais 3000 et adresse",
+      "when": "definir_canal('a_emporter')",
+      "then": "frais = 0, adresse effacée (null), heure_voulue = celle passée (null si absente), total recalculé sans frais"
+    },
+    {
+      "id": "SCN-CAN-05",
+      "source": "canaux-de-vente.sql:123",
+      "given": "n'importe quelle commande",
+      "when": "definir_canal('pizza')",
+      "then": "erreur « Canal inconnu : pizza »"
+    },
+    {
+      "id": "SCN-CAN-06",
+      "source": "canaux-de-vente.sql:123",
+      "given": "commande paid ou cancelled",
+      "when": "definir_canal",
+      "then": "erreur « Cette note est close. »"
+    },
+    {
+      "id": "SCN-TRF-01",
+      "source": "transfert-tables.sql:32 transferer_commande",
+      "given": "commande sur T4",
+      "when": "transferer_commande(table T9 du même restaurant)",
+      "then": "table_id = T9, journal `transfert` « déplacée de T4 vers T9 » ; aucune autre donnée ne change"
+    },
+    {
+      "id": "SCN-TRF-02",
+      "source": "transfert-tables.sql:32",
+      "given": "table de destination d'un autre restaurant",
+      "when": "transferer_commande",
+      "then": "erreur « Table de destination introuvable dans cet établissement. »"
+    },
+    {
+      "id": "SCN-TRF-03",
+      "source": "transfert-tables.sql:92 regrouper_commandes",
+      "given": "cible C (lignes 5000) et source S (lignes 3000, convives, remise de note 500, frais 3000)",
+      "when": "regrouper_commandes(C, [S])",
+      "then": "lignes et convives de S déplacés vers C ; S SUPPRIMÉE ; total de C = 8000 ; la remise de note et les frais de S sont PERDUS (la commande source disparaît avec ses colonnes) ; retourne le nombre de lignes déplacées"
+    },
+    {
+      "id": "SCN-TRF-04",
+      "source": "transfert-tables.sql:92",
+      "given": "source qui porte déjà un règlement (n'importe quel état)",
+      "when": "regrouper_commandes",
+      "then": "erreur « Une des commandes porte déjà un règlement : encaissez-la séparément plutôt que de la regrouper. » ; opération annulée entièrement"
+    },
+    {
+      "id": "SCN-TRF-05",
+      "source": "transfert-tables.sql:92",
+      "given": "p_sources contient la cible elle-même",
+      "when": "regrouper_commandes",
+      "then": "ignorée sans erreur, sans effet"
+    },
+    {
+      "id": "SCN-TRF-06",
+      "source": "transfert-tables.sql:92",
+      "given": "une source paid ou cancelled, ou d'un autre restaurant",
+      "when": "regrouper_commandes",
+      "then": "erreur « Une des commandes à regrouper est introuvable ou déjà close. » ; tout ou rien (une seule transaction, y compris les sources déjà fusionnées avant l'erreur)"
+    },
+    {
+      "id": "SCN-PIN-01",
+      "source": "caisse-pin.sql:38 definir_pin_serveur",
+      "given": "owner connecté",
+      "when": "definir_pin_serveur(serveur, '123')",
+      "then": "erreur « Le code doit contenir exactement quatre chiffres. » (idem '12a4', '12345')"
+    },
+    {
+      "id": "SCN-PIN-02",
+      "source": "caisse-pin.sql:38",
+      "given": "le PIN 4821 est déjà celui d'un autre serveur ACTIF du même restaurant",
+      "when": "definir_pin_serveur(autre, '4821')",
+      "then": "erreur « Ce code est déjà utilisé par un autre membre de l'équipe. » ; le même PIN dans un AUTRE restaurant est permis"
+    },
+    {
+      "id": "SCN-PIN-03",
+      "source": "caisse-pin.sql:38",
+      "given": "le serveur qui possède déjà 4821 le redéfinit à 4821",
+      "when": "definir_pin_serveur",
+      "then": "accepté (l'exclusion porte sur les AUTRES serveurs)"
+    },
+    {
+      "id": "SCN-PIN-04",
+      "source": "caisse-pin.sql:93 identifier_par_pin",
+      "given": "PIN inconnu, mal formé, ou appelant non owner/admin",
+      "when": "identifier_par_pin",
+      "then": "AUCUNE ligne, aucune erreur (le motif de l'échec n'est pas révélé)"
+    },
+    {
+      "id": "SCN-PIN-05",
+      "source": "caisse-pin.sql:93",
+      "divergence": true,
+      "given": "10 000 PIN possibles",
+      "when": "essais répétés d'identifier_par_pin",
+      "then": "AUCUNE limite de tentatives ni verrouillage : le PIN est devinable par énumération. La caisse locale doit en imposer une (voir INVENTAIRE, trouvaille 13)."
+    },
+    {
+      "id": "SCN-PIN-06",
+      "source": "caisse-pin.sql:135 caisse_operations",
+      "given": "une session de caisse ouverte",
+      "when": "n'importe quel geste journalisé (_journaliser)",
+      "then": "une ligne dans caisse_operations rattachée à la session ouverte (null s'il n'y en a pas), nom_affiche = nom passé ou « Compte du restaurant » si aucun PIN"
+    },
+    {
+      "id": "SCN-STA-01",
+      "source": "cuisine-ajouts-apres-service.sql:34 station_orders",
+      "given": "ligne « Margherita » qty 3 sur une commande confirmed",
+      "when": "station_orders(code)",
+      "then": "TROIS lignes d'affichage, unite = 1, 2, 3, unites_total = 3 ; une quantité 0 ou null donne UNE ligne"
+    },
+    {
+      "id": "SCN-STA-02",
+      "source": "cuisine-ajouts-apres-service.sql:34",
+      "given": "poste avec category_ids = []",
+      "when": "station_orders",
+      "then": "tout le menu ; avec une liste : seulement les produits de ces catégories"
+    },
+    {
+      "id": "SCN-STA-03",
+      "source": "cuisine-ajouts-apres-service.sql:34",
+      "given": "commandes selection, pending_confirmation, confirmed, preparing, served, paid",
+      "when": "station_orders(code, faites = false)",
+      "then": "confirmed et preparing : les assiettes non rayées ; served : SEULEMENT les articles dont created_at > served_at ; selection, pending_confirmation, paid, cancelled : rien"
+    },
+    {
+      "id": "SCN-STA-04",
+      "source": "cuisine-ajouts-apres-service.sql:34",
+      "given": "ligne rejetée (item_status = rejected)",
+      "when": "station_orders",
+      "then": "jamais envoyée en production"
+    },
+    {
+      "id": "SCN-STA-05",
+      "source": "cuisine-ajouts-apres-service.sql:34",
+      "divergence": true,
+      "given": "assiette rayée à 00:30 heure de Tunis",
+      "when": "station_orders(code, faites = true)",
+      "then": "l'historique « aujourd'hui » commence à date_trunc('day', now()) dans le fuseau de la SESSION SQL (UTC) soit 01:00 à Tunis : une assiette rayée entre 00:00 et 01:00 n'y figure pas. Le fuseau du restaurant (restaurants.fuseau) n'est pas utilisé ici."
+    },
+    {
+      "id": "SCN-STA-06",
+      "source": "stations-articles-faits.sql:224 station_article_fait",
+      "given": "ligne qty 2",
+      "when": "station_article_fait(code, ligne, unite = 3)",
+      "then": "retourne false, rien n'est écrit (unité hors de 1..qty) ; code inconnu → false aussi"
+    },
+    {
+      "id": "SCN-STA-07",
+      "source": "stations-articles-faits.sql:224",
+      "given": "assiette déjà rayée",
+      "when": "station_article_fait de nouveau",
+      "then": "retourne true, aucun doublon (on conflict do nothing)"
+    },
+    {
+      "id": "SCN-STA-08",
+      "source": "stations-articles-faits.sql:309 station_production_terminee",
+      "given": "commande confirmed avec deux lignes (qty 1 et qty 2) couvertes par un poste actif",
+      "when": "la dernière assiette est rayée",
+      "then": "la commande passe confirmed → preparing → served (« Prête ») automatiquement. Les lignes d'une catégorie couverte par AUCUN poste actif sont ignorées dans le calcul ; une commande sans aucune ligne couverte n'est jamais « terminée »."
+    },
+    {
+      "id": "SCN-STA-09",
+      "source": "stations-articles-faits.sql:309",
+      "divergence": true,
+      "given": "deux postes actifs couvrant la même catégorie (ou tout le menu)",
+      "when": "un seul poste raye ses assiettes",
+      "then": "l'assiette compte comme faite pour LA COMMANDE dès qu'un poste l'a rayée (le décompte est par ligne, pas par poste) : le second poste n'est pas attendu"
+    },
+    {
+      "id": "SCN-STA-10",
+      "source": "stations-articles-faits.sql:355 station_commande_prete",
+      "given": "commande `served`, `paid` ou inconnue",
+      "when": "station_commande_prete",
+      "then": "retourne false, aucun changement ; `confirmed` passe par `preparing` puis `served`, retourne true"
+    },
+    {
+      "id": "SCN-RUP-01",
+      "source": "rupture-de-stock.sql:48 marquer_rupture",
+      "given": "produit publié",
+      "when": "marquer_rupture(true, serveur)",
+      "then": "is_available = false, rupture_le = maintenant, rupture_par = serveur ; journal `rupture` « Nom : en rupture »"
+    },
+    {
+      "id": "SCN-RUP-02",
+      "source": "rupture-de-stock.sql:48",
+      "given": "produit en rupture",
+      "when": "marquer_rupture(false)",
+      "then": "is_available = true, rupture_le et rupture_par remis à null"
+    },
+    {
+      "id": "SCN-RUP-03",
+      "source": "rupture-de-stock.sql:124 lever_toutes_ruptures",
+      "given": "produit A en rupture (rupture_le posé), produit B retiré à la main du back-office (is_available = false, rupture_le null)",
+      "when": "lever_toutes_ruptures",
+      "then": "seul A est remis à la carte, B reste indisponible ; retourne 1"
+    },
+    {
+      "id": "SCN-CLOUD-01",
+      "source": "schema.sql:287 enforce_order_transition",
+      "given": "cycle selection → pending_confirmation → confirmed → preparing → served → paid (+ cancelled depuis tout état non terminal, `served` compris depuis order-cancellation.sql)",
+      "when": "toute transition autre",
+      "then": "erreur « Transition de statut invalide : X -> Y » ; `served` mène à `paid` OU `cancelled` (version de order-cancellation.sql ; celle de schema.sql n'autorisait que `paid`) ; paid et cancelled sont terminaux"
+    },
+    {
+      "id": "SCN-CLOUD-02",
+      "source": "schema.sql:300",
+      "divergence": true,
+      "given": "une commande rejouée depuis la caisse avec ses horodatages d'origine",
+      "when": "transition confirmed → preparing, etc.",
+      "then": "le trigger ÉCRASE confirmed_at / preparing_at / served_at / paid_at par now() (new.xxx_at := now()) : les horodatages locaux sont perdus. caisse_push devra les rétablir (trigger adapté ou colonne de rejeu)."
+    },
+    {
+      "id": "SCN-CLOUD-03",
+      "source": "schema.sql:392 distribute_loyalty_points",
+      "divergence": true,
+      "given": "commande payée avec remise de 50 % : lignes 10000, total_amount 5000, convive connecté",
+      "when": "passage à `paid`",
+      "then": "points client = round(10,000 DT × 0,04 × 100) = 40 points (calculés sur le BRUT unit_price × qty, remises et offerts ignorés) ; points serveur = round(5,000 DT × 0,02 × 100) = 10 points (sur le total remisé, soit 2 % de 5 DT). Le client reçoit donc 4 % du prix plein, le serveur 2 % du prix payé. (Ici les montants sont en DT, pas en millimes : c'est ainsi que le SQL les manipule.) Les deux bases diffèrent. Taux 4 % / 2 % / 2 % écrits en dur, alors que CLAUDE.md les dit « configurables »."
+    }
+  ]
+}

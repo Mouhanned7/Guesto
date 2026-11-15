@@ -1,0 +1,236 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'modeles.dart';
+
+/// Client de la caisse. Toutes les méthodes lèvent [ErreurLan] avec un message
+/// en français affichable tel quel.
+class ClientLan {
+  ClientLan({required this.hote, this.port = 8787, this.jeton, this.session});
+
+  final String hote;
+  final int port;
+
+  /// Jeton de l'appareil (obtenu à l'appairage).
+  String? jeton;
+
+  /// Session de la personne connectée par PIN.
+  String? session;
+
+  final HttpClient _http = HttpClient()
+    ..connectionTimeout = const Duration(seconds: 4);
+
+  Uri _uri(String chemin) =>
+      Uri(scheme: 'http', host: hote, port: port, path: chemin);
+
+  Future<Map<String, Object?>> _appel(String methode, String chemin,
+      [Map<String, Object?>? corps]) async {
+    try {
+      final req = await _http.openUrl(methode, _uri(chemin));
+      req.headers.contentType = ContentType.json;
+      if (jeton != null) req.headers.set('Authorization', 'Bearer $jeton');
+      if (session != null) req.headers.set('X-Session', session!);
+      if (corps != null) req.add(utf8.encode(jsonEncode(corps)));
+      final rep = await req.close().timeout(const Duration(seconds: 12));
+      final texte = await rep.transform(utf8.decoder).join();
+      final Map<String, Object?> json = texte.isEmpty
+          ? const {}
+          : (jsonDecode(texte) as Map<String, Object?>);
+      if (rep.statusCode >= 400) {
+        throw ErreurLan(
+          '${json['erreur'] ?? 'Erreur ${rep.statusCode}'}',
+          statut: rep.statusCode,
+          droit: json['code'] == 'droit',
+        );
+      }
+      return json;
+    } on SocketException catch (e) {
+      throw ErreurLan('Caisse injoignable ($hote:$port) : ${e.message}');
+    } on TimeoutException {
+      throw ErreurLan('Caisse injoignable ($hote:$port) : délai dépassé');
+    } on HttpException catch (e) {
+      throw ErreurLan('Erreur réseau : ${e.message}');
+    }
+  }
+
+  void fermer() => _http.close(force: true);
+
+  // ── Connexion ─────────────────────────────────────────────────────────────
+
+  /// Nom du restaurant, sans authentification.
+  Future<String> sante() async =>
+      '${(await _appel('GET', '/sante'))['restaurant']}';
+
+  /// Appairage : le code à 6 chiffres affiché sur la caisse donne un jeton.
+  /// [genre] : `serveur` ou `cuisine` ; [stationId] pour un écran de poste.
+  Future<String> appairer(
+      {required String code,
+      required String nom,
+      String genre = 'serveur',
+      String? stationId}) async {
+    final r = await _appel('POST', '/appairage',
+        {'code': code, 'nom': nom, 'genre': genre, 'stationId': stationId});
+    jeton = '${r['jeton']}';
+    return jeton!;
+  }
+
+  /// Connexion par PIN. Une même personne a une session par appareil.
+  Future<LanActeur> connexionPin(String pin) async {
+    final r = await _appel('POST', '/pin', {'pin': pin});
+    session = '${r['session']}';
+    return LanActeur.depuis(r['acteur']! as Map<String, Object?>);
+  }
+
+  Future<void> deconnexion() async {
+    if (session == null) return;
+    try {
+      await _appel('POST', '/deconnexion');
+    } finally {
+      session = null;
+    }
+  }
+
+  // ── Salle ─────────────────────────────────────────────────────────────────
+
+  Future<LanCarte> carte() async =>
+      LanCarte.depuis(await _appel('GET', '/carte'));
+
+  Future<List<LanTable>> salle() async => [
+        for (final t
+            in ((await _appel('GET', '/salle'))['tables']! as List<Object?>)
+                .cast<Map<String, Object?>>())
+          LanTable.depuis(t),
+      ];
+
+  Future<LanCommande> commande(String id) async =>
+      LanCommande.depuis(await _appel('GET', '/commandes/$id'));
+
+  /// Ouvre une commande sur la table (ou renvoie celle qui est déjà ouverte).
+  Future<LanCommande> ouvrirCommande(String tableId,
+          {int couverts = 1}) async =>
+      LanCommande.depuis(await _appel(
+          'POST', '/commandes', {'tableId': tableId, 'couverts': couverts}));
+
+  Future<LanCommande> ajouterArticle(
+    String commandeId,
+    String produitId, {
+    int quantite = 1,
+    String? note,
+    String? variante,
+    Map<String, int> supplements = const {},
+  }) async =>
+      LanCommande.depuis(await _appel('POST', '/commandes/$commandeId/lignes', {
+        'produitId': produitId,
+        'quantite': quantite,
+        'note': note,
+        'variante': variante,
+        'supplements': supplements,
+      }));
+
+  Future<LanCommande> changerQuantite(String ligneId, int quantite,
+          {String? autorisationPin}) async =>
+      LanCommande.depuis(await _appel('PUT', '/lignes/$ligneId/quantite',
+          {'quantite': quantite, 'autorisationPin': autorisationPin}));
+
+  Future<LanCommande> annulerLigne(String ligneId, String motif,
+          {String? autorisationPin}) async =>
+      LanCommande.depuis(await _appel('POST', '/lignes/$ligneId/annuler',
+          {'motif': motif, 'autorisationPin': autorisationPin}));
+
+  Future<LanCommande> envoyerEnCuisine(String commandeId) async =>
+      LanCommande.depuis(
+          await _appel('POST', '/commandes/$commandeId/envoyer'));
+
+  /// Fait avancer la commande (`preparing`, `served`…). La caisse enchaîne les
+  /// étapes que le parcours du restaurant a retirées.
+  Future<LanCommande> avancer(String commandeId, String vers) async =>
+      LanCommande.depuis(
+          await _appel('POST', '/commandes/$commandeId/etape', {'vers': vers}));
+
+  Future<LanCommande> transferer(String commandeId, String tableId) async =>
+      LanCommande.depuis(await _appel(
+          'POST', '/commandes/$commandeId/transferer', {'tableId': tableId}));
+
+  /// Imprime l'addition à la caisse.
+  Future<void> demanderAddition(String commandeId) async =>
+      _appel('POST', '/commandes/$commandeId/addition');
+
+  /// Prévient la caisse que la table veut payer (son + notification).
+  Future<void> demanderEncaissement(String commandeId) async =>
+      _appel('POST', '/commandes/$commandeId/demande-encaissement');
+
+  // ── Écran de poste (cuisine, bar) ─────────────────────────────────────────
+
+  Future<List<LanPoste>> postes() async => [
+        for (final p
+            in ((await _appel('GET', '/postes'))['postes']! as List<Object?>)
+                .cast<Map<String, Object?>>())
+          LanPoste.depuis(p),
+      ];
+
+  /// Ce qu'un poste doit préparer : lignes envoyées et pas encore prêtes.
+  Future<List<LanBon>> bons(String stationId) async => [
+        for (final b
+            in ((await _appel('GET', '/postes/$stationId/bons'))['bons']!
+                    as List<Object?>)
+                .cast<Map<String, Object?>>())
+          LanBon.depuis(b),
+      ];
+
+  /// Marque [unites] assiettes d'une ligne comme PRÊTES. Quand tout est prêt, la
+  /// commande passe « Prête » et les serveurs sont prévenus.
+  Future<void> marquerPret(String ligneId, {int unites = 1}) async =>
+      _appel('POST', '/lignes/$ligneId/pret', {'unites': unites});
+
+  // ── Événements ────────────────────────────────────────────────────────────
+
+  /// Flux d'événements de la caisse (WebSocket). Le flux se ferme si la connexion
+  /// tombe : l'appelant se reconnecte. S'arrête proprement quand on cesse de
+  /// l'écouter (la fermeture ne bloque pas).
+  Stream<LanEvenement> evenements() {
+    WebSocket? ws;
+    late StreamController<LanEvenement> c;
+    c = StreamController<LanEvenement>(
+      onListen: () async {
+        try {
+          ws = await WebSocket.connect('ws://$hote:$port/ws',
+              headers: {if (jeton != null) 'Authorization': 'Bearer $jeton'});
+          ws!.listen(
+            (m) {
+              if (m is String && !c.isClosed) {
+                c.add(
+                    LanEvenement.depuis(jsonDecode(m) as Map<String, Object?>));
+              }
+            },
+            onError: (Object e) {
+              if (!c.isClosed) {
+                c.addError(ErreurLan('Connexion à la caisse perdue : $e'));
+              }
+            },
+            onDone: () {
+              if (!c.isClosed) c.close();
+            },
+          );
+        } catch (e) {
+          if (!c.isClosed) {
+            c.addError(ErreurLan('Connexion aux événements impossible : $e'));
+            await c.close();
+          }
+        }
+      },
+      // On ne FAIT PAS attendre l'appelant : la poignée de main de fermeture
+      // d'une WebSocket peut traîner, et l'écran n'a pas à la subir.
+      onCancel: () {
+        final w = ws;
+        if (w != null) {
+          unawaited(w
+              .close()
+              .timeout(const Duration(seconds: 2), onTimeout: () {})
+              .catchError((Object _) {}));
+        }
+      },
+    );
+    return c.stream;
+  }
+}

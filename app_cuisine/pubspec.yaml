@@ -57,6 +57,11 @@ dependencies:
   # tablette — une salle qui parle trois langues ne s'apprend pas en un service.
   audioplayers: ^6.1.0
 
+  # MODE RÉSEAU LOCAL : l'écran lit les bons directement sur la caisse du
+  # restaurant, sans Internet.
+  guesto_lan:
+    path: ../packages/guesto_lan
+
 dev_dependencies:
   flutter_test:
     sdk: flutter

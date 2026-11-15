@@ -1,0 +1,9 @@
+targets:
+  $default:
+    builders:
+      drift_dev:
+        options:
+          # Dates en texte ISO 8601 : millisecondes conservées (le défaut, des
+          # secondes Unix, les perdrait — et les fenêtres du rapport Z se
+          # jouent à la borne près).
+          store_date_time_values_as_text: true

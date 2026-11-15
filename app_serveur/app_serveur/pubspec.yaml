@@ -78,6 +78,12 @@ dependencies:
   # 4G). L'ecran franchit le fosse sans reseau commun.
   mobile_scanner: ^5.2.3
 
+  # MODE « SALLE HORS LIGNE » : le protocole du réseau local de la caisse (le
+  # téléphone parle à la caisse sans Internet) et le stockage de l'appairage.
+  guesto_lan:
+    path: ../../packages/guesto_lan
+  shared_preferences: ^2.3.0
+
 dev_dependencies:
   flutter_test:
     sdk: flutter

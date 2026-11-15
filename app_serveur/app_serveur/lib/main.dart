@@ -19,6 +19,7 @@ import 'screens/orders/server_menu_screen.dart';
 import 'screens/orders/history_screen.dart';
 import 'screens/profile/profile_screen.dart';
 import 'screens/profile/limited_profile_screen.dart';
+import 'lan/ecran_lan.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -56,6 +57,9 @@ class GuestoServeurApp extends StatelessWidget {
       initialRoute: '/',
       routes: {
         '/': (_) => const SplashScreen(),
+        // Mode « salle hors ligne » : le téléphone parle à la caisse en réseau
+        // local, sans Internet ni compte Supabase.
+        '/lan': (_) => const EcranLan(),
         '/login': (_) => const LoginScreen(),
         '/signup': (_) => const SignupScreen(),
         '/verify': (_) => const IdCaptureScreen(),

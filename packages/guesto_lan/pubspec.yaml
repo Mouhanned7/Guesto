@@ -1,0 +1,14 @@
+name: guesto_lan
+description: >-
+  Protocole du réseau local de la caisse Guesto : objets échangés, client HTTP /
+  WebSocket et découverte de la caisse sur le Wi-Fi. Partagé par l'App Serveur,
+  l'App Cuisine et les tests de la caisse. Dart pur.
+publish_to: none
+version: 0.1.0
+
+environment:
+  sdk: ">=3.4.0 <4.0.0"
+
+dev_dependencies:
+  lints: ^6.0.0
+  test: ^1.25.0

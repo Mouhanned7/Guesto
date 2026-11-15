@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'lan/ecran_cuisine_lan.dart';
 import 'package:flutter/services.dart';
 
 import 'ecran_commandes.dart';
@@ -180,6 +181,20 @@ class _EcranAppairageState extends State<EcranAppairage> {
                               ),
                       ),
                     ),
+                  ),
+                ),
+                const SizedBox(height: 18),
+                // Plus d'Internet ? L'écran lit les bons directement sur la
+                // caisse, sur le Wi-Fi du restaurant.
+                TextButton.icon(
+                  key: const Key('mode-reseau-local'),
+                  onPressed: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(builder: (_) => const EcranCuisineLan()),
+                  ),
+                  icon: const Icon(Icons.wifi_tethering, color: Cuisine.texteAttenue),
+                  label: const Text(
+                    'Mode réseau local (sans Internet)',
+                    style: TextStyle(color: Cuisine.texteAttenue),
                   ),
                 ),
               ],
