@@ -38,11 +38,15 @@ class _EtatEcranVente extends State<EcranVente> {
       builder: (context, snap) {
         final commande = snap.data;
         if (commande == null) {
-          return const Scaffold(body: Center(child: CircularProgressIndicator()));
+          return const Scaffold(
+            body: Center(child: CircularProgressIndicator()),
+          );
         }
         return Scaffold(
           appBar: AppBar(
-            title: Text('${widget.table.label} · ticket n° ${numeroAffiche(commande)}'),
+            title: Text(
+              '${widget.table.label} · ticket n° ${numeroAffiche(commande)}',
+            ),
             actions: [
               Center(
                 child: Padding(
@@ -65,14 +69,25 @@ class _EtatEcranVente extends State<EcranVente> {
               Expanded(
                 child: Column(
                   children: [
-                    _Categories(choisie: _categorie, onChoix: (c) => setState(() => _categorie = c)),
-                    Expanded(child: _GrilleProduits(commande: commande, categorie: _categorie)),
+                    _Categories(
+                      choisie: _categorie,
+                      onChoix: (c) => setState(() => _categorie = c),
+                    ),
+                    Expanded(
+                      child: _GrilleProduits(
+                        commande: commande,
+                        categorie: _categorie,
+                      ),
+                    ),
                   ],
                 ),
               ),
             ],
           ),
-          bottomNavigationBar: _BarreActions(commande: commande, table: widget.table),
+          bottomNavigationBar: _BarreActions(
+            commande: commande,
+            table: widget.table,
+          ),
         );
       },
     );
@@ -144,22 +159,40 @@ class _GrilleProduits extends StatelessWidget {
               Positioned.fill(
                 child: FilledButton.tonal(
                   key: Key('produit-${p.id}'),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: CaisseTokens.surfaceHaute,
+                    foregroundColor: Colors.white,
+                    disabledBackgroundColor: CaisseTokens.surface,
+                    side: const BorderSide(color: CaisseTokens.contour),
+                  ),
                   // UN appui = UNE unité ajoutée (plan §9.3), sans options.
                   onPressed: close
                       ? null
                       : () => tenter(context, () async {
-                            await s.commandes.ajouterArticle(
-                              commandeId: commande.id,
-                              produitId: p.id,
-                              acteur: s.acteur.value,
-                            );
-                          }),
+                          await s.commandes.ajouterArticle(
+                            commandeId: commande.id,
+                            produitId: p.id,
+                            acteur: s.acteur.value,
+                          );
+                        }),
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      Text(p.nom, textAlign: TextAlign.center, maxLines: 2, overflow: TextOverflow.ellipsis),
+                      Text(
+                        p.nom,
+                        textAlign: TextAlign.center,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontWeight: FontWeight.w700),
+                      ),
                       const SizedBox(height: 4),
-                      Text(dt(s.catalogue.prixPour(p, maintenant)), style: Theme.of(context).textTheme.labelLarge),
+                      Text(
+                        dt(s.catalogue.prixPour(p, maintenant)),
+                        style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                          color: CaisseTokens.accent,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
                     ],
                   ),
                 ),
@@ -218,11 +251,14 @@ class _Ticket extends StatelessWidget {
                 for (final l in snap.data ?? const <LigneCommandeLocale>[])
                   if (!l.rejetee) l,
               ];
-              if (lignes.isEmpty) return const Center(child: Text('Ticket vide'));
+              if (lignes.isEmpty) {
+                return const Center(child: Text('Ticket vide'));
+              }
               return ListView.separated(
                 itemCount: lignes.length,
                 separatorBuilder: (_, _) => const Divider(height: 1),
-                itemBuilder: (_, i) => _LigneTicket(ligne: lignes[i], fige: close),
+                itemBuilder: (_, i) =>
+                    _LigneTicket(ligne: lignes[i], fige: close),
               );
             },
           ),
@@ -237,13 +273,19 @@ class _Ticket extends StatelessWidget {
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     const Text('Remise'),
-                    Text('- ${dt(commande.remiseMontant)}', key: const Key('remise-note')),
+                    Text(
+                      '- ${dt(commande.remiseMontant)}',
+                      key: const Key('remise-note'),
+                    ),
                   ],
                 ),
               if (commande.fraisLivraison > 0)
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [const Text('Livraison'), Text(dt(commande.fraisLivraison))],
+                  children: [
+                    const Text('Livraison'),
+                    Text(dt(commande.fraisLivraison)),
+                  ],
                 ),
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -256,7 +298,11 @@ class _Ticket extends StatelessWidget {
                       child: Text(
                         dt(commande.total),
                         key: const Key('total'),
-                        style: const TextStyle(fontSize: CaisseTokens.totalGeant, fontWeight: FontWeight.bold),
+                        style: const TextStyle(
+                          fontSize: CaisseTokens.totalGeant,
+                          fontWeight: FontWeight.w800,
+                          color: CaisseTokens.accent,
+                        ),
                       ),
                     ),
                   ),
@@ -292,7 +338,12 @@ class _LigneTicket extends StatelessWidget {
         case 'offrir':
           await tenterAvecAutorisation(
             context,
-            (aut) => s.commandes.offrirLigne(ligne.id, offert: !ligne.offert, acteur: acteur, autorisePar: aut),
+            (aut) => s.commandes.offrirLigne(
+              ligne.id,
+              offert: !ligne.offert,
+              acteur: acteur,
+              autorisePar: aut,
+            ),
           );
         case 'remise':
           final v = await demanderTexte(
@@ -305,15 +356,29 @@ class _LigneTicket extends StatelessWidget {
           if (pct != null && context.mounted) {
             await tenterAvecAutorisation(
               context,
-              (aut) => s.commandes.remiseLigne(ligne.id, pourcentCentiemes: pct, acteur: acteur, autorisePar: aut),
+              (aut) => s.commandes.remiseLigne(
+                ligne.id,
+                pourcentCentiemes: pct,
+                acteur: acteur,
+                autorisePar: aut,
+              ),
             );
           }
         case 'annuler':
-          final m = await demanderTexte(context, titre: 'Annuler « ${ligne.nom} »', indication: 'Motif (obligatoire)');
+          final m = await demanderTexte(
+            context,
+            titre: 'Annuler « ${ligne.nom} »',
+            indication: 'Motif (obligatoire)',
+          );
           if (m != null && context.mounted) {
             await tenterAvecAutorisation(
               context,
-              (aut) => s.commandes.annulerLigne(ligne.id, m, acteur: acteur, autorisePar: aut),
+              (aut) => s.commandes.annulerLigne(
+                ligne.id,
+                m,
+                acteur: acteur,
+                autorisePar: aut,
+              ),
             );
           }
         case 'convive':
@@ -326,7 +391,11 @@ class _LigneTicket extends StatelessWidget {
           if (nom != null && context.mounted) {
             await tenterAvecAutorisation(
               context,
-              (aut) => s.commandes.assignerConvive(ligne.id, nom, acteur: aut ?? acteur),
+              (aut) => s.commandes.assignerConvive(
+                ligne.id,
+                nom,
+                acteur: aut ?? acteur,
+              ),
             );
           }
       }
@@ -340,11 +409,14 @@ class _LigneTicket extends StatelessWidget {
     ].join(' · ');
 
     Widget bouton(Key k, IconData icone, VoidCallback? f) => IconButton(
-          key: k,
-          icon: Icon(icone),
-          constraints: const BoxConstraints.tightFor(width: CaisseTokens.toucheMin, height: CaisseTokens.toucheMin),
-          onPressed: f,
-        );
+      key: k,
+      icon: Icon(icone),
+      constraints: const BoxConstraints.tightFor(
+        width: CaisseTokens.toucheMin,
+        height: CaisseTokens.toucheMin,
+      ),
+      onPressed: f,
+    );
 
     return Padding(
       key: Key('ligne-${ligne.id}'),
@@ -357,7 +429,12 @@ class _LigneTicket extends StatelessWidget {
               children: [
                 Text(ligne.nom, maxLines: 2, overflow: TextOverflow.ellipsis),
                 if (detail.isNotEmpty)
-                  Text(detail, style: Theme.of(context).textTheme.bodySmall, maxLines: 1, overflow: TextOverflow.ellipsis),
+                  Text(
+                    detail,
+                    style: Theme.of(context).textTheme.bodySmall,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
               ],
             ),
           ),
@@ -367,15 +444,36 @@ class _LigneTicket extends StatelessWidget {
             fige || ligne.quantite <= 1
                 ? null
                 : () => tenterAvecAutorisation(
-                      context,
-                      (aut) => s.commandes.changerQuantite(ligne.id, ligne.quantite - 1, acteur: acteur, autorisePar: aut),
+                    context,
+                    (aut) => s.commandes.changerQuantite(
+                      ligne.id,
+                      ligne.quantite - 1,
+                      acteur: acteur,
+                      autorisePar: aut,
                     ),
+                  ),
           ),
-          SizedBox(width: 28, child: Text('${ligne.quantite}', key: Key('qte-${ligne.id}'), textAlign: TextAlign.center)),
+          SizedBox(
+            width: 28,
+            child: Text(
+              '${ligne.quantite}',
+              key: Key('qte-${ligne.id}'),
+              textAlign: TextAlign.center,
+            ),
+          ),
           bouton(
             Key('plus-${ligne.id}'),
             Icons.add_circle_outline,
-            fige ? null : () => tenter(context, () => s.commandes.changerQuantite(ligne.id, ligne.quantite + 1, acteur: acteur)),
+            fige
+                ? null
+                : () => tenter(
+                    context,
+                    () => s.commandes.changerQuantite(
+                      ligne.id,
+                      ligne.quantite + 1,
+                      acteur: acteur,
+                    ),
+                  ),
           ),
           SizedBox(width: 88, child: Text(dt(net), textAlign: TextAlign.end)),
           if (!fige)
@@ -383,10 +481,19 @@ class _LigneTicket extends StatelessWidget {
               key: Key('menu-${ligne.id}'),
               onSelected: menu,
               itemBuilder: (_) => [
-                PopupMenuItem(value: 'offrir', child: Text(ligne.offert ? 'Annuler « offert »' : 'Offrir')),
-                const PopupMenuItem(value: 'remise', child: Text('Remise en %')),
+                PopupMenuItem(
+                  value: 'offrir',
+                  child: Text(ligne.offert ? 'Annuler « offert »' : 'Offrir'),
+                ),
+                const PopupMenuItem(
+                  value: 'remise',
+                  child: Text('Remise en %'),
+                ),
                 const PopupMenuItem(value: 'convive', child: Text('Convive…')),
-                const PopupMenuItem(value: 'annuler', child: Text('Annuler la ligne')),
+                const PopupMenuItem(
+                  value: 'annuler',
+                  child: Text('Annuler la ligne'),
+                ),
               ],
             )
           else
@@ -417,9 +524,9 @@ class _BarreActions extends StatelessWidget {
     final close = statut.estClose;
 
     Widget bt(Key k, String texte, VoidCallback? f) => Padding(
-          padding: const EdgeInsets.only(right: CaisseTokens.espace),
-          child: OutlinedButton(key: k, onPressed: f, child: Text(texte)),
-        );
+      padding: const EdgeInsets.only(right: CaisseTokens.espace),
+      child: OutlinedButton(key: k, onPressed: f, child: Text(texte)),
+    );
 
     return SafeArea(
       child: Padding(
@@ -435,7 +542,10 @@ class _BarreActions extends StatelessWidget {
                       bt(
                         const Key('etape-suivante'),
                         etape.libelle,
-                        () => tenter(context, () => s.commandes.avancer(commande.id, etape.vers)),
+                        () => tenter(
+                          context,
+                          () => s.commandes.avancer(commande.id, etape.vers),
+                        ),
                       ),
                     StreamBuilder<int>(
                       stream: s.tickets.suivreAEnvoyer(commande.id),
@@ -449,7 +559,10 @@ class _BarreActions extends StatelessWidget {
                               : () async {
                                   EnvoiCuisine? e;
                                   final ok = await tenter(context, () async {
-                                    e = await s.tickets.envoyerEnCuisine(commande.id, acteur: s.acteur.value);
+                                    e = await s.tickets.envoyerEnCuisine(
+                                      commande.id,
+                                      acteur: s.acteur.value,
+                                    );
                                   });
                                   if (ok && context.mounted && e != null) {
                                     message(
@@ -465,15 +578,36 @@ class _BarreActions extends StatelessWidget {
                     bt(const Key('addition'), 'Addition', () async {
                       String? t;
                       final ok = await tenter(context, () async {
-                        t = await s.tickets.imprimerAddition(commande.id, acteur: s.acteur.value);
+                        t = await s.tickets.imprimerAddition(
+                          commande.id,
+                          acteur: s.acteur.value,
+                        );
                       });
                       if (ok && context.mounted && t != null) {
-                        await afficherApercu(context, titre: 'Addition imprimée', texte: t!);
+                        await afficherApercu(
+                          context,
+                          titre: 'Addition imprimée',
+                          texte: t!,
+                        );
                       }
                     }),
-                    bt(const Key('partager'), 'Partager', close ? null : () => ouvrirPartage(context, commande)),
-                    bt(const Key('deplacer'), 'Déplacer', close ? null : () => ouvrirTransfert(context, commande)),
-                    bt(const Key('regrouper'), 'Regrouper', close ? null : () => ouvrirRegroupement(context, commande)),
+                    bt(
+                      const Key('partager'),
+                      'Partager',
+                      close ? null : () => ouvrirPartage(context, commande),
+                    ),
+                    bt(
+                      const Key('deplacer'),
+                      'Déplacer',
+                      close ? null : () => ouvrirTransfert(context, commande),
+                    ),
+                    bt(
+                      const Key('regrouper'),
+                      'Regrouper',
+                      close
+                          ? null
+                          : () => ouvrirRegroupement(context, commande),
+                    ),
                     bt(
                       const Key('remise-commande'),
                       'Remise',
@@ -484,9 +618,13 @@ class _BarreActions extends StatelessWidget {
                                 context,
                                 titre: 'Remise sur la note (%)',
                                 indication: 'Pourcentage',
-                                clavier: const TextInputType.numberWithOptions(decimal: true),
+                                clavier: const TextInputType.numberWithOptions(
+                                  decimal: true,
+                                ),
                               );
-                              final pct = v == null ? null : lirePourcentCentiemes(v);
+                              final pct = v == null
+                                  ? null
+                                  : lirePourcentCentiemes(v);
                               if (pct != null && context.mounted) {
                                 await tenterAvecAutorisation(
                                   context,
@@ -513,10 +651,14 @@ class _BarreActions extends StatelessWidget {
                 onPressed: close
                     ? null
                     : () async {
-                        final paye = await ouvrirEncaissement(context, commande);
+                        final paye = await ouvrirEncaissement(
+                          context,
+                          commande,
+                        );
                         if (paye && context.mounted) {
                           final c = await s.commandes.lire(commande.id);
-                          if (StatutCommande.depuisSql(c.statut).estClose && context.mounted) {
+                          if (StatutCommande.depuisSql(c.statut).estClose &&
+                              context.mounted) {
                             Navigator.of(context).pop();
                           }
                         }

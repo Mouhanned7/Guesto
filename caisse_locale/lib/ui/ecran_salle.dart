@@ -160,32 +160,48 @@ class _CarteTable extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final occupee = commande != null;
-    final scheme = Theme.of(context).colorScheme;
+    final t = Theme.of(context).textTheme;
+    final couleur = occupee ? CaisseTokens.accent : CaisseTokens.succes;
     return Material(
-      color: occupee ? scheme.primaryContainer : scheme.surfaceContainerHighest,
-      borderRadius: BorderRadius.circular(CaisseTokens.rayon),
+      color: occupee ? const Color(0xFF2E1F1B) : CaisseTokens.surface,
+      borderRadius: BorderRadius.circular(CaisseTokens.rayonCarte),
       child: InkWell(
         key: Key('table-${table.id}'),
-        borderRadius: BorderRadius.circular(CaisseTokens.rayon),
+        borderRadius: BorderRadius.circular(CaisseTokens.rayonCarte),
         onTap: onTap,
-        child: Padding(
+        child: Container(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(CaisseTokens.rayonCarte),
+            border: Border.all(
+              color: couleur.withValues(alpha: 0.7),
+              width: 1.5,
+            ),
+          ),
           padding: const EdgeInsets.all(CaisseTokens.espace),
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               Text(
                 table.label,
-                style: Theme.of(context).textTheme.headlineSmall,
+                style: t.headlineSmall?.copyWith(fontWeight: FontWeight.w800),
               ),
-              const SizedBox(height: 4),
+              const SizedBox(height: 6),
               if (occupee) ...[
                 Text(
                   dt(commande!.total),
-                  style: Theme.of(context).textTheme.titleMedium,
+                  style: t.titleLarge?.copyWith(
+                    color: CaisseTokens.accent,
+                    fontWeight: FontWeight.w800,
+                  ),
                 ),
-                Text('N° ${numeroAffiche(commande!)}'),
+                Text(
+                  'N° ${numeroAffiche(commande!)}',
+                  style: t.bodySmall?.copyWith(
+                    color: CaisseTokens.texteDiscret,
+                  ),
+                ),
               ] else
-                const Text('Libre'),
+                Text('Libre', style: t.titleSmall?.copyWith(color: couleur)),
             ],
           ),
         ),

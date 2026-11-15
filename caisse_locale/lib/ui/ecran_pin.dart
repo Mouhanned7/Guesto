@@ -61,9 +61,18 @@ class _EtatEcranPin extends State<EcranPin> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text('Guesto Caisse', style: t.headlineMedium),
+            Text(
+              'Guesto Caisse',
+              style: t.headlineMedium?.copyWith(
+                fontWeight: FontWeight.w800,
+                color: CaisseTokens.accent,
+              ),
+            ),
             const SizedBox(height: CaisseTokens.espace),
-            Text('Entrez votre code', style: t.titleMedium),
+            Text(
+              'Entrez votre code',
+              style: t.titleMedium?.copyWith(color: CaisseTokens.texteDiscret),
+            ),
             const SizedBox(height: CaisseTokens.espace * 2),
             Row(
               mainAxisSize: MainAxisSize.min,
@@ -75,6 +84,9 @@ class _EtatEcranPin extends State<EcranPin> {
                       i < _saisie.length ? Icons.circle : Icons.circle_outlined,
                       key: Key('point-$i'),
                       size: 28,
+                      color: i < _saisie.length
+                          ? CaisseTokens.accent
+                          : CaisseTokens.texteDiscret,
                     ),
                   ),
               ],
