@@ -164,7 +164,7 @@ class _EtatDialogueLiaison extends State<_DialogueLiaison> {
   }
 }
 
-/// Pastille d'état de la synchronisation, dans la barre de la salle.
+/// Pastille d'état de la synchronisation, au pied de la barre latérale.
 class PastilleSync extends StatelessWidget {
   const PastilleSync({super.key});
 
@@ -198,18 +198,24 @@ class PastilleSync extends StatelessWidget {
         return Tooltip(
           message: e.derniereErreur ?? texte,
           child: Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: CaisseTokens.espace,
-            ),
+            padding: const EdgeInsets.only(bottom: 10),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(icone, color: couleur, size: 20),
+                Icon(icone, color: couleur, size: 18),
                 const SizedBox(width: 6),
-                Text(
-                  texte,
-                  key: const Key('etat-sync'),
-                  style: TextStyle(color: couleur),
+                Flexible(
+                  child: Text(
+                    texte,
+                    key: const Key('etat-sync'),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: couleur,
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
                 ),
               ],
             ),

@@ -6,94 +6,45 @@ import '../data/services.dart';
 import '../theme/caisse_tokens.dart';
 import 'apercu.dart';
 import 'dialogue_liaison.dart';
-import 'ecran_appareils.dart';
-import 'ecran_gestion.dart';
-import 'ecran_historique.dart';
 import 'ecran_impression.dart';
-import 'ecran_pointage.dart';
-import 'ecran_rapports.dart';
-import 'ecran_stock.dart';
 import 'outils.dart';
 
-/// Actions de caisse : rapports, mouvements d'espèces, clôture, tiroir, file
-/// d'impression.
-class MenuCaisse extends StatelessWidget {
-  const MenuCaisse({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    final s = ServicesScope.of(context);
-    return PopupMenuButton<String>(
-      key: const Key('menu-caisse'),
-      icon: const Icon(Icons.point_of_sale),
-      tooltip: 'Caisse',
-      onSelected: (v) async {
-        final session = await s.session.sessionOuverte();
-        if (!context.mounted) return;
-        switch (v) {
-          case 'x':
-            if (session == null) return _aucuneSession(context);
-            await ouvrirRapport(context, session.id);
-          case 'mouvement':
-            if (session == null) return _aucuneSession(context);
-            await ouvrirMouvement(context);
-          case 'z':
-            if (session == null) return _aucuneSession(context);
-            await ouvrirCloture(context, session);
-          case 'tiroir':
-            await tenterAvecAutorisation(
-              context,
-              (aut) => s.impression.ouvrirTiroir(acteur: aut ?? s.acteur.value),
-            );
-          case 'stock':
-            await _ouvrir(context, const EcranStock());
-          case 'rapports':
-            await _ouvrir(context, const EcranRapports());
-          case 'historique':
-            await _ouvrir(context, const EcranHistorique());
-          case 'gestion':
-            await _ouvrir(context, const EcranGestion());
-          case 'appareils':
-            await _ouvrir(context, const EcranAppareils());
-          case 'pointage':
-            await _ouvrir(context, const EcranPointage());
-          case 'liaison':
-            await ouvrirLiaison(context);
-          case 'file':
-            await Navigator.of(context).push(
-              MaterialPageRoute<void>(
-                builder: (_) => const EcranFileImpression(),
-              ),
-            );
-        }
-      },
-      itemBuilder: (_) => const [
-        PopupMenuItem(value: 'x', child: Text('Rapport X')),
-        PopupMenuItem(value: 'mouvement', child: Text("Mouvement d'espèces")),
-        PopupMenuItem(value: 'z', child: Text('Clôturer la caisse (Z)')),
-        PopupMenuDivider(),
-        PopupMenuItem(value: 'historique', child: Text('Historique des tickets')),
-        PopupMenuItem(value: 'rapports', child: Text('Rapports')),
-        PopupMenuItem(value: 'stock', child: Text('Stock')),
-        PopupMenuItem(value: 'pointage', child: Text('Pointage')),
-        PopupMenuDivider(),
-        PopupMenuItem(value: 'tiroir', child: Text('Ouvrir le tiroir')),
-        PopupMenuItem(value: 'file', child: Text("File d'impression")),
-        PopupMenuItem(value: 'gestion', child: Text('Gestion (carte, tables, personnel…)')),
-        PopupMenuItem(value: 'appareils', child: Text('Appareils (réseau local)')),
-        PopupMenuItem(value: 'liaison', child: Text('Liaison au cloud')),
-      ],
-    );
+/// Les ACTIONS de caisse (fenêtres, et non pages) : rapport X, mouvement
+/// d'espèces, clôture Z, tiroir, file d'impression, liaison au cloud. La barre
+/// latérale les appelle par leur identifiant ; les PAGES (historique, stock,
+/// rapports…) s'ouvrent, elles, dans la zone de contenu.
+Future<void> actionCaisse(BuildContext context, String id) async {
+  final s = ServicesScope.of(context);
+  final session = await s.session.sessionOuverte();
+  if (!context.mounted) return;
+  switch (id) {
+    case 'x':
+      if (session == null) return _aucuneSession(context);
+      await ouvrirRapport(context, session.id);
+    case 'mouvement':
+      if (session == null) return _aucuneSession(context);
+      await ouvrirMouvement(context);
+    case 'z':
+      if (session == null) return _aucuneSession(context);
+      await ouvrirCloture(context, session);
+    case 'tiroir':
+      await tenterAvecAutorisation(
+        context,
+        (aut) => s.impression.ouvrirTiroir(acteur: aut ?? s.acteur.value),
+      );
+    case 'liaison':
+      await ouvrirLiaison(context);
+    case 'file':
+      await Navigator.of(context).push(
+        MaterialPageRoute<void>(builder: (_) => const EcranFileImpression()),
+      );
   }
+}
 
-  Future<void> _ouvrir(BuildContext context, Widget ecran) =>
-      Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ecran));
-
-  void _aucuneSession(BuildContext context) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Aucune session de caisse ouverte.')),
-    );
-  }
+void _aucuneSession(BuildContext context) {
+  ScaffoldMessenger.of(context).showSnackBar(
+    const SnackBar(content: Text('Aucune session de caisse ouverte.')),
+  );
 }
 
 /// Rapport X ou Z d'une session, avec impression.

@@ -9,8 +9,6 @@ import '../data/depot_base.dart';
 import '../data/services.dart';
 import '../theme/caisse_tokens.dart';
 import 'ecran_vente.dart';
-import 'dialogue_liaison.dart';
-import 'menu_caisse.dart';
 import 'outils.dart';
 
 /// Plan de salle : une carte par table, occupée ou libre. Un appui ouvre la
@@ -99,22 +97,8 @@ class _EtatEcranSalle extends State<EcranSalle> {
     final s = ServicesScope.of(context);
     return Scaffold(
       appBar: AppBar(
-        title: Text('Salle — ${s.catalogue.restaurant?.nom ?? ''}'),
-        actions: [
-          ValueListenableBuilder(
-            valueListenable: s.acteur,
-            builder: (_, a, _) =>
-                Center(child: Text(a?.nom ?? '', key: const Key('acteur'))),
-          ),
-          const PastilleSync(),
-          const MenuCaisse(),
-          IconButton(
-            key: const Key('verrouiller'),
-            tooltip: 'Verrouiller',
-            icon: const Icon(Icons.lock_outline),
-            onPressed: () => s.acteur.value = null,
-          ),
-        ],
+        title: const Text('Salle'),
+        automaticallyImplyLeading: false,
       ),
       body: StreamBuilder<List<TableSalle>>(
         stream: s.commandes.suivreTables(),
@@ -129,7 +113,7 @@ class _EtatEcranSalle extends State<EcranSalle> {
               maxCrossAxisExtent: 200,
               mainAxisSpacing: CaisseTokens.espace,
               crossAxisSpacing: CaisseTokens.espace,
-              childAspectRatio: 1.3,
+              childAspectRatio: 1.12,
               children: [
                 for (final t in tables.data ?? const <TableSalle>[])
                   _CarteTable(

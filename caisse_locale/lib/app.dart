@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import 'data/services.dart';
 import 'theme/caisse_tokens.dart';
 import 'ui/ecran_pin.dart';
-import 'ui/ecran_salle.dart';
+import 'ui/coquille.dart';
 
 class CaisseApp extends StatefulWidget {
   const CaisseApp({super.key, required this.services});
@@ -40,7 +40,7 @@ class _EtatCaisseApp extends State<CaisseApp> {
         home: ValueListenableBuilder(
           valueListenable: widget.services.acteur,
           builder: (_, acteur, _) =>
-              acteur == null ? const EcranPin() : const EcranSalle(),
+              acteur == null ? const EcranPin() : const CoquilleCaisse(),
         ),
       ),
     );

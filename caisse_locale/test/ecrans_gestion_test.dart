@@ -55,10 +55,15 @@ void main() {
     }
   }
 
+  /// Ouvre une entrée de la barre latérale (même libellé que l'ancien menu).
   Future<void> menu(WidgetTester t, String entree) async {
-    await t.tap(find.byKey(const Key('menu-caisse')));
-    await t.pumpAndSettle();
-    await t.tap(find.text(entree));
+    const ids = {
+      'Gestion (carte, tables, personnel…)': 'gestion',
+      'Historique des tickets': 'historique',
+      'Rapports': 'rapports',
+      'Stock': 'stock',
+    };
+    await t.tap(find.byKey(Key('nav-${ids[entree]}')));
     await t.pumpAndSettle();
   }
 

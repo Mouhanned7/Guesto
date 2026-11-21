@@ -253,9 +253,7 @@ void main() {
     await taper(t, '1234');
     await ouvrirCaisse(t); // fond de caisse : 0
 
-    await t.tap(find.byKey(const Key('menu-caisse')));
-    await t.pumpAndSettle();
-    await t.tap(find.text('Clôturer la caisse (Z)'));
+    await t.tap(find.byKey(const Key('nav-z')));
     await t.pumpAndSettle();
 
     // Avant le comptage, l'écran ne montre PAS ce que le tiroir devrait contenir.
@@ -287,9 +285,7 @@ void main() {
   cas('un serveur ne peut pas clôturer : le refus s\'affiche', (t) async {
     await taper(t, '1111');
     await ouvrirCaisse(t);
-    await t.tap(find.byKey(const Key('menu-caisse')));
-    await t.pumpAndSettle();
-    await t.tap(find.text('Clôturer la caisse (Z)'));
+    await t.tap(find.byKey(const Key('nav-z')));
     await t.pumpAndSettle();
     await t.tap(find.byKey(const Key('cloturer')));
     await t.pumpAndSettle();
@@ -305,9 +301,7 @@ void main() {
   cas('mouvement d\'espèces : motif obligatoire, puis enregistré', (t) async {
     await taper(t, '2222');
     await ouvrirCaisse(t);
-    await t.tap(find.byKey(const Key('menu-caisse')));
-    await t.pumpAndSettle();
-    await t.tap(find.text("Mouvement d'espèces"));
+    await t.tap(find.byKey(const Key('nav-mouvement')));
     await t.pumpAndSettle();
     await t.enterText(find.byKey(const Key('mouvement-montant')), '2');
     await t.tap(find.byKey(const Key('mouvement-valider')));
@@ -326,9 +320,7 @@ void main() {
     b.imprimante('memoire:cuisine').enPanne = true;
     await b.tickets.imprimerTest('st-cuisine');
     await b.impression.traiter();
-    await t.tap(find.byKey(const Key('menu-caisse')));
-    await t.pumpAndSettle();
-    await t.tap(find.text("File d'impression"));
+    await t.tap(find.byKey(const Key('nav-file')));
     await t.pumpAndSettle();
     expect(find.textContaining('en attente · 1 essai(s)'), findsOneWidget);
     expect(find.textContaining('hors service'), findsOneWidget);
@@ -365,9 +357,7 @@ void main() {
     (t) async {
       await taper(t, '1111');
       await ouvrirCaisse(t);
-      await t.tap(find.byKey(const Key('menu-caisse')));
-      await t.pumpAndSettle();
-      await t.tap(find.text('Liaison au cloud'));
+      await t.tap(find.byKey(const Key('nav-liaison')));
       await t.pumpAndSettle();
       for (final k in [
         'liaison-url',
