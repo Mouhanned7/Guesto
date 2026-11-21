@@ -429,6 +429,9 @@ class _EcranCommandesState extends State<EcranCommandes> {
     ),
   );
 
+  // Filtres masqués pour l'instant (voir le bloc commenté plus haut) :
+  // gardés pour les réactiver sans les réécrire.
+  // ignore: unused_element
   Widget _chipFiltre({
     required double e,
     required IconData icone,
@@ -474,6 +477,9 @@ class _EcranCommandesState extends State<EcranCommandes> {
     ),
   );
 
+  // Filtres masqués pour l'instant (voir le bloc commenté plus haut) :
+  // gardés pour les réactiver sans les réécrire.
+  // ignore: unused_element
   Future<void> _choisirTable(double e) async {
     final tables = _tables;
     final choix = await _feuille<String?>(
@@ -490,6 +496,9 @@ class _EcranCommandesState extends State<EcranCommandes> {
     setState(() => _table = choix.valeur);
   }
 
+  // Filtres masqués pour l'instant (voir le bloc commenté plus haut) :
+  // gardés pour les réactiver sans les réécrire.
+  // ignore: unused_element
   Future<void> _choisirCommande(double e) async {
     final commandes = _commandes;
     final choix = await _feuille<int?>(
