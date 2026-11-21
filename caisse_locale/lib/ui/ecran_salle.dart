@@ -79,7 +79,8 @@ class _EtatEcranSalle extends State<EcranSalle> {
       if (!ok) return;
     }
     if (!mounted) return;
-    await Navigator.of(context).push(
+    // L'écran de vente prend TOUT l'écran (navigation racine), comme en ligne.
+    await Navigator.of(context, rootNavigator: true).push(
       MaterialPageRoute<void>(
         builder: (_) => EcranVente(commandeId: id!, table: table),
       ),
@@ -109,10 +110,10 @@ class _EtatEcranSalle extends State<EcranSalle> {
               for (final c in ouvertes.data ?? const <Commande>[]) c.tableId: c,
             };
             return GridView.extent(
-              padding: const EdgeInsets.all(CaisseTokens.espace),
+              padding: const EdgeInsets.fromLTRB(32, 26, 32, 26),
               maxCrossAxisExtent: 200,
-              mainAxisSpacing: CaisseTokens.espace,
-              crossAxisSpacing: CaisseTokens.espace,
+              mainAxisSpacing: 18,
+              crossAxisSpacing: 18,
               childAspectRatio: 1.12,
               children: [
                 for (final t in tables.data ?? const <TableSalle>[])
@@ -143,11 +144,16 @@ class _CarteTable extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Le gabarit des tables du back-office : libre = carte blanche à bord
+    // vert ; occupée = carte orange pleine, texte blanc, ombre de marque.
     final occupee = commande != null;
-    final t = Theme.of(context).textTheme;
-    final couleur = occupee ? CaisseTokens.accent : CaisseTokens.succes;
+    final texte = occupee ? Colors.white : CaisseTokens.encre;
     return Material(
-      color: occupee ? const Color(0xFF2E1F1B) : CaisseTokens.surface,
+      color: occupee ? CaisseTokens.accent : Colors.white,
+      elevation: occupee ? 6 : 1,
+      shadowColor: occupee
+          ? CaisseTokens.accent.withValues(alpha: .45)
+          : const Color(0x1417131C),
       borderRadius: BorderRadius.circular(CaisseTokens.rayonCarte),
       child: InkWell(
         key: Key('table-${table.id}'),
@@ -156,36 +162,66 @@ class _CarteTable extends StatelessWidget {
         child: Container(
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(CaisseTokens.rayonCarte),
-            border: Border.all(
-              color: couleur.withValues(alpha: 0.7),
-              width: 1.5,
-            ),
+            border: occupee
+                ? null
+                : Border.all(color: CaisseTokens.vertLibre, width: 1.5),
           ),
-          padding: const EdgeInsets.all(CaisseTokens.espace),
+          padding: const EdgeInsets.all(16),
           child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text(
                 table.label,
-                style: t.headlineSmall?.copyWith(fontWeight: FontWeight.w800),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 24,
+                  fontWeight: FontWeight.w800,
+                  color: texte,
+                ),
               ),
-              const SizedBox(height: 6),
-              if (occupee) ...[
-                Text(
-                  dt(commande!.total),
-                  style: t.titleLarge?.copyWith(
-                    color: CaisseTokens.accent,
-                    fontWeight: FontWeight.w800,
+              if (occupee)
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      dt(commande!.total),
+                      style: const TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w800,
+                        color: Colors.white,
+                      ),
+                    ),
+                    Text(
+                      'N° ${numeroAffiche(commande!)}',
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w500,
+                        color: Colors.white.withValues(alpha: .85),
+                      ),
+                    ),
+                  ],
+                )
+              else
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: CaisseTokens.vertLibre,
+                    borderRadius: BorderRadius.circular(CaisseTokens.pastille),
+                  ),
+                  child: const Text(
+                    'Libre',
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
+                      color: CaisseTokens.vertTexte,
+                    ),
                   ),
                 ),
-                Text(
-                  'N° ${numeroAffiche(commande!)}',
-                  style: t.bodySmall?.copyWith(
-                    color: CaisseTokens.texteDiscret,
-                  ),
-                ),
-              ] else
-                Text('Libre', style: t.titleSmall?.copyWith(color: couleur)),
             ],
           ),
         ),

@@ -104,6 +104,7 @@ const _caisse = <(_Entree, String)>[
 
 class _EtatCoquille extends State<CoquilleCaisse> {
   String _page = 'salle';
+  final _clair = construireThemeClair();
 
   @override
   Widget build(BuildContext context) {
@@ -112,8 +113,21 @@ class _EtatCoquille extends State<CoquilleCaisse> {
       body: Row(
         children: [
           _barre(context),
+          // Les PAGES ont le thème clair du back-office ; la barre et l'écran
+          // de vente gardent le thème sombre de la caisse en ligne.
           Expanded(
-            child: KeyedSubtree(key: ValueKey(_page), child: page.page!()),
+            // Une navigation PAR PAGE : ses sous-pages (Gestion → Carte…)
+            // s'ouvrent ICI, barre latérale visible et thème clair conservé,
+            // comme dans le back-office. Seul l'écran de vente passe par la
+            // navigation racine, en plein écran.
+            child: Theme(
+              data: _clair,
+              child: Navigator(
+                key: ValueKey(_page),
+                onGenerateRoute: (_) =>
+                    MaterialPageRoute<void>(builder: (_) => page.page!()),
+              ),
+            ),
           ),
         ],
       ),
@@ -220,7 +234,7 @@ class _EtatCoquille extends State<CoquilleCaisse> {
         color: actif ? CaisseTokens.accent : Colors.transparent,
         borderRadius: BorderRadius.circular(CaisseTokens.rayonNav),
         shadowColor: CaisseTokens.accent.withValues(alpha: .5),
-        elevation: actif ? 8 : 0,
+        elevation: actif ? 4 : 0,
         child: InkWell(
           key: Key('nav-${e.id}'),
           borderRadius: BorderRadius.circular(CaisseTokens.rayonNav),

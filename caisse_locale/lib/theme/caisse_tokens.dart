@@ -35,6 +35,17 @@ class CaisseTokens {
   static const barrePied = Color(0xFF211B27);
   static const largeurBarre = 248.0;
 
+  // Pages du back-office (zone de contenu claire, `.admin-shell` en ligne)
+  static const clairFond = Color(0xFFF5F3F1);
+  static const clairCarte = Colors.white;
+  static const encre = Color(0xFF1A1520);
+  static const encreDouce = Color(0xFF5C5560);
+  static const encreMuette = Color(0xFF9A9299);
+  static const ligne = Color(0xFFECE8E4);
+  static const bordChamp = Color(0xFFE4DFDA);
+  static const vertLibre = Color(0xFFE7F6EC);
+  static const vertTexte = Color(0xFF1F9D5B);
+
   // Couleurs d'état (mêmes valeurs que `theme.ts`)
   static const succes = Color(0xFF5FCF8A);
   static const attention = Color(0xFFE2A33A);
@@ -47,6 +58,7 @@ class CaisseTokens {
   static const rayon = 12.0;
   static const rayonCarte = 18.0;
   static const rayonNav = 13.0;
+  static const pastille = 999.0;
   static const espace = 12.0;
 
   /// Largeur du ticket — 390 px, comme l'écran de vente en ligne.
@@ -184,10 +196,7 @@ ThemeData construireTheme() {
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(CaisseTokens.rayon),
       ),
-      labelStyle: const TextStyle(
-        fontWeight: gras,
-        color: CaisseTokens.texte,
-      ),
+      labelStyle: const TextStyle(fontWeight: gras, color: CaisseTokens.texte),
       secondaryLabelStyle: const TextStyle(
         fontWeight: gras,
         color: Colors.white,
@@ -245,4 +254,184 @@ class _SansTransition extends PageTransitionsBuilder {
     Animation<double> secondaryAnimation,
     Widget child,
   ) => child;
+}
+
+/// Thème CLAIR des pages, celui du back-office en ligne : fond `#F5F3F1`,
+/// en-tête blanc de 76 px souligné d'un filet, cartes blanches arrondies,
+/// texte encre `#1A1520`. L'écran de vente, lui, garde le thème sombre de la
+/// caisse en ligne ([construireTheme]).
+ThemeData construireThemeClair() {
+  final scheme =
+      ColorScheme.fromSeed(
+        seedColor: CaisseTokens.accent,
+        brightness: Brightness.light,
+      ).copyWith(
+        primary: CaisseTokens.accent,
+        onPrimary: Colors.white,
+        surface: CaisseTokens.clairCarte,
+        onSurface: CaisseTokens.encre,
+        onSurfaceVariant: CaisseTokens.encreDouce,
+        surfaceContainerLowest: Colors.white,
+        surfaceContainerLow: const Color(0xFFFAF9F5),
+        surfaceContainer: CaisseTokens.clairFond,
+        surfaceContainerHigh: const Color(0xFFEFECE9),
+        surfaceContainerHighest: CaisseTokens.ligne,
+        primaryContainer: const Color(0xFFFDE3D7),
+        onPrimaryContainer: const Color(0xFF7A2E0E),
+        outline: CaisseTokens.bordChamp,
+        outlineVariant: CaisseTokens.ligne,
+        error: const Color(0xFFD64545),
+      );
+  final rondeur = RoundedRectangleBorder(
+    borderRadius: BorderRadius.circular(CaisseTokens.rayonNav),
+  );
+  const tailleMin = Size(CaisseTokens.toucheMin, 48);
+  return ThemeData(
+    useMaterial3: true,
+    fontFamily: 'Roboto',
+    colorScheme: scheme,
+    scaffoldBackgroundColor: CaisseTokens.clairFond,
+    pageTransitionsTheme: const PageTransitionsTheme(
+      builders: {
+        TargetPlatform.windows: _SansTransition(),
+        TargetPlatform.macOS: _SansTransition(),
+        TargetPlatform.linux: _SansTransition(),
+      },
+    ),
+    // `.admin-header` : blanc, 76 px, filet `#ECE8E4`, titre 20 px gras.
+    appBarTheme: const AppBarTheme(
+      backgroundColor: Colors.white,
+      foregroundColor: CaisseTokens.encre,
+      surfaceTintColor: Colors.transparent,
+      elevation: 0,
+      scrolledUnderElevation: 0,
+      centerTitle: false,
+      toolbarHeight: 76,
+      titleSpacing: 32,
+      shape: Border(bottom: BorderSide(color: CaisseTokens.ligne)),
+      titleTextStyle: TextStyle(
+        fontFamily: 'Roboto',
+        fontSize: 20,
+        fontWeight: FontWeight.w700,
+        color: CaisseTokens.encre,
+      ),
+    ),
+    cardTheme: CardThemeData(
+      color: Colors.white,
+      surfaceTintColor: Colors.transparent,
+      elevation: 2,
+      shadowColor: const Color(0x1417131C),
+      margin: EdgeInsets.zero,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(CaisseTokens.rayonCarte),
+      ),
+    ),
+    dialogTheme: DialogThemeData(
+      backgroundColor: Colors.white,
+      surfaceTintColor: Colors.transparent,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+    ),
+    dividerTheme: const DividerThemeData(
+      color: CaisseTokens.ligne,
+      space: 1,
+      thickness: 1,
+    ),
+    listTileTheme: const ListTileThemeData(
+      iconColor: CaisseTokens.encreDouce,
+      textColor: CaisseTokens.encre,
+      minVerticalPadding: 10,
+    ),
+    // Champs du back-office : fond blanc, bord `#E4DFDA`, arrondi 13.
+    inputDecorationTheme: InputDecorationTheme(
+      filled: true,
+      fillColor: Colors.white,
+      labelStyle: const TextStyle(color: CaisseTokens.encreDouce),
+      hintStyle: const TextStyle(color: CaisseTokens.encreMuette),
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(CaisseTokens.rayonNav),
+        borderSide: const BorderSide(color: CaisseTokens.bordChamp),
+      ),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(CaisseTokens.rayonNav),
+        borderSide: const BorderSide(color: CaisseTokens.bordChamp),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(CaisseTokens.rayonNav),
+        borderSide: const BorderSide(color: CaisseTokens.accent, width: 2),
+      ),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+    ),
+    chipTheme: ChipThemeData(
+      backgroundColor: Colors.white,
+      selectedColor: CaisseTokens.accent,
+      side: const BorderSide(color: CaisseTokens.bordChamp),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(CaisseTokens.pastille),
+      ),
+      labelStyle: const TextStyle(
+        fontFamily: 'Roboto',
+        fontWeight: FontWeight.w600,
+        color: CaisseTokens.encreDouce,
+      ),
+      secondaryLabelStyle: const TextStyle(
+        fontFamily: 'Roboto',
+        fontWeight: FontWeight.w600,
+        color: Colors.white,
+      ),
+    ),
+    snackBarTheme: SnackBarThemeData(
+      behavior: SnackBarBehavior.floating,
+      backgroundColor: CaisseTokens.encre,
+      contentTextStyle: const TextStyle(color: Colors.white, fontSize: 15),
+      shape: rondeur,
+    ),
+    filledButtonTheme: FilledButtonThemeData(
+      style: FilledButton.styleFrom(
+        minimumSize: tailleMin,
+        shape: rondeur,
+        textStyle: const TextStyle(
+          fontFamily: 'Roboto',
+          fontSize: 15,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+    ),
+    // Bouton secondaire du back-office : blanc, bord `#E4DFDA`, texte `#5C5560`.
+    outlinedButtonTheme: OutlinedButtonThemeData(
+      style: OutlinedButton.styleFrom(
+        minimumSize: tailleMin,
+        shape: rondeur,
+        side: const BorderSide(color: CaisseTokens.bordChamp),
+        backgroundColor: Colors.white,
+        foregroundColor: CaisseTokens.encreDouce,
+        textStyle: const TextStyle(
+          fontFamily: 'Roboto',
+          fontSize: 14,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+    ),
+    textButtonTheme: TextButtonThemeData(
+      style: TextButton.styleFrom(
+        minimumSize: tailleMin,
+        shape: rondeur,
+        foregroundColor: CaisseTokens.accent,
+        textStyle: const TextStyle(
+          fontFamily: 'Roboto',
+          fontSize: 14,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+    ),
+    iconButtonTheme: IconButtonThemeData(
+      style: IconButton.styleFrom(minimumSize: const Size(48, 48)),
+    ),
+    floatingActionButtonTheme: const FloatingActionButtonThemeData(
+      backgroundColor: CaisseTokens.accent,
+      foregroundColor: Colors.white,
+      elevation: 4,
+      focusElevation: 4,
+      hoverElevation: 6,
+    ),
+  );
 }
