@@ -109,12 +109,8 @@ void main() {
       expect(b.catalogue.produit('p-cafe')!.prixPromo, isNull);
     });
 
-    test('rupture à la main : un caissier peut, un serveur non ; le plat disparaît de la vente', () async {
-      await expectLater(
-        b.admin.marquerRupture('p-pizza', true, acteur: sami),
-        throwsA(isA<DroitInsuffisant>()),
-      );
-      await b.admin.marquerRupture('p-pizza', true, acteur: ines);
+    test('rupture à la main : un serveur peut (comme la plupart des caisses) ; le plat disparaît de la vente', () async {
+      await b.admin.marquerRupture('p-pizza', true, acteur: sami);
       expect(
         b.catalogue.produitsDe(null).any((p) => p.id == 'p-pizza'),
         isFalse,

@@ -67,7 +67,9 @@ const _grille = <ActionCaisse, RoleCaisse>{
   ActionCaisse.rapportX: RoleCaisse.caissier,
   ActionCaisse.mouvementEspeces: RoleCaisse.caissier,
   ActionCaisse.reimprimerTicket: RoleCaisse.caissier,
-  ActionCaisse.marquerRupture: RoleCaisse.caissier,
+  // Comme dans la plupart des caisses (« 86 » d'un plat) et comme l'App
+  // Serveur en ligne : c'est le serveur qui apprend la rupture au passe.
+  ActionCaisse.marquerRupture: RoleCaisse.serveur,
   ActionCaisse.offrirLigne: RoleCaisse.manager,
   ActionCaisse.annulerLigneApresEnvoi: RoleCaisse.manager,
   ActionCaisse.annulerReglement: RoleCaisse.manager,

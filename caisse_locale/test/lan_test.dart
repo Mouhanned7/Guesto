@@ -443,10 +443,8 @@ void main() {
       );
     });
 
-    test('ruptures : marquer, lister, tout remettre (caissier ; un serveur est refusé)', () async {
-      final serveur = await telephone('1111');
-      expect((await erreur(serveur.marquerRupture('p-pizza'))).droit, isTrue);
-      final tel = await telephone('2222');
+    test('ruptures : un serveur marque, liste et remet tout à la carte', () async {
+      final tel = await telephone('1111');
       await tel.marquerRupture('p-pizza');
       expect((await tel.ruptures()).map((p) => p.id), ['p-pizza']);
       expect(await tel.leverRuptures(), 1);

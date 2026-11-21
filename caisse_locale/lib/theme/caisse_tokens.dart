@@ -99,10 +99,8 @@ ThemeData construireTheme() {
   const gras = FontWeight.w700;
   return ThemeData(
     useMaterial3: true,
-    // Roboto quand il est installé (Android, captures) ; sinon la police du
-    // système (Segoe UI sous Windows). Poppins, la police en ligne, demande
-    // d'embarquer ses fichiers : voir A-FAIRE.md.
-    fontFamily: 'Roboto',
+    // Poppins, embarquée (assets/fonts) : la même police qu'en ligne.
+    fontFamily: 'Poppins',
     colorScheme: scheme,
     scaffoldBackgroundColor: CaisseTokens.fond,
     visualDensity: VisualDensity.standard,
@@ -288,7 +286,7 @@ ThemeData construireThemeClair() {
   const tailleMin = Size(CaisseTokens.toucheMin, 48);
   return ThemeData(
     useMaterial3: true,
-    fontFamily: 'Roboto',
+    fontFamily: 'Poppins',
     colorScheme: scheme,
     scaffoldBackgroundColor: CaisseTokens.clairFond,
     pageTransitionsTheme: const PageTransitionsTheme(
@@ -310,7 +308,7 @@ ThemeData construireThemeClair() {
       titleSpacing: 32,
       shape: Border(bottom: BorderSide(color: CaisseTokens.ligne)),
       titleTextStyle: TextStyle(
-        fontFamily: 'Roboto',
+        fontFamily: 'Poppins',
         fontSize: 20,
         fontWeight: FontWeight.w700,
         color: CaisseTokens.encre,
@@ -379,12 +377,12 @@ ThemeData construireThemeClair() {
         borderRadius: BorderRadius.circular(CaisseTokens.pastille),
       ),
       labelStyle: const TextStyle(
-        fontFamily: 'Roboto',
+        fontFamily: 'Poppins',
         fontWeight: FontWeight.w600,
         color: CaisseTokens.encreDouce,
       ),
       secondaryLabelStyle: const TextStyle(
-        fontFamily: 'Roboto',
+        fontFamily: 'Poppins',
         fontWeight: FontWeight.w600,
         color: Colors.white,
       ),
@@ -400,7 +398,7 @@ ThemeData construireThemeClair() {
         minimumSize: tailleMin,
         shape: rondeur,
         textStyle: const TextStyle(
-          fontFamily: 'Roboto',
+          fontFamily: 'Poppins',
           fontSize: 15,
           fontWeight: FontWeight.w700,
         ),
@@ -415,7 +413,7 @@ ThemeData construireThemeClair() {
         backgroundColor: Colors.white,
         foregroundColor: CaisseTokens.encreDouce,
         textStyle: const TextStyle(
-          fontFamily: 'Roboto',
+          fontFamily: 'Poppins',
           fontSize: 14,
           fontWeight: FontWeight.w600,
         ),
@@ -427,7 +425,7 @@ ThemeData construireThemeClair() {
         shape: rondeur,
         foregroundColor: CaisseTokens.accent,
         textStyle: const TextStyle(
-          fontFamily: 'Roboto',
+          fontFamily: 'Poppins',
           fontSize: 14,
           fontWeight: FontWeight.w700,
         ),
