@@ -842,7 +842,7 @@ class CommandesDepot extends DepotBase {
       ({Commande commande, String tableLabel, List<LigneCommandeLocale> lignes})
     >
   >
-  bonsDuPoste(String stationId) async {
+  bonsDuPoste(String stationId, {bool faites = false}) async {
     final st =
         await (db.select(db.stations)
               ..where((x) => x.id.equals(stationId) & x.actif.equals(true)))
@@ -870,14 +870,21 @@ class CommandesDepot extends DepotBase {
     for (final c in cmds) {
       final lignes = <LigneCommandeLocale>[];
       for (final l in await this.lignes(c.id)) {
-        if (l.rejetee || l.quantiteEnvoyee <= l.quantitePrete) continue;
+        if (l.rejetee) continue;
+        // « À préparer » : envoyé et pas encore prêt. Historique : déjà prêt.
+        if (faites
+            ? l.quantitePrete <= 0
+            : l.quantiteEnvoyee <= l.quantitePrete) {
+          continue;
+        }
         if (cats.isNotEmpty) {
           final cat = l.produitId == null
               ? null
               : catalogue.produit(l.produitId!)?.categorieId;
           if (cat == null || !cats.contains(cat)) continue;
         }
-        if (c.statut == 'served' &&
+        if (!faites &&
+            c.statut == 'served' &&
             c.serviLe != null &&
             !l.creeLe.isAfter(c.serviLe!)) {
           continue;
@@ -891,6 +898,26 @@ class CommandesDepot extends DepotBase {
       sortie.add((commande: c, tableLabel: t?.label ?? '?', lignes: lignes));
     }
     return sortie;
+  }
+
+  /// Défait un « prêt » : une assiette rayée par erreur repart « à préparer ».
+  /// Comme en ligne, une commande déjà passée « Prête » le RESTE : le cycle de
+  /// commande n'autorise aucun retour en arrière (le serveur est prévenu de vive
+  /// voix — l'écran de poste l'affiche).
+  Future<void> annulerPret(String ligneId, {int unites = 1}) {
+    return db.transaction(() async {
+      final l = await (db.select(
+        db.orderItems,
+      )..where((x) => x.id.equals(ligneId))).getSingleOrNull();
+      if (l == null) throw const RegleCaisseException('Ligne introuvable.');
+      if (l.quantitePrete <= 0) {
+        throw const RegleCaisseException("Cette assiette n'était pas prête.");
+      }
+      final nouvelle = (l.quantitePrete - unites).clamp(0, l.quantitePrete);
+      await (db.update(db.orderItems)..where((x) => x.id.equals(ligneId)))
+          .write(OrderItemsCompanion(quantitePrete: Value(nouvelle)));
+      await enfiler('order_items', ligneId);
+    });
   }
 
   /// Marque [unites] assiettes d'une ligne comme PRÊTES (jamais plus que ce qui a

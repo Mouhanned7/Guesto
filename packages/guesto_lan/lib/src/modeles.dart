@@ -134,6 +134,7 @@ class LanLigne {
     this.quantiteEnvoyee = 0,
     this.quantitePrete = 0,
     this.produitId,
+    this.convive,
   });
   final String id;
   final String nom;
@@ -146,6 +147,9 @@ class LanLigne {
   final int quantiteEnvoyee;
   final int quantitePrete;
   final String? produitId;
+
+  /// Nom du convive (instantané), ou null.
+  final String? convive;
 
   int get total =>
       offert ? 0 : (prixUnitaire * quantite - remise).clamp(0, 1 << 40);
@@ -162,6 +166,7 @@ class LanLigne {
         quantiteEnvoyee: _i(j['quantiteEnvoyee']),
         quantitePrete: _i(j['quantitePrete']),
         produitId: j['produitId'] as String?,
+        convive: j['convive'] as String?,
       );
 }
 
@@ -230,12 +235,16 @@ class LanBon {
     required this.tableLabel,
     required this.envoyeLe,
     required this.lignes,
+    this.canal = 'sur_place',
   });
   final String commandeId;
   final String numero;
   final String tableLabel;
   final DateTime? envoyeLe;
   final List<LanLigne> lignes;
+
+  /// `sur_place` · `a_emporter` · `livraison`.
+  final String canal;
 
   factory LanBon.depuis(Map<String, Object?> j) => LanBon(
         commandeId: _s(j['commandeId']),
@@ -249,6 +258,7 @@ class LanBon {
               in (j['lignes'] as List<Object?>).cast<Map<String, Object?>>())
             LanLigne.depuis(l)
         ],
+        canal: (j['canal'] as String?) ?? 'sur_place',
       );
 }
 

@@ -318,7 +318,8 @@ class ServeurLan {
         seg[0] == 'postes' &&
         seg[2] == 'bons' &&
         m == 'GET') {
-      final bons = await s.commandes.bonsDuPoste(seg[1]);
+      final faites = req.uri.queryParameters['faites'] == '1';
+      final bons = await s.commandes.bonsDuPoste(seg[1], faites: faites);
       return {
         'bons': [
           for (final b in bons)
@@ -327,10 +328,22 @@ class ServeurLan {
               'numero': numeroAffiche(b.commande),
               'tableLabel': b.tableLabel,
               'envoyeLe': b.commande.confirmeLe?.toIso8601String(),
+              'canal': b.commande.canal,
               'lignes': [for (final l in b.lignes) _ligne(l)],
             },
         ],
       };
+    }
+    if (seg.length == 3 &&
+        seg[0] == 'lignes' &&
+        seg[2] == 'annuler-pret' &&
+        m == 'POST') {
+      await s.commandes.annulerPret(
+        seg[1],
+        unites: (corps['unites'] as num?)?.toInt() ?? 1,
+      );
+      _diffuserSalle();
+      return {'ok': true};
     }
     if (seg.length == 3 &&
         seg[0] == 'lignes' &&
@@ -538,6 +551,7 @@ class ServeurLan {
     'quantiteEnvoyee': l.quantiteEnvoyee,
     'quantitePrete': l.quantitePrete,
     'produitId': l.produitId,
+    'convive': l.convive,
   };
 
   Future<Map<String, Object?>> _commande(String id) async {

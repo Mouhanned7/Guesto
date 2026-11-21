@@ -21,8 +21,18 @@ class ClientLan {
   final HttpClient _http = HttpClient()
     ..connectionTimeout = const Duration(seconds: 4);
 
-  Uri _uri(String chemin) =>
-      Uri(scheme: 'http', host: hote, port: port, path: chemin);
+  /// [chemin] peut porter une requête (`/x?faites=1`) : elle est séparée du
+  /// chemin, sinon le `?` serait encodé dedans et la route introuvable.
+  Uri _uri(String chemin) {
+    final i = chemin.indexOf('?');
+    return Uri(
+      scheme: 'http',
+      host: hote,
+      port: port,
+      path: i < 0 ? chemin : chemin.substring(0, i),
+      query: i < 0 ? null : chemin.substring(i + 1),
+    );
+  }
 
   Future<Map<String, Object?>> _appel(String methode, String chemin,
       [Map<String, Object?>? corps]) async {
@@ -170,11 +180,12 @@ class ClientLan {
       ];
 
   /// Ce qu'un poste doit préparer : lignes envoyées et pas encore prêtes.
-  Future<List<LanBon>> bons(String stationId) async => [
-        for (final b
-            in ((await _appel('GET', '/postes/$stationId/bons'))['bons']!
-                    as List<Object?>)
-                .cast<Map<String, Object?>>())
+  /// Avec [faites] : l'historique, les assiettes déjà marquées prêtes.
+  Future<List<LanBon>> bons(String stationId, {bool faites = false}) async => [
+        for (final b in ((await _appel('GET',
+                    '/postes/$stationId/bons${faites ? '?faites=1' : ''}'))[
+                'bons']! as List<Object?>)
+            .cast<Map<String, Object?>>())
           LanBon.depuis(b),
       ];
 
@@ -182,6 +193,11 @@ class ClientLan {
   /// commande passe « Prête » et les serveurs sont prévenus.
   Future<void> marquerPret(String ligneId, {int unites = 1}) async =>
       _appel('POST', '/lignes/$ligneId/pret', {'unites': unites});
+
+  /// Défait un « prêt » (assiette rayée par erreur). Une commande déjà « Prête »
+  /// le reste : le cycle de commande ne revient jamais en arrière.
+  Future<void> annulerPret(String ligneId, {int unites = 1}) async =>
+      _appel('POST', '/lignes/$ligneId/annuler-pret', {'unites': unites});
 
   // ── Événements ────────────────────────────────────────────────────────────
 

@@ -456,6 +456,38 @@ void main() {
       );
     });
 
+    test('historique et annulation d\'un « prêt » : comme l\'écran de poste en ligne', () async {
+      final tel = await telephone('1111');
+      final cmd = await tel.ouvrirCommande('table-1');
+      final r = await tel.ajouterArticle(cmd.id, 'p-pizza', quantite: 2);
+      await tel.envoyerEnCuisine(cmd.id);
+      final id = r.lignes.single.id;
+
+      expect(await tel.bons('st-cuisine', faites: true), isEmpty);
+      await tel.marquerPret(id);
+      final faites = await tel.bons('st-cuisine', faites: true);
+      expect(faites.single.lignes.single.quantitePrete, 1);
+      expect(faites.single.canal, 'sur_place');
+
+      // Rayée par erreur : elle repart « à préparer ».
+      await tel.annulerPret(id);
+      expect(await tel.bons('st-cuisine', faites: true), isEmpty);
+      expect(
+        (await tel.bons('st-cuisine')).single.lignes.single.quantitePrete,
+        0,
+      );
+      expect(
+        (await erreur(tel.annulerPret(id))).message,
+        "Cette assiette n'était pas prête.",
+      );
+
+      // Une commande « Prête » le reste quand on défait une assiette.
+      await tel.marquerPret(id, unites: 2);
+      expect((await tel.commande(cmd.id)).statut, 'served');
+      await tel.annulerPret(id);
+      expect((await tel.commande(cmd.id)).statut, 'served');
+    });
+
     test('un plat annulé ne se prépare plus', () async {
       final tel = await telephone('1111');
       final cmd = await tel.ouvrirCommande('table-1');

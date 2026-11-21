@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:guesto_lan/guesto_lan.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -24,21 +25,84 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 /// assiette, numérotées de 1 à n. Le découpage est fait en SQL et non ici —
 /// deux écrans branchés sur le même poste voient ainsi rigoureusement la même
 /// chose, et l'application ne calcule rien.
+///
+/// ── DEUX SOURCES, UN SEUL ÉCRAN ────────────────────────────────────────────
+/// Le poste lit SOIT Supabase (code d'appairage du back-office), SOIT la caisse
+/// en réseau local (sans Internet). L'écran des commandes ne sait pas laquelle :
+/// mêmes cartes, mêmes boutons, même historique. Le mode hors ligne n'a donc
+/// pas une fonction de moins.
 class Poste {
   Poste._();
   static final instance = Poste._();
 
   static const _cle = 'code_appairage';
+  static const _cleHote = 'cuisine_lan_hote';
+  static const _clePort = 'cuisine_lan_port';
+  static const _cleJeton = 'cuisine_lan_jeton';
+  static const _clePoste = 'cuisine_lan_poste';
+  static const _cleNomPoste = 'cuisine_lan_poste_nom';
 
   SupabaseClient get _db => Supabase.instance.client;
 
   String _code = '';
   String get code => _code;
-  bool get appaire => _code.isNotEmpty;
+
+  /// Réseau local : client de la caisse et poste (cuisine, bar…) choisi.
+  ClientLan? _lan;
+  String? _posteLan;
+  String _nomPosteLan = '';
+
+  /// Vrai quand l'écran travaille avec la caisse locale, sans Internet.
+  bool get enLocal => _lan != null && _posteLan != null;
+
+  /// Nom affiché : le code en ligne, le nom du poste en local.
+  String get libelle => enLocal ? _nomPosteLan : _code;
+
+  bool get appaire => enLocal || _code.isNotEmpty;
 
   Future<void> charger() async {
     final prefs = await SharedPreferences.getInstance();
     _code = prefs.getString(_cle) ?? '';
+    final hote = prefs.getString(_cleHote);
+    final jeton = prefs.getString(_cleJeton);
+    if (hote != null && jeton != null) {
+      _lan = ClientLan(
+        hote: hote,
+        port: prefs.getInt(_clePort) ?? 8787,
+        jeton: jeton,
+      );
+      _posteLan = prefs.getString(_clePoste);
+      _nomPosteLan = prefs.getString(_cleNomPoste) ?? '';
+    }
+  }
+
+  // ── Réseau local ───────────────────────────────────────────────────────────
+
+  /// Appaire l'écran à la caisse (code affiché dans Appareils → Appairer). Le
+  /// poste se choisit ensuite avec [choisirPosteLocal].
+  Future<List<LanPoste>> appairerLocal({
+    required String hote,
+    required int port,
+    required String code,
+    required String nom,
+  }) async {
+    final c = ClientLan(hote: hote, port: port);
+    await c.appairer(code: code.trim(), nom: nom, genre: 'cuisine');
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_cleHote, hote);
+    await prefs.setInt(_clePort, port);
+    await prefs.setString(_cleJeton, c.jeton!);
+    _lan = c;
+    _posteLan = null;
+    return c.postes();
+  }
+
+  Future<void> choisirPosteLocal(LanPoste p) async {
+    _posteLan = p.id;
+    _nomPosteLan = p.nom;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_clePoste, p.id);
+    await prefs.setString(_cleNomPoste, p.nom);
   }
 
   Future<void> enregistrer(String code) async {
@@ -47,10 +111,23 @@ class Poste {
     await prefs.setString(_cle, _code);
   }
 
+  /// Oublie l'appairage — en ligne ET en local : l'écran redemande un code.
   Future<void> oublier() async {
     _code = '';
+    _lan = null;
+    _posteLan = null;
+    _nomPosteLan = '';
     final prefs = await SharedPreferences.getInstance();
-    await prefs.remove(_cle);
+    for (final k in [
+      _cle,
+      _cleHote,
+      _clePort,
+      _cleJeton,
+      _clePoste,
+      _cleNomPoste,
+    ]) {
+      await prefs.remove(k);
+    }
   }
 
   /// Vérifie qu'un code correspond à un poste actif.
@@ -83,6 +160,7 @@ class Poste {
   /// propre bouton.
   Future<List<LignePoste>> lignes({bool faites = false}) async {
     if (!appaire) return const [];
+    if (enLocal) return _lignesLocales(faites);
 
     final brut =
         await _db.rpc(
@@ -125,6 +203,15 @@ class Poste {
   /// pas non plus.
   Future<bool> marquerFait(String itemId, int unite) async {
     if (!appaire) return false;
+    if (enLocal) {
+      try {
+        await _lan!.marquerPret(itemId);
+        return true;
+      } catch (e) {
+        debugPrint('Marquage « fait » impossible (caisse) : $e');
+        return false;
+      }
+    }
     try {
       final r = await _db.rpc(
         'station_article_fait',
@@ -150,6 +237,15 @@ class Poste {
   /// voix.
   Future<bool> annulerFait(String itemId, int unite) async {
     if (!appaire) return false;
+    if (enLocal) {
+      try {
+        await _lan!.annulerPret(itemId);
+        return true;
+      } catch (e) {
+        debugPrint('Annulation impossible (caisse) : $e');
+        return false;
+      }
+    }
     try {
       final r = await _db.rpc(
         'station_article_annuler',
@@ -160,6 +256,39 @@ class Poste {
       debugPrint('Annulation impossible : $e');
       return false;
     }
+  }
+
+  /// Les bons de la caisse, découpés en ASSIETTES comme le fait `station_orders`
+  /// en ligne : une carte par assiette, numérotée 1..n. À préparer : les
+  /// assiettes envoyées et pas encore prêtes. Historique : celles déjà prêtes.
+  Future<List<LignePoste>> _lignesLocales(bool faites) async {
+    final bons = await _lan!.bons(_posteLan!, faites: faites);
+    return [
+      for (final b in bons)
+        for (final l in b.lignes)
+          for (
+            var u = faites ? 1 : l.quantitePrete + 1;
+            u <= (faites ? l.quantitePrete : l.quantiteEnvoyee);
+            u++
+          )
+            LignePoste(
+              itemId: l.id,
+              orderId: b.commandeId,
+              numero:
+                  int.tryParse(b.numero.replaceAll(RegExp(r'[^0-9]'), '')) ?? 0,
+              table: b.tableLabel,
+              confirmeeA: b.envoyeLe?.toLocal(),
+              nom: l.nom,
+              unite: u,
+              unitesTotal: l.quantite,
+              note: l.note ?? '',
+              consigne: '',
+              convive: l.convive ?? 'client_anonyme',
+              image: '',
+              fait: faites,
+              canal: b.canal,
+            ),
+    ];
   }
 }
 

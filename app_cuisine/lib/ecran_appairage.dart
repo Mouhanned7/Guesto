@@ -189,9 +189,14 @@ class _EcranAppairageState extends State<EcranAppairage> {
                 TextButton.icon(
                   key: const Key('mode-reseau-local'),
                   onPressed: () => Navigator.of(context).push(
-                    MaterialPageRoute<void>(builder: (_) => const EcranCuisineLan()),
+                    MaterialPageRoute<void>(
+                      builder: (_) => const EcranCuisineLan(),
+                    ),
                   ),
-                  icon: const Icon(Icons.wifi_tethering, color: Cuisine.texteAttenue),
+                  icon: const Icon(
+                    Icons.wifi_tethering,
+                    color: Cuisine.texteAttenue,
+                  ),
                   label: const Text(
                     'Mode réseau local (sans Internet)',
                     style: TextStyle(color: Cuisine.texteAttenue),
