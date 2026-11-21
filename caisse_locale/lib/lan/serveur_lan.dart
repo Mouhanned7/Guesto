@@ -398,6 +398,99 @@ class ServeurLan {
     if (m == 'GET' && route == '/carte') return _carte();
     if (m == 'GET' && route == '/salle') return _salle();
 
+    // ── Ce que l'App Serveur lit en ligne, servi par la caisse ──────────────
+    // Restaurant et parcours de commande (étapes retirées par le patron).
+    if (m == 'GET' && route == '/restaurant') {
+      final r = s.catalogue.restaurant;
+      return {
+        'nom': r?.nom ?? 'Restaurant',
+        'sansConfirmationServeur': r?.sansConfirmationServeur ?? false,
+        'sansPreparation': r?.sansPreparation ?? false,
+        'sansPrete': r?.sansPrete ?? false,
+      };
+    }
+    // Commandes EN COURS (toute la salle, ou une table) — complètes.
+    if (m == 'GET' && route == '/commandes') {
+      final table = req.uri.queryParameters['table'];
+      final l =
+          await (s.db.select(s.db.orders)
+                ..where((o) => o.statut.isNotIn(['paid', 'cancelled']))
+                ..orderBy([(o) => OrderingTerm.desc(o.creeLe)]))
+              .get();
+      return {
+        'commandes': [
+          for (final c in l)
+            if (table == null || c.tableId == table) await _commande(c.id),
+        ],
+      };
+    }
+    // Commandes ENCAISSÉES depuis une date : historique des tables, chiffre
+    // du serveur (`moi=1` : seulement les siennes).
+    if (m == 'GET' && route == '/historique') {
+      final depuis = DateTime.tryParse(req.uri.queryParameters['depuis'] ?? '')
+          ?.toUtc();
+      final moi = req.uri.queryParameters['moi'] == '1';
+      final l =
+          await (s.db.select(s.db.orders)
+                ..where((o) => o.statut.equals('paid'))
+                ..orderBy([(o) => OrderingTerm.desc(o.payeLe)])
+                ..limit(300))
+              .get();
+      final tables = {
+        for (final t in await s.db.select(s.db.salleTables).get())
+          t.id: t.label,
+      };
+      return {
+        'commandes': [
+          for (final c in l)
+            if ((depuis == null || !(c.payeLe ?? c.creeLe).isBefore(depuis)) &&
+                (!moi || c.serveurId == acteur.id))
+              {
+                'id': c.id,
+                'tableId': c.tableId,
+                'tableLabel': tables[c.tableId] ?? '?',
+                'total': c.total,
+                'payeLe': (c.payeLe ?? c.creeLe).toIso8601String(),
+              },
+        ],
+      };
+    }
+    // Ruptures de stock — le serveur l'apprend au passe, il la marque.
+    if (m == 'GET' && route == '/ruptures') {
+      final cats = {for (final c in s.catalogue.categories) c.id: c.nom};
+      final l = await (s.db.select(
+        s.db.products,
+      )..where((p) => p.disponible.equals(false))).get();
+      return {
+        'produits': [
+          for (final p in l)
+            {'id': p.id, 'nom': p.nom, 'categorie': cats[p.categorieId] ?? ''},
+        ],
+      };
+    }
+    if (m == 'POST' && route == '/ruptures/lever') {
+      final l = await (s.db.select(
+        s.db.products,
+      )..where((p) => p.disponible.equals(false))).get();
+      for (final p in l) {
+        await s.admin.marquerRupture(p.id, false, acteur: acteur);
+      }
+      _diffuserSalle();
+      return {'nombre': l.length};
+    }
+    if (seg.length == 3 &&
+        seg[0] == 'produits' &&
+        seg[2] == 'rupture' &&
+        m == 'POST') {
+      await s.admin.marquerRupture(
+        seg[1],
+        corps['rupture'] != false,
+        acteur: acteur,
+      );
+      _diffuserSalle();
+      return {'ok': true};
+    }
+
     if (m == 'POST' && route == '/commandes') {
       final tableId = '${corps['tableId']}';
       final existante = await s.commandes.ouverteDeTable(tableId);
@@ -526,6 +619,33 @@ class ServeurLan {
       return _commande((await _ligneBd(seg[1])).commandeId);
     }
 
+    if (seg.length == 3 &&
+        seg[0] == 'commandes' &&
+        seg[2] == 'annuler' &&
+        m == 'POST') {
+      final aut = await _autorisation(corps);
+      await s.commandes.annulerCommande(
+        seg[1],
+        corps['motif'] as String?,
+        acteur: acteur,
+        autorisePar: aut,
+      );
+      _diffuserSalle();
+      return _commande(seg[1]);
+    }
+    if (seg.length == 3 &&
+        seg[0] == 'lignes' &&
+        seg[2] == 'note' &&
+        m == 'PUT') {
+      await s.commandes.changerNote(
+        seg[1],
+        corps['note'] as String?,
+        acteur: acteur,
+      );
+      _diffuserSalle();
+      return _commande((await _ligneBd(seg[1])).commandeId);
+    }
+
     throw const _Http(404, 'Route inconnue.');
   }
 
@@ -578,6 +698,10 @@ class ServeurLan {
       'canal': c.canal,
       'couverts': c.couverts,
       'total': c.total,
+      'serveurId': c.serveurId,
+      'creeLe': c.creeLe.toIso8601String(),
+      'soumisLe': c.soumisLe?.toIso8601String(),
+      'confirmeLe': c.confirmeLe?.toIso8601String(),
       'lignes': [for (final l in await s.commandes.lignes(id)) _ligne(l)],
       'prochaineEtape': etape == null
           ? null

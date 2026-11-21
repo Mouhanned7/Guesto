@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:guesto_caisse/data/encaissement_depot.dart';
 import 'package:guesto_caisse/data/services.dart';
 import 'package:guesto_caisse/lan/serveur_lan.dart';
 import 'package:guesto_core/guesto_core.dart';
@@ -388,6 +389,95 @@ void main() {
       );
       expect(ok.lignes.single.quantite, 1);
     });
+  });
+
+  group('App Serveur : ce qu\'elle lit en ligne, servi par la caisse', () {
+    test('restaurant et parcours de commande', () async {
+      final tel = await telephone('1111');
+      final r = await tel.restaurant();
+      expect(r.nom, isNotEmpty);
+      expect(r.sansConfirmationServeur, isFalse);
+    });
+
+    test('commandes en cours : toute la salle, ou une table', () async {
+      final tel = await telephone('1111');
+      final a = await tel.ouvrirCommande('table-1');
+      await tel.ajouterArticle(a.id, 'p-pizza');
+      final b = await tel.ouvrirCommande('table-2');
+      await tel.ajouterArticle(b.id, 'p-cafe');
+      expect((await tel.commandes()).map((c) => c.id).toSet(), {a.id, b.id});
+      final t1 = await tel.commandes(tableId: 'table-1');
+      expect(t1.single.id, a.id);
+      expect(t1.single.creeLe, isNotNull);
+      expect(t1.single.lignes.single.nom, 'Pizza margherita');
+    });
+
+    test('note d\'une ligne, puis annulation de toute la commande', () async {
+      final tel = await telephone('1111');
+      final c = await tel.ouvrirCommande('table-1');
+      final r = await tel.ajouterArticle(c.id, 'p-pizza');
+      final id = r.lignes.single.id;
+      expect(
+        (await tel.changerNote(id, 'sans oignons')).lignes.single.note,
+        'sans oignons',
+      );
+      final annulee = await tel.annulerCommande(c.id, 'Client parti');
+      expect(annulee.statut, 'cancelled');
+      expect(await tel.commandes(), isEmpty);
+    });
+
+    test('annuler une commande dont un plat est en cuisine : code d\'un responsable', () async {
+      final tel = await telephone('1111');
+      final c = await tel.ouvrirCommande('table-1');
+      await tel.ajouterArticle(c.id, 'p-pizza');
+      await tel.envoyerEnCuisine(c.id);
+      final e = await erreur(tel.annulerCommande(c.id, 'Client parti'));
+      expect(e.droit, isTrue);
+      expect(
+        (await tel.annulerCommande(
+          c.id,
+          'Client parti',
+          autorisationPin: '1234',
+        )).statut,
+        'cancelled',
+      );
+    });
+
+    test('ruptures : marquer, lister, tout remettre (caissier ; un serveur est refusé)', () async {
+      final serveur = await telephone('1111');
+      expect((await erreur(serveur.marquerRupture('p-pizza'))).droit, isTrue);
+      final tel = await telephone('2222');
+      await tel.marquerRupture('p-pizza');
+      expect((await tel.ruptures()).map((p) => p.id), ['p-pizza']);
+      expect(await tel.leverRuptures(), 1);
+      expect(await tel.ruptures(), isEmpty);
+    });
+
+    test(
+      'historique : les commandes encaissées, et celles du serveur',
+      () async {
+        final tel = await telephone('1111');
+        final c = await tel.ouvrirCommande('table-1');
+        await tel.ajouterArticle(c.id, 'p-pizza');
+        await tel.envoyerEnCuisine(c.id);
+        final gerant = await s.personnel.identifierParPin('1234');
+        await s.session.ouvrir(fondInitial: 0, acteur: gerant);
+        await s.encaissement.encaisser(
+          commandeId: c.id,
+          moyen: MoyenPaiement.cash,
+          acteur: gerant,
+        );
+        await s.commandes.avancer(c.id, StatutCommande.paid);
+        final h = await tel.historique();
+        expect(h.single.tableLabel, 'T1');
+        expect(h.single.total, greaterThan(0));
+        expect((await tel.historique(moi: true)).single.id, c.id);
+        expect(
+          await tel.historique(depuis: maintenant.add(const Duration(days: 1))),
+          isEmpty,
+        );
+      },
+    );
   });
 
   group('cuisine : bons, assiettes prêtes, commande prête', () {

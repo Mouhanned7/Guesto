@@ -427,6 +427,58 @@ class CommandesDepot extends DepotBase {
     });
   }
 
+  /// Change la NOTE d'une ligne (« sans oignons », « bien cuit »). Les écrans de
+  /// poste la relisent aussitôt ; un bon déjà imprimé, lui, ne change pas — la
+  /// consigne passe alors de vive voix.
+  Future<void> changerNote(String ligneId, String? note, {Acteur? acteur}) {
+    return db.transaction(() async {
+      final (l, c) = await _ligneOuverte(ligneId);
+      exiger(acteur, ActionCaisse.prendreCommande);
+      final valeur = normaliserNote(note);
+      if (valeur == l.note) return;
+      await (db.update(db.orderItems)..where((x) => x.id.equals(ligneId)))
+          .write(OrderItemsCompanion(note: Value(valeur)));
+      await consigner(
+        'note',
+        commandeId: c.id,
+        motif: '${l.nom} : ${valeur ?? '(sans note)'}',
+        acteur: acteur,
+      );
+      await enfiler('order_items', ligneId);
+    });
+  }
+
+  /// Annule TOUTE une commande non encaissée (motif obligatoire). Chaque plat est
+  /// annulé avec ses propres règles : un plat déjà parti en cuisine demande le
+  /// droit d'un responsable et produit un bon d'annulation, comme à la caisse.
+  Future<void> annulerCommande(
+    String commandeId,
+    String? motif, {
+    Acteur? acteur,
+    Acteur? autorisePar,
+  }) {
+    return db.transaction(() async {
+      final m = exigerMotifAnnulationLigne(motif);
+      final c = await lire(commandeId);
+      if (c.statutPaiement != StatutPaiement.unpaid.valeurSql) {
+        throw const RegleCaisseException(
+          'Cette note a déjà un règlement : annulez-le à la caisse.',
+        );
+      }
+      for (final l in await lignes(commandeId)) {
+        if (l.rejetee) continue;
+        await annulerLigne(l.id, m, acteur: acteur, autorisePar: autorisePar);
+      }
+      await avancer(commandeId, StatutCommande.cancelled);
+      await consigner(
+        'annulation_commande',
+        commandeId: commandeId,
+        motif: m,
+        acteur: acteur,
+      );
+    });
+  }
+
   /// `offrir_ligne` : geste commercial, distinct d'une remise à 100 %.
   Future<void> offrirLigne(
     String ligneId, {

@@ -170,6 +170,63 @@ class ClientLan {
   Future<void> demanderEncaissement(String commandeId) async =>
       _appel('POST', '/commandes/$commandeId/demande-encaissement');
 
+  // ── Ce que l'App Serveur lit en ligne ─────────────────────────────────────
+
+  Future<LanRestaurant> restaurant() async =>
+      LanRestaurant.depuis(await _appel('GET', '/restaurant'));
+
+  /// Commandes EN COURS, complètes (toute la salle, ou la table [tableId]).
+  Future<List<LanCommande>> commandes({String? tableId}) async => [
+        for (final c in ((await _appel('GET',
+                    '/commandes${tableId == null ? '' : '?table=${Uri.encodeQueryComponent(tableId)}'}'))[
+                'commandes']! as List<Object?>)
+            .cast<Map<String, Object?>>())
+          LanCommande.depuis(c),
+      ];
+
+  /// Commandes ENCAISSÉES depuis [depuis] ; [moi] : celles de la personne connectée.
+  Future<List<LanEncaissee>> historique(
+      {DateTime? depuis, bool moi = false}) async {
+    final q = [
+      if (depuis != null)
+        'depuis=${Uri.encodeQueryComponent(depuis.toUtc().toIso8601String())}',
+      if (moi) 'moi=1',
+    ].join('&');
+    return [
+      for (final c in ((await _appel(
+                  'GET', '/historique${q.isEmpty ? '' : '?$q'}'))['commandes']!
+              as List<Object?>)
+          .cast<Map<String, Object?>>())
+        LanEncaissee.depuis(c),
+    ];
+  }
+
+  /// Annule toute une commande non encaissée. Un plat déjà en cuisine demande le
+  /// code d'un responsable ([autorisationPin]).
+  Future<LanCommande> annulerCommande(String commandeId, String motif,
+          {String? autorisationPin}) async =>
+      LanCommande.depuis(await _appel('POST', '/commandes/$commandeId/annuler',
+          {'motif': motif, 'autorisationPin': autorisationPin}));
+
+  Future<LanCommande> changerNote(String ligneId, String? note) async =>
+      LanCommande.depuis(
+          await _appel('PUT', '/lignes/$ligneId/note', {'note': note}));
+
+  Future<List<LanRupture>> ruptures() async => [
+        for (final p in ((await _appel('GET', '/ruptures'))['produits']!
+                as List<Object?>)
+            .cast<Map<String, Object?>>())
+          LanRupture.depuis(p),
+      ];
+
+  Future<void> marquerRupture(String produitId, {bool rupture = true}) async =>
+      _appel('POST', '/produits/$produitId/rupture', {'rupture': rupture});
+
+  /// Tout remettre à la carte ; renvoie le nombre de plats remis.
+  Future<int> leverRuptures() async =>
+      ((await _appel('POST', '/ruptures/lever'))['nombre'] as num?)?.toInt() ??
+      0;
+
   // ── Écran de poste (cuisine, bar) ─────────────────────────────────────────
 
   Future<List<LanPoste>> postes() async => [

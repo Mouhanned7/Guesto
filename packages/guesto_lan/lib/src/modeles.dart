@@ -183,6 +183,10 @@ class LanCommande {
     this.canal = 'sur_place',
     this.couverts = 1,
     this.prochaineEtape,
+    this.serveurId,
+    this.creeLe,
+    this.soumisLe,
+    this.confirmeLe,
   });
   final String id;
   final String numero;
@@ -197,6 +201,17 @@ class LanCommande {
 
   /// L'étape que ce restaurant fait poser à la main (selon son parcours), ou null.
   final LanEtape? prochaineEtape;
+
+  /// Qui a pris la commande (id du personnel de la caisse), et quand.
+  final String? serveurId;
+  final DateTime? creeLe;
+  final DateTime? soumisLe;
+  final DateTime? confirmeLe;
+
+  /// Numéro de ticket sans préfixe (`C-12` → 12), pour les écrans qui
+  /// affichent « n° 12 ».
+  int get numeroEntier =>
+      int.tryParse(numero.replaceAll(RegExp(r'[^0-9]'), '')) ?? 0;
 
   factory LanCommande.depuis(Map<String, Object?> j) => LanCommande(
         id: _s(j['id']),
@@ -216,6 +231,10 @@ class LanCommande {
         prochaineEtape: j['prochaineEtape'] == null
             ? null
             : LanEtape.depuis(j['prochaineEtape']! as Map<String, Object?>),
+        serveurId: j['serveurId'] as String?,
+        creeLe: _date(j['creeLe']),
+        soumisLe: _date(j['soumisLe']),
+        confirmeLe: _date(j['confirmeLe']),
       );
 }
 
@@ -304,4 +323,63 @@ class ErreurLan implements Exception {
 
   @override
   String toString() => message;
+}
+
+DateTime? _date(Object? v) => v == null ? null : DateTime.tryParse('$v');
+
+/// Restaurant de la caisse et son PARCOURS de commande (étapes retirées).
+class LanRestaurant {
+  const LanRestaurant({
+    required this.nom,
+    this.sansConfirmationServeur = false,
+    this.sansPreparation = false,
+    this.sansPrete = false,
+  });
+  final String nom;
+  final bool sansConfirmationServeur;
+  final bool sansPreparation;
+  final bool sansPrete;
+  factory LanRestaurant.depuis(Map<String, Object?> j) => LanRestaurant(
+        nom: _s(j['nom'], 'Restaurant'),
+        sansConfirmationServeur: _b(j['sansConfirmationServeur']),
+        sansPreparation: _b(j['sansPreparation']),
+        sansPrete: _b(j['sansPrete']),
+      );
+}
+
+/// Une commande ENCAISSÉE (historique des tables, chiffre du serveur).
+class LanEncaissee {
+  const LanEncaissee({
+    required this.id,
+    required this.tableId,
+    required this.tableLabel,
+    required this.total,
+    required this.payeLe,
+  });
+  final String id;
+  final String tableId;
+  final String tableLabel;
+  final int total;
+  final DateTime payeLe;
+  factory LanEncaissee.depuis(Map<String, Object?> j) => LanEncaissee(
+        id: _s(j['id']),
+        tableId: _s(j['tableId']),
+        tableLabel: _s(j['tableLabel']),
+        total: _i(j['total']),
+        payeLe: _date(j['payeLe']) ?? DateTime.now(),
+      );
+}
+
+/// Un plat en rupture.
+class LanRupture {
+  const LanRupture(
+      {required this.id, required this.nom, required this.categorie});
+  final String id;
+  final String nom;
+  final String categorie;
+  factory LanRupture.depuis(Map<String, Object?> j) => LanRupture(
+        id: _s(j['id']),
+        nom: _s(j['nom']),
+        categorie: _s(j['categorie']),
+      );
 }
