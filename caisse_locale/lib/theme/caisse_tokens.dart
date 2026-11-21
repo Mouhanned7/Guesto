@@ -336,10 +336,20 @@ ThemeData construireThemeClair() {
       space: 1,
       thickness: 1,
     ),
+    // Listes des pages (stock, rapports, historique, appareils, pointage) :
+    // lignes blanches sur le fond crème, marges du back-office (32 px).
     listTileTheme: const ListTileThemeData(
       iconColor: CaisseTokens.encreDouce,
       textColor: CaisseTokens.encre,
-      minVerticalPadding: 10,
+      tileColor: Colors.white,
+      contentPadding: EdgeInsets.symmetric(horizontal: 32),
+      minVerticalPadding: 12,
+    ),
+    tabBarTheme: const TabBarThemeData(
+      labelColor: CaisseTokens.accent,
+      unselectedLabelColor: CaisseTokens.encreDouce,
+      indicatorColor: CaisseTokens.accent,
+      dividerColor: CaisseTokens.ligne,
     ),
     // Champs du back-office : fond blanc, bord `#E4DFDA`, arrondi 13.
     inputDecorationTheme: InputDecorationTheme(
