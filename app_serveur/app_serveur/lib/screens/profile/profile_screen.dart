@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:app_serveur/data/server_repository.dart';
+import 'package:app_serveur/lan/lan_session.dart';
 import 'package:app_serveur/data/session.dart';
 import 'package:app_serveur/models/models.dart';
 import 'package:app_serveur/theme/app_colors.dart';
@@ -83,6 +84,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   Future<void> _logout() async {
+    // Mode salle hors ligne : on rend le téléphone à l'écran du code PIN (le
+    // serveur suivant s'y connecte), sans toucher à la session en ligne.
+    if (_repo.enLocal) {
+      await LanSession.instance.deconnecter();
+      ServerRepo.revenirEnLigne();
+      if (!mounted) return;
+      Navigator.pushNamedAndRemoveUntil(context, '/lan', (r) => false);
+      return;
+    }
     await Session.signOut();
     _repo.clearCache();
     if (!mounted) return;

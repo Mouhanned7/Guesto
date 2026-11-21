@@ -3,8 +3,12 @@ import 'dart:typed_data';
 
 import 'package:supabase_flutter/supabase_flutter.dart' hide Session;
 
+import 'package:guesto_lan/guesto_lan.dart';
+
 import 'package:app_serveur/data/session.dart';
 import 'package:app_serveur/models/models.dart';
+
+part 'depot_lan.dart';
 
 /// Accès aux données de l'App Serveur, branché sur Supabase (base partagée).
 ///
@@ -12,7 +16,27 @@ import 'package:app_serveur/models/models.dart';
 /// partir des tables réelles, sous RLS « serveur actif du restaurant ».
 class ServerRepo {
   ServerRepo._();
-  static final ServerRepo instance = ServerRepo._();
+
+  /// LA SOURCE ACTIVE. En ligne : Supabase. En salle sans Internet : la caisse
+  /// locale ([DepotLan], qui reprend ces mêmes méthodes). Les écrans lisent
+  /// toujours `ServerRepo.instance` : ils ne savent pas d'où viennent les
+  /// données, donc le mode hors ligne a exactement les mêmes écrans.
+  static ServerRepo get instance => _actif;
+  static final ServerRepo _enLigne = ServerRepo._();
+  static ServerRepo _actif = _enLigne;
+
+  /// Bascule sur une autre source (la caisse locale), AVANT d'ouvrir les écrans.
+  static void utiliser(ServerRepo source) => _actif = source;
+
+  /// Retour à Supabase (déconnexion du mode salle hors ligne).
+  static void revenirEnLigne() {
+    final ancien = _actif;
+    _actif = _enLigne;
+    if (ancien is DepotLan) ancien.fermer();
+  }
+
+  /// Vrai quand les données viennent de la caisse locale, sans Internet.
+  bool get enLocal => false;
 
   SupabaseClient get _db => Session.client;
 
