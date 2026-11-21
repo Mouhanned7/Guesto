@@ -46,7 +46,7 @@ class ClientLan {
       }
       return json;
     } on SocketException catch (e) {
-      throw ErreurLan('Caisse injoignable ($hote:$port) : ${e.message}');
+      throw ErreurLan('Caisse injoignable ($hote:$port) : ${_cause(e)}');
     } on TimeoutException {
       throw ErreurLan('Caisse injoignable ($hote:$port) : délai dépassé');
     } on HttpException catch (e) {
@@ -233,4 +233,17 @@ class ClientLan {
     );
     return c.stream;
   }
+}
+
+/// Cause d'une panne réseau, en français (le message du système est en anglais).
+/// Codes d'erreur : 111 Linux/Android, 61 macOS, 10061 Windows = connexion refusée ;
+/// 113/101/65/51 et 10051/10065 = hôte ou réseau inaccessible.
+String _cause(SocketException e) {
+  switch (e.osError?.errorCode) {
+    case 111 || 61 || 10061:
+      return 'connexion refusée — la caisse est-elle lancée sur ce port ?';
+    case 113 || 101 || 65 || 51 || 10051 || 10065:
+      return 'adresse inaccessible — même Wi-Fi que la caisse ?';
+  }
+  return 'connexion impossible';
 }
